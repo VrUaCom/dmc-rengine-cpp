@@ -33,8 +33,7 @@ The GDSpaces entry describes the canonical source resource layer, not a public
 Pocket GDS package. Original NBZ source archives remain read-only; bounded
 container/overlay writers have separate evidence.
 
-Blender, macOS and Linux availability stays explicit. An empty public Blender
-project or a roadmap intention is not a working importer or an installer.
+Blender and macOS availability stays explicit. Linux v1.0.0 has a published portable package; its publication is distinct from independently verified bytes and runtime evidence. An empty public Blender project or a roadmap intention is not a working importer or an installer.
 
 ## Refresh contract
 
@@ -43,3 +42,5 @@ source/release evidence, pin the selected asset/source identity, download and
 check the exact bytes, and update the review date. Never select an APK merely
 by an ambiguous release label. Validate the catalog, build, check generated
 links/SEO and complete publication acceptance before calling the site updated.
+
+The separate public release inventory can refresh without changing operation-level evidence; see [Native Reader product documentation](native-reader.md).
