@@ -38,10 +38,13 @@ the app has not been launched. No on-device preview acceptance is promoted.
 
 No public binary release was present in the checked DMC Rengine C++ or DMC
 Native Blender Reader release listings. Pocket GDS remains outside public
-binary distribution in this catalog. macOS and Linux have no verified public
-Native Reader package in the checked listing. Source/documentation links are
+binary distribution in this catalog. macOS and Linux had no independently verified public Native Reader package in the 2026-11-02 byte-review snapshot. Linux v1.0.0 was subsequently published on 2026-11-21; see the separately refreshed release inventory. Source/documentation links are
 provided separately; no guessed installer or private repository URL is shown.
 
 Checksums verify artifact identity, not correctness, acceptance or trust in
 all behavior. This website distributes no game files and does not rebuild or
 re-sign the application packages.
+
+## Current published-release inventory
+
+`site/native-reader-releases.json` tracks GitHub release metadata independently of this historical byte-review snapshot. Android v151 has multiple APK assets, and Linux v1.0.0 attaches a portable tar.gz. Follow exact release notes and file names; reported digests are not independently computed by this inventory. See [Native Reader product documentation](native-reader.md).

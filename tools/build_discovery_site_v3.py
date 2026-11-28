@@ -12,6 +12,7 @@ import build_discovery_site as base
 import build_discovery_site_v2 as v2
 import site_product_catalog as product_pages
 import site_guide_markdown as guide_markdown
+import site_native_reader_releases as reader_releases
 
 INTENT_WAVES = (
     base.ROOT / "site" / "intent-pages-wave2.json",
@@ -380,6 +381,9 @@ def _augment_intent_graph(site: dict) -> dict:
         _append_related(by_path[route], '/downloads/', 'Download a verified Native Reader package when the leaf format is supported')
         _append_related(by_path[route], '/capabilities/', 'Check read, edit, write and acceptance support separately')
 
+    for route in ('/', '/tools/', '/downloads/', '/capabilities/', '/models/', '/textures/', '/native-reader/android/', '/guides/inspect-mod/', '/guides/inspect-scm/'):
+        _append_related(by_path[route], '/native-reader/', 'DMC Native Reader model, texture and animation viewer')
+
     # Durable entry points from existing indexable routes into the new hub.
     _append_related(by_path["/"], "/en/", "Explore the multilingual DMC Modding Hub")
     _append_related(by_path["/"], "/tools/", "Explore the verified first-party DMC Rengine tools")
@@ -460,16 +464,31 @@ def _render_tool_directory(document: str, page: dict, base_url: str | None) -> s
 
 
 def _render_product_pages(document: str, page: dict, base_url: str | None) -> str:
-    if page['path'] not in ('/downloads/', '/capabilities/'):
+    if page['path'] not in ('/downloads/', '/capabilities/', '/native-reader/'):
         return document
     catalog = product_pages.load_catalog(PRODUCT_CATALOG)
     if page.get('display_title'):
         document = document.replace('<h1>' + html.escape(page['title']) + '</h1>',
                                     '<h1>' + html.escape(page['display_title']) + '</h1>', 1)
+    inventory = reader_releases.inventory_html(reader_releases.load())
     if page['path'] == '/downloads/':
-        extra = product_pages.downloads_html(catalog, base.public_url(base_url, '/capabilities/'))
+        extra = inventory + product_pages.downloads_html(catalog, base.public_url(base_url, '/capabilities/'))
+    elif page['path'] == '/capabilities/':
+        extra = inventory + product_pages.capabilities_html(catalog, base.public_url(base_url, '/downloads/'))
     else:
-        extra = product_pages.capabilities_html(catalog, base.public_url(base_url, '/downloads/'))
+        extra = ('<section class="content-block"><h2>Download or explore the project</h2>'
+                 '<p><a href="https://github.com/VrUaCom/DMC-Native-Reader">GitHub repository</a> · '
+                 '<a href="https://www.nexusmods.com/devilmaycryhdcollection/mods/533">Nexus Mods</a></p></section>') + inventory
+        if base_url:
+            url = base.public_url(base_url, '/native-reader/')
+            structured = {"@context": "https://schema.org", "@type": "SoftwareApplication",
+                          "name": "DMC Native Reader", "url": url,
+                          "description": page['description'], "applicationCategory": "UtilitiesApplication",
+                          "operatingSystem": "Android, Windows, Linux, iOS (unsigned preview)",
+                          "sameAs": ["https://github.com/VrUaCom/DMC-Native-Reader",
+                                     "https://www.nexusmods.com/devilmaycryhdcollection/mods/533"],
+                          "downloadUrl": base.public_url(base_url, '/downloads/')}
+            document = document.replace('</head>', '<script type="application/ld+json">' + json.dumps(structured).replace('<', '\\u003c') + '</script></head>', 1)
     marker = '<section class="content-block">'
     if marker not in document:
         raise SystemExit('product page insertion marker missing')

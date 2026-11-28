@@ -13,6 +13,7 @@ on:
       - 'tools/site_guide_markdown.py'
       - 'tools/test_site_guide_markdown.py'
       - 'tools/site_product_catalog.py'
+      - 'tools/site_native_reader_releases.py'
       - 'tools/test_site_product_catalog.py'
       - 'docs/discovery/**'
       - 'docs/guides/**'
@@ -21,6 +22,8 @@ on:
       - 'docs/gdspaces-contract.md'
       - 'learning/**'
       - '.github/workflows/pages-deploy.yml'
+  schedule:
+    - cron: '23 4 * * *'
   workflow_dispatch:
 
 permissions:
@@ -84,6 +87,10 @@ jobs:
       - name: Test complete Android guide before production build
         if: ${{ steps.pages_state.outputs.enabled == 'true' }}
         run: python tools/test_site_guide_markdown.py
+      - name: Refresh Native Reader public release metadata
+        if: ${{ steps.pages_state.outputs.enabled == 'true' }}
+        run: python tools/site_native_reader_releases.py --refresh
+
       - name: Build static discovery site
         if: ${{ steps.pages_state.outputs.enabled == 'true' }}
         env:
@@ -179,6 +186,7 @@ jobs:
             "/downloads/"
             "/capabilities/"
             "/native-reader/android/"
+            "/native-reader/"
           )
 
           index=0
@@ -239,7 +247,7 @@ jobs:
           }
 
           pages = sorted(glob.glob("/tmp/live-pages/page-*.html"))
-          assert len(pages) == 32, pages
+          assert len(pages) == 33, pages
           for page in pages:
               parser = MetaParser()
               parser.feed(Path(page).read_text(encoding="utf-8"))
@@ -314,6 +322,10 @@ jobs:
           assert 'debug/device-test artifact' in android
           assert '<table>' in android and 'V135' in android
           print("Complete V142 Android guide accepted on the live origin.")
+          reader = Path("/tmp/live-pages/page-32.html").read_text(encoding="utf-8")
+          assert "SoftwareApplication" in reader and "public-release-inventory" in reader
+          assert "GitHub-reported SHA-256" in reader
+          print("Native Reader product page accepted on the live origin.")
 
           png = Path("/tmp/social-preview.png").read_bytes()
           assert png[:8] == b"\x89PNG\r\n\x1a\n"
@@ -380,6 +392,7 @@ jobs:
               "/ja/",
               "/downloads/",
               "/capabilities/",
+              "/native-reader/",
           ):
               assert required in paths, required
           print(

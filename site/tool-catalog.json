@@ -26,7 +26,7 @@
         "Android",
         "Windows"
       ],
-      "notes": "Android test APK, Windows technical preview and unsigned iOS developer artifact. Each has its own evidence boundary.",
+      "notes": "Read-only resource inspection. Public release inventory is separate from the independently reviewed packages and capability evidence.",
       "action_path": "/downloads/",
       "action_label": "Choose a platform and build"
     },
@@ -389,11 +389,11 @@
       "id": "reader-linux",
       "product_id": "native-reader",
       "platform": "Linux",
-      "version": "No public package verified",
-      "stage": "planned",
+      "version": "v1.0.0 — published package; not independently byte-verified in this catalog",
+      "stage": "development",
       "game": "Devil May Cry 3: Special Edition (HD Collection)",
       "formats": [
-        "Possible later platform"
+        "See Linux release notes"
       ],
       "operations": {
         "recognition": "not-established",
@@ -403,15 +403,11 @@
         "writer": "unsupported",
         "acceptance": "not-established"
       },
-      "notes": "No Linux package was present in the checked Native Reader release listing. Linux remains a possible later platform, rather than a committed release.",
+      "notes": "Linux x86_64 v1.0.0 has a public portable archive. Release publication does not establish independently verified bytes, runtime behavior or cross-platform parity.",
       "evidence": [
         {
-          "label": "Published Native Reader releases",
-          "url": "https://github.com/VrUaCom/DMC-Native-Reader/releases"
-        },
-        {
-          "label": "Platform roadmap",
-          "url": "https://github.com/VrUaCom/dmc-rengine-cpp/blob/85c45ad245122f237ed9c6f3ab3bd9a5f959ac54/docs/discovery/modding-hub-strategy.md"
+          "label": "Linux v1.0.0 release notes",
+          "url": "https://github.com/VrUaCom/DMC-Native-Reader/releases/tag/linux-v1.0.0"
         }
       ],
       "release_id": null
