@@ -147,7 +147,7 @@ def downloads_html(catalog: dict, capability_url: str) -> str:
         (advanced if release['stage'] == 'unsigned' else cards).append(card)
     return (
         '<section class="release-picker" aria-labelledby="choose-build"><p class="eyebrow">NATIVE READER / PUBLIC FILES</p>'
-        '<h2 id="choose-build">Choose your platform.</h2><p>Each package has its own release stage. Check its scope before installing.</p>'
+        '<h2 id="choose-build">Independently reviewed package snapshot.</h2><p>These historical cards preserve exact byte-review evidence; newer public releases may appear above. Check each package scope before installing.</p>'
         '<nav class="platform-links" aria-label="Choose a platform"><a href="#android">Android ↘</a><a href="#windows">Windows ↘</a><a href="#ios-developer">iOS developer artifact ↘</a></nav>'
         '<div class="download-grid">' + ''.join(cards) + '</div>'
         '<details class="advanced-download" id="ios-developer"><summary>iOS — unsigned developer artifact</summary>'

@@ -3,23 +3,23 @@
   "pages": [
     {
       "path": "/downloads/",
-      "title": "DMC Native Reader Downloads — Android, Windows and iOS",
-      "description": "Choose a verified public Native Reader package: Android device-test APK, Windows technical preview or unsigned iOS developer artifact, with SHA-256 checksums.",
-      "summary": "Choose your platform: an Android test APK, a Windows preview or an unsigned iOS developer build. Each package has its own features, installation steps and limitations.",
+      "title": "DMC Native Reader Downloads — Android, Windows, Linux and iOS",
+      "description": "Find published Native Reader packages for DMC3 HD, compare platform release stages and inspect exact file identities and checksums.",
+      "summary": "Find current public releases and separately reviewed packages for DMC Native Reader. Choose your operating system and check the release notes, file identity and validation level before installation.",
       "source_path": "docs/discovery/downloads.md",
       "sections": [
         {
           "heading": "Choose a package by release stage",
           "items": [
-            "Android is a debug/device-test APK and Windows is a read-only technical preview. Each card names the exact version, platform, package, release notes and current limitations rather than presenting every file as a production release.",
-            "The Android release contains two APKs under one version label. This directory pins the newer 7d1188e source build and its exact checksum; its physical-device acceptance is not established by the publication of the file."
+            "The published-release inventory records GitHub release tags, exact asset names and GitHub-reported SHA-256 digests. Publication is not a production or device-acceptance claim.",
+            "The independently reviewed download cards below preserve their historical byte-verification dates and exact source revisions. A newer package may exist in the published-release inventory."
           ]
         },
         {
           "heading": "Source projects and developer artifacts",
           "items": [
             "The unsigned iOS IPA is available under the developer-artifact disclosure. It needs signing and does not establish an app launched on an iPhone; it is not an App Store, TestFlight or tappable signed installation.",
-            "DMC Rengine C++ and GDSpaces provide source and documentation, while the Blender bridge has no released add-on in the checked public repository. For Pocket GDS, macOS and Linux, no public binary package is verified in this catalog; see the tool directory for project status."
+            "DMC Rengine and GDSpaces provide source and documentation. Linux has a published portable package; any macOS package must be confirmed from the release inventory. Other product packages require their own verification."
           ]
         }
       ],
@@ -57,7 +57,7 @@
           "heading": "Keep platform and format boundaries explicit",
           "items": [
             "Windows preview support is scoped to its published MOD/SCM/DDS/PTX snapshot. The Android test APK and unsigned iOS developer artifact carry their own limitations instead of inheriting the latest source-branch capability list as accepted behavior.",
-            "Canonical MOD and SCM authoring are recorded separately because their proven edit and reintegration cases differ. GDSpaces source infrastructure, a future Blender bridge and potential macOS/Linux releases are not advertised as equivalent downloadable applications."
+            "Canonical MOD and SCM authoring have independent evidence gates. A published Linux package does not establish device validation or parity; availability is tracked separately from verified operation support."
           ]
         }
       ],
@@ -76,6 +76,70 @@
         }
       ],
       "display_title": "Compare capabilities."
+    },
+    {
+      "path": "/native-reader/",
+      "title": "DMC Native Reader — DMC3 HD Model, Texture and Animation Viewer",
+      "description": "Open Devil May Cry 3 HD MOD and SCM models, DDS/PTX textures and supported animation resources with DMC Native Reader. Find platform downloads and guides.",
+      "summary": "DMC Native Reader is a standalone, read-only C++23 game asset viewer for Devil May Cry 3: Special Edition from Devil May Cry HD Collection. Inspect supported models, stages, textures and motion resources without importing them into a separate 3D editor.",
+      "source_path": "docs/discovery/native-reader.md",
+      "sections": [
+        {
+          "heading": "View DMC3 models, stages and textures",
+          "items": [
+            "Open extracted MOD model or SCM scene resources in the Windows technical preview for interactive geometry and hierarchy inspection. DDS and PTX resources use the corresponding texture preview paths.",
+            "Supported newer builds document motion playback, PAC/PNST browsing and assembled model inspection. Feature availability depends on the exact release; consult its notes rather than assuming all platforms share the newest development capabilities."
+          ]
+        },
+        {
+          "heading": "How to open DMC3 game files",
+          "items": [
+            "Start with files from your own copy of Devil May Cry HD Collection. If the resources are inside NBZ archives, use the separate extraction guide before opening the supported leaf file.",
+            "Select a platform release, read installation and signing requirements, and compare the capability matrix. The Native Reader is an inspector rather than an archive repacker or game resource editor."
+          ]
+        },
+        {
+          "heading": "Release and platform evidence",
+          "items": [
+            "Public release metadata is separate from independently checked binary identity and physical-device acceptance. Multiple APKs under the same tag are listed by their exact asset names.",
+            "The Windows preview, Android development APKs, Linux packages and unsigned iOS builds each have their own release boundaries. No universal cross-platform parity or original-game acceptance is asserted."
+          ]
+        }
+      ],
+      "related_links": [
+        {
+          "path": "/downloads/",
+          "label": "Compare Native Reader public downloads and checksums"
+        },
+        {
+          "path": "/capabilities/",
+          "label": "Check platform-specific inspection capabilities"
+        },
+        {
+          "path": "/guides/inspect-mod/",
+          "label": "Learn how to open DMC3 MOD models"
+        },
+        {
+          "path": "/guides/inspect-scm/",
+          "label": "Learn how to inspect DMC3 SCM stages"
+        },
+        {
+          "path": "/guides/extract-textures/",
+          "label": "Inspect DDS and PTX texture resources"
+        },
+        {
+          "path": "/guides/animations/",
+          "label": "Explore DMC3 motion and animation resources"
+        },
+        {
+          "path": "/native-reader/android/",
+          "label": "Read the detailed Android Native Reader guide"
+        },
+        {
+          "path": "/guides/extract-nbz/",
+          "label": "Prepare resources using the separate NBZ extraction guide"
+        }
+      ]
     }
   ]
 }
