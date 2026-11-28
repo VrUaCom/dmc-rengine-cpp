@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import site_product_catalog as catalog
 import build_discovery_site_v3 as site
+import site_native_reader_releases as inventory
 
 
 def rejected(data):
@@ -57,6 +58,24 @@ def main():
         downloads = (parent / 'generated/downloads/index.html').read_text()
         matrix = (parent / 'generated/capabilities/index.html').read_text()
         products = (parent / 'generated/tools/index.html').read_text()
+        landing = (parent / 'generated/native-reader/index.html').read_text()
+        current = inventory.load()
+        for platform, row in inventory.latest(current).items():
+            for document in (downloads, matrix, landing):
+                assert row['tag'] in document, platform
+                assert all(asset['name'] in document for asset in row['assets'])
+        assert 'SoftwareApplication' in landing
+        assert 'GitHub-reported SHA-256' in landing
+        assert 'not independently downloaded bytes' in landing
+        assert f'{base}/native-reader/' in products
+        bad = copy.deepcopy(current)
+        bad['releases'][0]['assets'][0]['name'] = '../bad.zip'
+        try:
+            inventory.validate(bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('unsafe inventory asset name accepted')
         parser = Links(); parser.feed(downloads)
         asset_links = [url for url in parser.links if '/releases/download/' in url]
         assert set(asset_links) == {r['url'] for r in data['releases']}
@@ -78,8 +97,9 @@ def main():
             assert not any(url.startswith(('/downloads/', '/capabilities/')) for url in parser.links)
             assert '/pocket-gdspace/' not in document
         site_index = json.loads((parent / 'generated/site-index.json').read_text())
-        assert {'/downloads/', '/capabilities/'}.issubset(site_index['paths'])
+        assert {'/downloads/', '/capabilities/', '/native-reader/'}.issubset(site_index['paths'])
         assert (parent / 'generated/sitemap.xml').read_text().count(base + '/downloads/') == 1
+        assert (parent / 'generated/sitemap.xml').read_text().count(base + '/native-reader/</loc>') == 1
         # Buildless root preview must also work without a canonical origin.
         page = next(p for p in site.load_manifest()['pages'] if p['path'] == '/downloads/')
         preview = site.render_page(site.load_manifest(), page, None)

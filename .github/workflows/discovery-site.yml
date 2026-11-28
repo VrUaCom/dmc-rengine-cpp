@@ -14,6 +14,7 @@ on:
       - 'tools/site_guide_markdown.py'
       - 'tools/test_site_guide_markdown.py'
       - 'tools/site_product_catalog.py'
+      - 'tools/site_native_reader_releases.py'
       - 'tools/test_site_product_catalog.py'
       - '.github/workflows/discovery-site.yml'
       - '.github/workflows/pages-deploy.yml'
@@ -39,6 +40,7 @@ on:
       - 'tools/site_guide_markdown.py'
       - 'tools/test_site_guide_markdown.py'
       - 'tools/site_product_catalog.py'
+      - 'tools/site_native_reader_releases.py'
       - 'tools/test_site_product_catalog.py'
       - '.github/workflows/discovery-site.yml'
       - '.github/workflows/pages-deploy.yml'
@@ -107,6 +109,8 @@ jobs:
           test -f _site/guides/blender-import/index.html
           test -f _site/guides/stage-models/index.html
           test -f _site/guides/animations/index.html
+          test -f _site/native-reader/index.html
+          grep -q 'SoftwareApplication' _site/native-reader/index.html
           test -f _site/native-reader/android/index.html
           test -f _site/models/index.html
           test -f _site/textures/index.html

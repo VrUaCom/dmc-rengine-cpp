@@ -1,0 +1,88 @@
+{
+  "schema": "dmc-native-reader.public-release-inventory.v1",
+  "checked_on": "2026-11-28",
+  "releases": [
+    {
+      "tag": "linux-v1.0.0",
+      "published_at": "2026-11-21T21:04:54Z",
+      "prerelease": false,
+      "assets": [
+        {
+          "name": "DMC_Native_Reader-x86_64.tar.gz",
+          "size_bytes": 1312998,
+          "sha256": "47d80b4dbf5b56136cb75251f37306d395d53bf9b3be173c3c3401eedaa81235"
+        }
+      ]
+    },
+    {
+      "tag": "android-v151-1.0.124",
+      "published_at": "2026-11-17T21:30:08Z",
+      "prerelease": false,
+      "assets": [
+        {
+          "name": "DMC-Native-Reader-v151-1.0.124-6f87f77.apk",
+          "size_bytes": 5120099,
+          "sha256": "18d2c8d54757b0975691ea3126ebcfdbb80f7072a979c00a7dee613347ed3406"
+        },
+        {
+          "name": "DMC-Native-Reader-v151-1.0.124-e504a68.apk",
+          "size_bytes": 5180246,
+          "sha256": "0b2661807e79237f29af61b311b2f574fafd04fc81f9c19ae60eefffc038914f"
+        }
+      ]
+    },
+    {
+      "tag": "android-v149-1.0.122",
+      "published_at": "2026-11-07T15:56:23Z",
+      "prerelease": false,
+      "assets": [
+        {
+          "name": "DMC-Native-Reader-v149-1.0.122-2901ae5.apk",
+          "size_bytes": 5091557,
+          "sha256": "015faa54898894b156f07252804d53e3b6f0e7c0e44d80500114413c72484a30"
+        }
+      ]
+    },
+    {
+      "tag": "android-v72-1.0.45",
+      "published_at": "2026-09-29T15:08:50Z",
+      "prerelease": false,
+      "assets": [
+        {
+          "name": "DMC-Native-Reader-v72-1.0.45-55f874d.apk",
+          "size_bytes": 1398604,
+          "sha256": "c3e6b51ab897f1deef59e1feb59632ae572077dc1009ecd463c9be5b2aa89358"
+        },
+        {
+          "name": "DMC-Native-Reader-v72-1.0.45-7d1188e.apk",
+          "size_bytes": 1409548,
+          "sha256": "51f2c90841c2bae57236bdd8d94ee6fa113d5d7db31ea8f44fa07ee9a46e46f4"
+        }
+      ]
+    },
+    {
+      "tag": "windows-v1.0.0-preview",
+      "published_at": "2026-09-20T11:49:01Z",
+      "prerelease": true,
+      "assets": [
+        {
+          "name": "DMC-Native-Reader-Windows-v1.0.0-preview.zip",
+          "size_bytes": 161711,
+          "sha256": "774ea09a8a79dce7d1d91f50c5c9df4b4db00e76152240d30faf3d01daa16afa"
+        }
+      ]
+    },
+    {
+      "tag": "ios-unsigned-latest",
+      "published_at": "2026-08-27T09:45:56Z",
+      "prerelease": true,
+      "assets": [
+        {
+          "name": "DMCReader-unsigned.ipa",
+          "size_bytes": 72367,
+          "sha256": "cad9ff14fa64093011cdcae93bf0db2aa38a90d90067ea7eec28a4d4544fc86b"
+        }
+      ]
+    }
+  ]
+}
