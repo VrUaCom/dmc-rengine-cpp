@@ -15,6 +15,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(rengine_lsg_core STATIC
   src/genome.cpp
+  src/fascia.cpp
   src/character_registry.cpp
   src/character_gpu_state.cpp
   src/face_field.cpp
@@ -44,6 +45,9 @@ endif()
 
 if(RENGINE_LSG_BUILD_TESTS AND NOT ANDROID)
   enable_testing()
+  add_executable(lsg_fascia_tests tests/fascia_tests.cpp)
+  target_link_libraries(lsg_fascia_tests PRIVATE rengine_lsg_core)
+  add_test(NAME lsg_fascia_tests COMMAND lsg_fascia_tests)
   add_executable(rengine_lsg_tests tests/lsg_tests.cpp)
   target_include_directories(rengine_lsg_tests PRIVATE tests)
   target_link_libraries(rengine_lsg_tests PRIVATE rengine_lsg_core)
@@ -116,7 +120,7 @@ if(ANDROID)
   add_library(android_native_app_glue STATIC ${ANDROID_NDK}/sources/android/native_app_glue/android_native_app_glue.c)
   target_include_directories(android_native_app_glue PUBLIC ${ANDROID_NDK}/sources/android/native_app_glue)
   set_target_properties(android_native_app_glue PROPERTIES POSITION_INDEPENDENT_CODE ON)
-  add_library(rengine_lsg SHARED viewer/android/app/src/main/cpp/native_main.cpp renderer/vulkan_renderer.cpp)
+  add_library(rengine_lsg SHARED viewer/android/app/src/main/cpp/native_main.cpp viewer/android/app/src/main/cpp/fascia_jni.cpp renderer/vulkan_renderer.cpp)
   target_include_directories(rengine_lsg PRIVATE renderer include)
   target_compile_features(rengine_lsg PRIVATE cxx_std_23)
   target_compile_definitions(rengine_lsg PRIVATE VK_USE_PLATFORM_ANDROID_KHR=1)

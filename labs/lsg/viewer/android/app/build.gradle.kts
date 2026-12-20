@@ -6,11 +6,11 @@ android {
     ndkVersion = "30.0.16248370"
 
     defaultConfig {
-        applicationId = "com.vruacom.rengine.lsg"
+        applicationId = "com.vruacom.rengine.lsg.asg"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 4
+        versionName = "0.4.0-asg"
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild {
             cmake {
