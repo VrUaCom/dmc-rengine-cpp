@@ -2,15 +2,17 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-feature android:name="android.hardware.vulkan.level" android:version="1" android:required="true" />
     <uses-feature android:name="android.hardware.vulkan.version" android:version="0x00402000" android:required="true" />
-    <application android:allowBackup="false" android:label="Rengine LSG Prototype" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" android:hasCode="false">
+    <application android:allowBackup="false" android:label="Human DNA · ASG" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" android:hardwareAccelerated="true" android:hasCode="true">
         <!--
           Diagnostic builds deliberately accept all four sensor orientations. Orientation and
           screen-size changes are not claimed in configChanges, so Android recreates NativeActivity
           and therefore rebuilds the Vulkan surface/swapchain with the new physical extent instead
           of reusing stale landscape projection state.
         -->
-        <activity android:name="android.app.NativeActivity" android:screenOrientation="fullSensor" android:exported="true">
+        <activity android:name="android.app.NativeActivity" android:screenOrientation="fullSensor" android:exported="false">
             <meta-data android:name="android.app.lib_name" android:value="rengine_lsg" />
+        </activity>
+        <activity android:name="com.vruacom.rengine.lsg.InspectorActivity" android:configChanges="orientation|screenSize|keyboardHidden" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

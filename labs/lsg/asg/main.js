@@ -1,3 +1,5 @@
+import {deep,paths} from './deep.js'
+import {solver} from './solver.js'
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {topology,travel,pathTo,lod,levels,response} from './surface.js'
@@ -17,6 +19,8 @@ const group=()=>{let g=new T.Group();scene.add(g);return g},skeleton=group(),lin
 const S={bend:0,angle:0,breath:0,axis:false,joints:true,pins:false,muscles:false,skin:false,heat:false,cut:false,bones:true,vec:true}
 let focus='all',selected='hL',active=0,body,skinGeometry,weights,bind,dots=[],targets=[],bundles=[],boneList=[],bones={},shifts={},motion=new T.Matrix4(),hinge,shoulder
 const graph=topology(data.tri,data.v.length/3),field=atlas(data.v,graph),depths=new Float32Array(graph.length)
+const core=solver(data.tri,graph.length),deepWeight=new Float32Array(graph.length)
+let deepMode=false,deepID=-1
 let inner=null,basis=null,source=null,probe=null,picking=false,selectedField=-1,frameLOD=0,steps=0
 let J=data.J, editing=false, solid=false, normals, originalWeights
 function put(o,g,m){const obj=new T.Mesh(g,m);o.add(obj);return obj}
@@ -119,7 +123,7 @@ function build(){
  if(a&&b&&P(a).distanceTo(P(b))>1)bone('toe'+i+k+s,'Палець стопи '+i+'.'+k+nm,[a,b],[6,4,4])
  }
  }
- for(let [p,l] of [[sh,19],[el,15],[wr,12],[hip,19],[knee,19],[ank,14],[[16*d,1392,-16],9],[[155*d,1419,-80],9]])dots.push({mesh:ball(links,P(p),l,cart),p:P(editing?warp(p,!Object.values(J).includes(p)):p),arm:p===wr||p===el})
+ for(let [p,l] of [[sh,19],[el,15],[wr,12],[hip,19],[knee,19],[ank,14],[[16*d,1392,-16],9],[[155*d,1419,-80],9]])dots.push({mesh:ball(links,P(p),l,cart),p:P(editing?warp(p,!Object.values(J).includes(p)):p),arm:s==='L'&&(p===wr||p===el)})
  }
  shoulder=P(editing?warp(J['l-shoulder']):J['l-shoulder'])
 }
@@ -175,12 +179,13 @@ function skin(){
  }
  g.color.needsUpdate=g.position.needsUpdate=true
  body.material=solid?suit:shell
- if(solid){skinGeometry.computeVertexNormals();rest=g.position.array.slice();N=g.normal.array.slice();inner=rest.map((x,i)=>x-N[i]*depths[Math.floor(i/3)]);body.geometry.computeBoundingSphere();suit.roughness=.86-.45*D.tone/100}
+ if(solid){core.configure(depths,1.15*scale());skinGeometry.computeVertexNormals();rest=g.position.array.slice();N=g.normal.array.slice();inner=rest.map((x,i)=>x-N[i]*depths[Math.floor(i/3)]);body.geometry.computeBoundingSphere();suit.roughness=.86-.45*D.tone/100}
  shell.opacity=S.heat?.75:.11
  $('weights').innerHTML=S.heat?row('Вага > 1% · вершин',total)+row('Максимум',(100*peak).toFixed(1)+'%'):''
 }
 function xf(b,t,q){let a=b.sample(t,q),m=b.obj.matrix;for(let k of ['c','p'])a[k].applyMatrix4(m);for(let k of ['z','a','b'])a[k].transformDirection(m);return a}
 function update(){
+ clear(internal)
  clear(bundled);clear(guides);clear(pins);clear(muscles);clear(details)
  motion.makeTranslation(...shoulder.toArray()).multiply(new T.Matrix4().makeRotationZ(S.angle*rad)).multiply(new T.Matrix4().makeTranslation(...shoulder.clone().negate().toArray()))
  let elbow=P(warp(J['l-elbow'])),fore=motion.clone().multiply(new T.Matrix4().makeTranslation(...elbow.toArray())).multiply(new T.Matrix4().makeRotationAxis(V(.75,.66,0).normalize(),-S.bend*rad)).multiply(new T.Matrix4().makeTranslation(...elbow.clone().negate().toArray()))
@@ -213,7 +218,7 @@ function update(){
  })
  let lengths=[]
  musclesAt(A,lengths,elbow.clone().applyMatrix4(motion))
- if(S.muscles&&!solid&&['all','back'].includes(focus))drawBundles()
+ if(deepMode)drawInternal();else if(S.muscles&&!solid&&['all','back'].includes(focus))drawBundles()
  const hipWidth=2*Math.abs(warp(J['l-upper-leg'])[0])
  $('meters').innerHTML=row('Між центрами кульшових суглобів',hipWidth.toFixed(0)+' мм')+row('Індекс маси плечової кістки',(D.density*(D.thick/100)**2*scale()**2*bones.hL.len/252.4).toFixed(0)+'%')
  let a=A[active]
@@ -233,7 +238,7 @@ function render(){
  let a=anchors[active],p=(S.pins?xf(bones[a[0]],a[1],a[2]*rad).p:xf(bones[selected],.5,0).c).project(camera),l=$('label')
  l.textContent=S.pins?a[3]:bones[selected].name
  let x=(p.x+1)*host.clientWidth/2,y=(1-p.y)*host.clientHeight/2
- l.hidden=solid||x<0||y<0||x>host.clientWidth||y>host.clientHeight
+ l.hidden=deepMode||solid||x<0||y<0||x>host.clientWidth||y>host.clientHeight
  l.style.left=Math.max(6,Math.min(host.clientWidth-l.offsetWidth-7,x+23))+'px';l.style.top=Math.max(5,Math.min(host.clientHeight-70,y-16))+'px'
 }
 function resize(){
@@ -244,7 +249,7 @@ function resize(){
 let span=2000,btns={},navs={}
 function button(node,name,fn){let e=document.createElement('button');e.textContent=name;e.onclick=fn;$(node).append(e);return e}
 for(let [k,n,color] of [['bones','Кістки'],['axis','Осі'],['joints','Суглоби'],['cut','Перерізи','#ffd36b'],['pins','Кріплення','#ff835a'],['vec','Вектори'],['muscles','М’язи','#ff805c'],['skin','Оболонка'],['heat','Ваги','#ffd36b']]){
- let b=btns[k]=button('layers',n,()=>{if(solid){view('all')}S[k]=!S[k];if(k==='skin')S.heat=false;if(k==='heat')S.skin=false;if(k==='vec'&&S.vec)S.pins=true;update()});if(color)b.style.setProperty('--dot',color)
+ let b=btns[k]=button('layers',n,()=>{if(solid||deepMode&&k==='muscles'){view('all')}S[k]=!S[k];if(k==='skin')S.heat=false;if(k==='heat')S.skin=false;if(k==='vec'&&S.vec)S.pins=true;update()});if(color)b.style.setProperty('--dot',color)
 }
 function slider(node,k,name,min,max,fn,defer=false){
  let box=document.createElement('div');box.innerHTML='<div class="row">'+name+'<output id="'+k+'out"></output></div><input aria-label="'+name+'" type="range" min="'+min+'" max="'+max+'" id="'+k+'">';$(node).append(box)
@@ -269,6 +274,8 @@ const views={
  back:['Спина','Задня проєкція',[0,1265,-76],[-.26,.1,-1],762,'ЛОПАТКИ　/　ХРЕБЕТ'],
  wt:['Ваги','Вплив на сітку',[188,1290,-54],[.04,.04,1],640,'СИНІЙ 0　→　ЧЕРВОНИЙ 1']}
 function view(k){
+ deepMode=false;$('deepView').classList.remove('on');$('deepData').textContent='';$('deepPick').value='-1'
+
  $('mapText').textContent='';selectedField=-1;$('groups').value='-1';suit.vertexColors=false;suit.needsUpdate=true;baseColors=null
  layer=2;$('shell').value=2;suit.color.set(0x56b6ba);clearShot();walk=paused=false;$('pause').classList.remove('on');$('walk').classList.remove('on');solid=k==='dna'||k==='map';focus=k;let [n,title,t,dir,h,sub]=views[k];span=h
  Object.assign(S,{bones:true,joints:true,axis:false,skin:false,pins:false,muscles:false,heat:false,cut:false,vec:true})
@@ -298,6 +305,7 @@ r.domElement.onpointerup=e=>{
   else if(!$('lab').hidden){if(picking){probe=ids[0];picking=false;trace()}else aim(h.point,ids)}
   return
  }
+ if(deepMode){let h=ray.intersectObjects(internal.children,false)[0];if(h){deepID=h.object.userData.id;$('deepPick').value=deepID;update();return}}
  if(bundled.children.length){let b=ray.intersectObjects(bundled.children,false)[0];if(b){let k=b.object.userData.field;$("mapText").textContent=groups[k].name;$("groups").value=k;return}}
  let hit=ray.intersectObjects(skeleton.children,false)[0]
  if(S.bones&&hit){selected=hit.object.userData.id;S.pins=false;update()}
@@ -339,6 +347,7 @@ function rebuild(){
   normals=g.attributes.normal.array;normals.sex=D.sex;g.dispose()
  }
  reshape(bind,normals,field,depths)
+ buildInternalInfluence()
  for(let d of dots)d.mesh.scale.multiplyScalar(scale()*D.thick/100)
  clearShot();recenter();update();if(solid&&focus!=='map'&&layer!==2)run()
  try{localStorage.asgDNA02=JSON.stringify(D)}catch{}
@@ -429,7 +438,7 @@ function ballDesign(i){
  Array.from($('balls').children).forEach((el,k)=>el.classList.toggle('on',i===k));projectile.visible=false
 }
 function clearShot(){
- steps=0
+ steps=0;$('solver').textContent='Фасція · очікування навантаження'
  if(baseColors&&solid){skinGeometry.attributes.color.array.set(baseColors);skinGeometry.attributes.color.needsUpdate=true}
  source=probe=null;picking=false;clear(track);$('route').textContent='';$('probe').disabled=true;$('probe').textContent='Виміряти шлях до другої точки'
  hit=target=null;peak=0;marker.visible=projectile.visible=false;$('throw').disabled=true;$('hud').textContent='';$('report').textContent=''
@@ -478,16 +487,23 @@ function step(now){
      colors.setXYZ(j,1,.32+glow*.52,.06)
     }
    }
-   let m=waves[0].at(j)*(.67+.33*field.shade[j]),skin=waves[1].at(j)
-   let f=Math.max(m-.78*Math.max(0,depths[j]-1.15*scale()),.44*m+.56*skin)
-   let outer=Math.max(f-.85*scale(),.20*m+.8*skin)
-   a=layer===0?m:layer===1?f:outer
-   if(Math.abs(a)>Math.abs(disp[layer]))disp=[m,f,outer]
+   a=waves[0].at(j)*(.67+.33*field.shade[j])/(1+.24*deepWeight[j])
   }
   if(walk){
    let yy=y/scale()
    w=Math.exp(-(((yy-747)/186)**2))*Math.max(0,1-Math.abs(x)/340)*sin(clock*8+yy*.013+(x<0?pi:0))*(2+D.fat*.12+D.muscle*.019)/Math.sqrt(density)
   }
+  const outer=waves?waves[1].at(j):0
+  core.x[i]=a+.44*w;core.x[i+1]=.44*a+.56*outer+.85*w;core.x[i+2]=.2*a+.8*outer+w
+ }
+ if(waves||walk){
+  const m=core.solve(frameLOD)
+  $('solver').innerHTML='<strong>'+m.engine+' · '+m.passes+' ітер.</strong>'+row('Макс. похибка об’єму',(m.before*100).toFixed(1)+' → '+(m.after*100).toFixed(1)+'%')+row('Мін. проміжок',m.gap.toFixed(2)+' мм')+row('Контактні корекції',m.contacts)
+ }
+ for(let i=0;i<rest.length;i+=3){
+  const x=rest[i],y=rest[i+1],z=rest[i+2],j=i/3,w=0
+  let a=core.x[i+layer]
+  if(Math.abs(a)>Math.abs(disp[layer]))disp=[core.x[i],core.x[i+1],core.x[i+2]]
   max=Math.max(max,Math.abs(a+w))
   a-=layer===2?0:layer===1?1.15*scale():depths[j]
   pos.array[i]=x+(a+w)*N[i];pos.array[i+1]=y+(a+w)*N[i+1]+w*.65;pos.array[i+2]=z+(a+w)*N[i+2]
@@ -499,6 +515,10 @@ function step(now){
  render();if(hit||walk)raf=requestAnimationFrame(step)
 }
 function initLab(){
+ for(let [i,g] of deep.entries())$('deepPick').add(new Option(g.zone+' · '+g.name,i))
+ $('deepView').onclick=()=>openDeep(-1)
+ $('deepPick').onchange=()=>openDeep(+$('deepPick').value)
+
  for(let [i,g] of groups.entries())$('groups').add(new Option(g.zone+' · '+g.name,i))
  $('groups').onchange=()=>{let k=+$('groups').value;if(focus!=='map'||!solid)view('map');selectField(k)}
  $('showBody').onclick=()=>view('map')
@@ -524,7 +544,7 @@ function initLab(){
  $('pause').onclick=()=>{paused=!paused;$('pause').classList.toggle('on',paused);run()}
  $('clear').onclick=()=>{walk=paused=false;for(let k of ['walk','pause'])$(k).classList.remove('on');clearShot();run();render()}
 }
-const track=group(),bundled=group()
+const track=group(),bundled=group(),internal=group()
 let baseColors=null,highlight=true
 const sampled=groups.map((g,k)=>{
  const pair=[]
@@ -622,4 +642,57 @@ function drawBundles(){
   geom.computeVertexNormals()
   let o=put(bundled,geom,mat([0xbf4645,0xd86044,0xb5353d,0xe07c5f][k%4]));o.userData.field=k
  }
+}
+function openDeep(id){
+ if(!deepMode)view('all')
+ deepMode=true;deepID=id;S.pins=S.axis=S.cut=S.muscles=S.skin=S.heat=false
+ $('deepPick').value=id;$('deepView').classList.add('on')
+ $('title').textContent='Глибокі м’язи';$('sub').textContent=deep.length+' ПАР · ASG'
+ update()
+}
+// Cache influence in rest space only when the DNA profile changes.
+function buildInternalInfluence(){
+ deepWeight.fill(0)
+ for(let r of paths(bones,xf,V,scale(),D.muscle/100,false)){
+  for(let [a,b] of [[r.a.p,r.via],[r.via,r.b.p]]){
+   const u=b.clone().sub(a),L=Math.max(.001,u.lengthSq()),R=r.r*2.7+12
+   for(let i=0;i<bind.length;i+=3){
+    let x=bind[i]-a.x,y=bind[i+1]-a.y,z=bind[i+2]-a.z
+    if(Math.abs(y)>Math.abs(u.y)+R||Math.abs(x)>Math.abs(u.x)+R)continue
+    let t=Math.max(0,Math.min(1,(x*u.x+y*u.y+z*u.z)/L))
+    let q=((x-t*u.x)**2+(y-t*u.y)**2+(z-t*u.z)**2)/(R*R)
+    if(q<1)deepWeight[i/3]=Math.max(deepWeight[i/3],(1-q)**2)
+   }
+  }
+ }
+}
+function drawInternal(){
+ const list=paths(bones,xf,V,scale(),D.muscle/100,true)
+ const n=frameLOD===0?24:frameLOD===1?14:8
+ const sections=list.map(r=>{
+  r.curve=new T.CatmullRomCurve3([r.a.p,r.via,r.b.p])
+  return Array.from({length:n+1},(_,i)=>({p:r.curve.getPointAt(i/n),r:r.r*(.1+.9*sin(Math.PI*i/n)**.7)}))
+ })
+ const contacts=fascia(sections)
+ for(let [index,r] of list.entries()){
+  if(deepID!==-1&&r.index!==deepID)continue
+  let g=new T.TubeGeometry(r.curve,n,1,10,false),pos=g.attributes.position
+  for(let j=0;j<pos.count;j++){
+   let k=Math.floor(j/11),{p,r:radius}=sections[index][k],v=V().fromBufferAttribute(pos,j).sub(p)
+   let flat=g.binormals[k]
+   v.addScaledVector(flat,(r.g.flat-1)*v.dot(flat))
+   pos.setXYZ(j,...v.multiplyScalar(radius).add(p).toArray())
+  }
+  g.computeVertexNormals()
+  let m=put(internal,g,mat(deepID===-1?[0xd15650,0xca7262,0xdf946a,0xb84354][r.index%4]:0xff8856))
+  m.userData.id=r.index
+  if(deepID!==-1){
+   for(let p of [r.a.p,r.b.p])ball(internal,p,5,flat(0x66ffe2,{transparent:true,depthTest:false})).userData.id=r.index
+   stroke(internal,r.curve.getPoints(n),0xffcf96,true).userData.id=r.index
+  }
+ }
+ let a=list[deepID*2]
+ $('mapText').textContent=a?a.g.name:''
+ $('deepData').innerHTML=a?row('Початок · Л',a.a.name)+row('Кінець · Л',a.b.name)+row('Довжина · Л',a.length.toFixed(1)+' мм')+row('Діаметр до контакту', (a.r*2).toFixed(1)+' мм')+row('Після контакту', (sections[deepID*2][n/2].r*2).toFixed(1)+' мм'):'<p>Виберіть пучок на скелеті або зі списку. Покажемо парні кріплення.</p>'
+ $('deepData').innerHTML+=row('Корекції контакту',contacts)
 }

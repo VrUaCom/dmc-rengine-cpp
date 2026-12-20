@@ -833,7 +833,7 @@ void main() {
     }
 
     // Region 255 is reserved for MakeHuman joint-marker geometry. It is only visible
-    // in explicit Skeleton/Joint Debug mode and is not treated as skin.
+    // in explicit Skeleton/Joint Debug mode and is not treated as character_state.
     if (body_region == 255u) {
         if (mode != 3u) discard;
         vec3 n = normalize(view_normal);
@@ -906,9 +906,9 @@ void main() {
 
     if (detail_enabled && band >= 1) {
         meso = (value_noise(surface_position_m / 0.0065, seed ^ 0xA511E9B3u) - 0.5) *
-               clamp(skin.features.y, 0.0, 1.0);
+               clamp(character_state.features.y, 0.0, 1.0);
         float vascular = value_noise(surface_position_m / 0.032, seed ^ 0x63D83595u) - 0.5;
-        base_colour += vec3(0.055, -0.005, -0.010) * vascular * skin.pigments.y;
+        base_colour += vec3(0.055, -0.005, -0.010) * vascular * character_state.pigments.y;
 
         freckle_mask = lsg_skin_freckle_mask(surface_position_m, seed);
         vec3 freckle_tint = base_colour * vec3(0.62, 0.52, 0.42);
@@ -920,17 +920,17 @@ void main() {
     }
 
     if (detail_enabled && band >= 2) {
-        float cell_m = mix(RENGINE_SKIN_PORE_CELL_MAX_M, RENGINE_SKIN_PORE_CELL_MIN_M, clamp(skin.pores.y, 0.0, 1.0));
+        float cell_m = mix(RENGINE_SKIN_PORE_CELL_MAX_M, RENGINE_SKIN_PORE_CELL_MIN_M, clamp(character_state.pores.y, 0.0, 1.0));
         float density = clamp(
-            skin.pores.x * anatomical_pore_density_scale(surface_position_m),
+            character_state.pores.x * anatomical_pore_density_scale(surface_position_m),
             0.05, 0.95);
-        float depth_m = mix(RENGINE_SKIN_PORE_DEPTH_MIN_M, RENGINE_SKIN_PORE_DEPTH_MAX_M, clamp(skin.pores.z, 0.0, 1.0));
+        float depth_m = mix(RENGINE_SKIN_PORE_DEPTH_MIN_M, RENGINE_SKIN_PORE_DEPTH_MAX_M, clamp(character_state.pores.z, 0.0, 1.0));
         vec2 pore = pore_field(surface_position_m, seed, cell_m, density, depth_m);
         height_field += pore.x;
         pore_influence = pore.y;
 
         follicle_influence = lsg_skin_follicle_influence(surface_position_m, seed);
-        height_field -= follicle_influence * 0.000006 * clamp(skin.features.z, 0.0, 1.0);
+        height_field -= follicle_influence * 0.000006 * clamp(character_state.features.z, 0.0, 1.0);
         roughness = clamp(roughness + pore_influence * 0.10 +
                           follicle_influence * 0.045, 0.24, 0.95);
     }
@@ -938,7 +938,7 @@ void main() {
     if (detail_enabled && band >= 3) {
         float subpixel = value_noise(surface_position_m / 0.00012, seed ^ 0xC2B2AE35u) - 0.5;
         float filter_weight = clamp((0.00010 - footprint_m) / 0.00010, 0.0, 1.0);
-        float micro_strength = clamp(skin.features.z, 0.0, 1.0);
+        float micro_strength = clamp(character_state.features.z, 0.0, 1.0);
         height_field += subpixel * 0.000004 * filter_weight * micro_strength;
         float wrinkle_height = lsg_skin_wrinkle_height(surface_position_m, seed, footprint_m);
         height_field += wrinkle_height;

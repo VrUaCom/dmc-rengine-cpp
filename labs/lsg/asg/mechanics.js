@@ -12,11 +12,21 @@ export function tissue(d,t,strength,fat,mus,density){
 }
 // Pairwise contact response for sampled cross sections of distinct muscle paths.
 export function fascia(paths){
+ const boxes=paths.map(path=>{
+  let lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity]
+  for(let {p,r} of path)for(let k=0;k<3;k++){
+   let x=p.getComponent(k);lo[k]=Math.min(lo[k],x-r);hi[k]=Math.max(hi[k],x+r)
+  }
+  return {lo,hi}
+ })
  let count=0
- for(let i=0;i<paths.length;i++)for(let j=0;j<i;j++)
+ for(let i=0;i<paths.length;i++)for(let j=0;j<i;j++){
+ const u=boxes[i],v=boxes[j]
+ if(u.hi.some((x,k)=>x<v.lo[k]||u.lo[k]>v.hi[k]))continue
  for(let a of paths[i])for(let b of paths[j]){
   let d=a.p.distanceTo(b.p)
   if(d<a.r+b.r){let ratio=d/(a.r+b.r);a.r*=ratio;b.r*=ratio;count++}
+ }
  }
  return count
 }
