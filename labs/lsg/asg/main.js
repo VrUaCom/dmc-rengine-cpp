@@ -1,3 +1,4 @@
+import {modes,rate,makeRig,prepare,ripple,transmission} from './motion.js'
 import {deep,paths} from './deep.js'
 import {solver} from './solver.js'
 import * as T from 'three'
@@ -274,6 +275,7 @@ const views={
  back:['Спина','Задня проєкція',[0,1265,-76],[-.26,.1,-1],762,'ЛОПАТКИ　/　ХРЕБЕТ'],
  wt:['Ваги','Вплив на сітку',[188,1290,-54],[.04,.04,1],640,'СИНІЙ 0　→　ЧЕРВОНИЙ 1']}
 function view(k){
+ walk=false;runner=null;mode="idle";seat.visible=false;$('exercise').value=mode
  deepMode=false;$('deepView').classList.remove('on');$('deepData').textContent='';$('deepPick').value='-1'
 
  $('mapText').textContent='';selectedField=-1;$('groups').value='-1';suit.vertexColors=false;suit.needsUpdate=true;baseColors=null
@@ -339,6 +341,7 @@ function recenter(){
  camera.position.add(ctl.target.clone().sub(prev));ctl.update();resize()
 }
 function rebuild(){
+ runner=null;phase=0;
  editing=true;J=model().J
  clear(skeleton);clear(links);boneList=[];bones={};dots=[];build()
  for(let i=0;i<weights.length;i++)for(let j=0;j<4;j++)weights[i][j].b=bones[originalWeights[i][j]]
@@ -363,8 +366,8 @@ function initDNA(){
  $('sex').onchange=()=>{D.sex=$('sex').value;sync()}
  $('base').onclick=()=>{Object.assign(D,defaults);sync()}
  $('bundles').onclick=()=>{view('all');S.muscles=true;update();$('title').textContent='М’язові пучки';$('sub').textContent='МОДЕЛЬ ПРИВ’ЯЗОК'}
- $('genes').onclick=()=>panel(true);$('inspect').onclick=()=>{if(solid&&focus!=='map')view('all');panel(false)}
- $('test').onclick=()=>{view('dna');panel('lab');paint();$('title').textContent='Тест удару';$('sub').textContent='ВИБЕРІТЬ ЦІЛЬ'}
+ $('genes').onclick=()=>view('dna');$('inspect').onclick=()=>{if(solid&&focus!=='map')view('all');panel(false)}
+ $('test').onclick=()=>{S.angle=S.bend=S.breath=0;view('dna');panel('lab');paint();angleView(.86);exercise('walk')}
  slider('pose','bend','Згин ліктя',0,135,v=>S.bend=v)
  initLab();sync();view('dna')
 }
@@ -437,26 +440,80 @@ function ballDesign(i){
  }
  Array.from($('balls').children).forEach((el,k)=>el.classList.toggle('on',i===k));projectile.visible=false
 }
+let mode='idle',phase=0,tempo=1,tension=0,runner=null,angleIndex=0,anchor5=null,route5=null,samples=[]
+const seat=group()
+seat.visible=false
+function ensureRig(){
+ if(runner)return runner
+ const rig=makeRig(name=>warp(J[name]),scale())
+ runner=prepare(rig,data.v,rest,N,graph,depths,field,deepWeight,D.muscle/100)
+ runner.sensors=[330,720].map(y=>{
+  let best=Infinity,index=0
+  for(let i=0;i<graph.length;i++){
+   const d=Math.hypot(data.v[i*3]-150,data.v[i*3+1]-y,data.v[i*3+2]-18)
+   if(d<best){index=i;best=d}
+  }
+  return index
+ })
+ return runner
+}
+function cadence(){
+ $('sub').textContent=rate(mode)?Math.round(tempo*modes[mode][1])+(rate(mode)===modes[mode][1]/120?' КРОКІВ/ХВ':' ЦИКЛІВ/ХВ'):'СТАТИЧНА ПОЗА'
+}
+function angleView(a){
+ camera.position.copy(ctl.target).add(V(sin(a),.065,cos(a)).normalize().multiplyScalar(2600));ctl.update();render()
+}
+function exercise(m){
+ mode=m;walk=m!=='idle';runner=null;paused=false;phase=peak=0;hit=null;projectile.visible=false;samples=[]
+ $('pause').classList.remove('on');$('exercise').value=m;$('title').textContent=modes[m][0];cadence()
+ let rig=ensureRig().rig
+ seat.visible=['sit','chair'].includes(m)
+ if(seat.visible){
+  clear(seat);seat.scale.setScalar(rig.k)
+  const h=rig.center.y/rig.k-502,z=rig.center.z/rig.k-365
+  function box(x,y,z,w,h,d){put(seat,new T.BoxGeometry(w,h,d),mat(0x385675)).position.set(x,y,z)}
+  box(0,h,z,515,32,368)
+  for(const x of [-222,222])for(const a of [-148,148])box(x,h/2,z+a,24,h,24)
+ }
+ span=(['jump','arms'].includes(m)?2600:2130)*rig.k;resize();run()
+}
+function plot5(st){
+ const r=ensureRig(),i=source??r.sensors[0],j=probe??r.sensors[1]
+ const a=core.x[3*i+layer],b=core.x[3*j+layer],leg=r.which[i]
+ samples.push([clock,a,b]);while(samples[0][0]<clock-3)samples.shift()
+ const ctx=$('chart').getContext('2d'),limit=Math.max(2,...samples.map(s=>Math.max(Math.abs(s[1]),Math.abs(s[2]))))
+ ctx.clearRect(0,0,600,132)
+ ctx.fillStyle='#284253';ctx.fillRect(0,65,600,2)
+ for(let k=1;k<=2;k++){
+  ctx.beginPath();ctx.strokeStyle=k===1?'#70edda':'#ffce78';ctx.lineWidth=3
+  for(const s of samples)ctx.lineTo(600-(clock-s[0])*200,66-s[k]*59/limit)
+  ctx.stroke()
+ }
+ $('signal').textContent='Контакти '+(st?.count??0)+' · '+(leg?'П':'Л')+' нога · напруга '+Math.round(100*(st?.active[leg]??tension))+'% · ±'+limit.toFixed(1)+' мм'
+ $('legend').innerHTML='<span style="color:#70edda">● '+(source===null?'Л. гомілка':'Ціль')+' '+a.toFixed(2)+' мм</span>　<span style="color:#ffce78">● '+(probe===null?'Л. стегно':'Датчик 2')+' '+b.toFixed(2)+' мм</span>'
+}
+
 function clearShot(){
+ samples=[];anchor5=null;route5=null
  steps=0;$('solver').textContent='Фасція · очікування навантаження'
  if(baseColors&&solid){skinGeometry.attributes.color.array.set(baseColors);skinGeometry.attributes.color.needsUpdate=true}
  source=probe=null;picking=false;clear(track);$('route').textContent='';$('probe').disabled=true;$('probe').textContent='Виміряти шлях до другої точки'
  hit=target=null;peak=0;marker.visible=projectile.visible=false;$('throw').disabled=true;$('hud').textContent='';$('report').textContent=''
  $('aim').textContent='Торкніться тіла для вибору цілі. Перетягніть для огляду.'
- if(rest){skinGeometry.attributes.position.array.set(rest);skinGeometry.attributes.position.needsUpdate=true;skinGeometry.computeVertexNormals()}
+ if(rest&&!walk&&layer===2){skinGeometry.attributes.position.array.set(rest);skinGeometry.attributes.position.needsUpdate=true;skinGeometry.computeVertexNormals()}
 }
 function aim(point,ids){
  const w=new T.Triangle(...ids.map(i=>V().fromBufferAttribute(skinGeometry.attributes.position,i))).getBarycoord(point,V())||V(1,0,0)
- clearShot();target=point.clone();source=ids[0]
+ clearShot();target=point.clone();source=ids[w.toArray().indexOf(Math.max(...w.toArray()))];anchor5={ids,w};ensureRig()
  const metric=v=>{
   let p=V()
   ids.forEach((i,j)=>p.addScaledVector(V().fromArray(v,i*3),w.getComponent(j)))
   return travel(graph,v,ids.map(i=>[i,V().fromArray(v,i*3).distanceTo(p)]))
  }
- basis=[metric(inner),metric(rest)]
+ basis=[metric(inner),metric(rest)];for(const b of basis)b.path=transmission(b,runner.bulk)
  $('probe').disabled=false
  marker.position.copy(point);marker.visible=true;marker.quaternion.copy(camera.quaternion);run()
- $('aim').textContent='Ціль · '+point.toArray().map(Math.round).join('   ')+' мм';$('throw').disabled=false
+ $('aim').textContent='Оцінка в цілі · жир '+runner.fat[source].toFixed(1)+' мм · м’яз '+runner.muscle[source].toFixed(1)+' мм';$('throw').disabled=false
  render()
 }
 function run(){if(!raf&&!paused&&solid){last=performance.now();raf=requestAnimationFrame(step)}}
@@ -464,6 +521,11 @@ function step(now){
  raf=0;if(!solid||paused||!rest)return
  if(now-last<1000/levels[frameLOD].hz-1){raf=requestAnimationFrame(step);return}
  let dt=Math.min(.12,(now-last)/1000)*(slow?.25:1);last=now;clock+=dt
+ const prev=phase
+ if(walk)phase+=dt*tempo*rate(mode)
+ const state=walk?ensureRig().animate(mode,prev,phase,dt,tempo,tension,clock):null
+ const base=walk?runner.out:rest,dirs=walk?runner.nor:N,active=state?.active??[tension,tension]
+ if(anchor5){target.set(0,0,0);anchor5.ids.forEach((j,h)=>target.addScaledVector(V().fromArray(base,j*3),anchor5.w.getComponent(h)));if(hit&&clock-dt<hit.time)hit.p.copy(target)}
  let pos=skinGeometry.attributes.position,t=hit?clock-hit.time:-1,disp=[0,0,0]
  if(hit){
   projectile.visible=t<.44
@@ -472,7 +534,8 @@ function step(now){
   projectile.rotation.y+=dt*4
   if(t>5){hit=null;projectile.visible=false;t=-1}
  }
- const waves=hit&&t>=0?basis.map(({dist},i)=>response(dist,t,i?630:780,frameLOD,D.fat/100,D.muscle/100,density,hit.force,!i)):null
+ const waves=hit&&t>=0?basis.map(({dist,path},i)=>response(dist,t,i?630:780,frameLOD,D.fat/100,D.muscle/100,density,hit.force,!i,{path,active,bulk:runner.bulk,which:runner.which,gain:runner.tissue[source]})):null
+ const inertia=$('inertia').checked,land=$('land').checked
  let max=0
  let colors=skinGeometry.attributes.color
  if(baseColors)colors.array.set(baseColors)
@@ -490,8 +553,17 @@ function step(now){
    a=waves[0].at(j)*(.67+.33*field.shade[j])/(1+.24*deepWeight[j])
   }
   if(walk){
-   let yy=y/scale()
-   w=Math.exp(-(((yy-747)/186)**2))*Math.max(0,1-Math.abs(x)/340)*sin(clock*8+yy*.013+(x<0?pi:0))*(2+D.fat*.12+D.muscle*.019)/Math.sqrt(density)
+   const side=runner.which[j],yy=data.v[i+1],q=active[side]
+   const mask=Math.exp(-(((yy-720)/157)**2))+.48*Math.exp(-(((yy-336)/108)**2))
+   w=(runner.part[j]%12>=4+side*5?state.arm[side]*.43:mask*state.response[side])*(.52+Math.abs(dirs[i+1])*.48)*runner.tissue[j]
+   if(!inertia)w=0
+   if(land)for(const e of state.events){
+    const foot=runner.feet[e.leg],d=foot.dist[j],age=clock-e.time
+    if(d>age*1100)continue
+    w+=foot.gain[j]*ripple(d,age,e.force,runner.bulk[j],q)
+    if(highlight&&age-d/1100<.08)colors.setXYZ(j,1,.62,.09)
+   }
+   w/=Math.sqrt(density)
   }
   const outer=waves?waves[1].at(j):0
   core.x[i]=a+.44*w;core.x[i+1]=.44*a+.56*outer+.85*w;core.x[i+2]=.2*a+.8*outer+w
@@ -506,13 +578,17 @@ function step(now){
   if(Math.abs(a)>Math.abs(disp[layer]))disp=[core.x[i],core.x[i+1],core.x[i+2]]
   max=Math.max(max,Math.abs(a+w))
   a-=layer===2?0:layer===1?1.15*scale():depths[j]
-  pos.array[i]=x+(a+w)*N[i];pos.array[i+1]=y+(a+w)*N[i+1]+w*.65;pos.array[i+2]=z+(a+w)*N[i+2]
+  for(let h=0;h<3;h++)pos.array[i+h]=base[i+h]+a*dirs[i+h]
  }
  colors.needsUpdate=true;steps=waves?waves[0].count()+waves[1].count():0;peak=Math.max(peak,max)
- pos.needsUpdate=true;if(frameLOD<2||!hit)skinGeometry.computeVertexNormals()
+ pos.needsUpdate=true;skinGeometry.computeVertexNormals();skinGeometry.computeBoundingSphere()
+ if(anchor5){marker.position.set(0,0,0);anchor5.ids.forEach((j,h)=>marker.position.addScaledVector(V().fromBufferAttribute(pos,j),anchor5.w.getComponent(h)))}
+ if(route5){let {seq,line,tip}=route5;tip.position.fromBufferAttribute(pos,probe)
+ if(line){let v=line.geometry.attributes.position;seq.forEach((j,h)=>v.setXYZ(h,pos.getX(j),pos.getY(j),pos.getZ(j)));v.needsUpdate=true;line.frustumCulled=false}}
+ if(!$('lab').hidden)plot5(state)
  $('hud').textContent='Δ '+max.toFixed(1)+' мм　 пік '+peak.toFixed(1)+' мм'
  $('report').innerHTML=['М’яз','Жир','Шкіра'].map((v,i)=>row(v+' · у хвилі',disp[i].toFixed(1)+' мм')).join('')
- render();if(hit||walk)raf=requestAnimationFrame(step)
+ render();if(hit||(walk&&mode!=="chair"))raf=requestAnimationFrame(step)
 }
 function initLab(){
  for(let [i,g] of deep.entries())$('deepPick').add(new Option(g.zone+' · '+g.name,i))
@@ -526,7 +602,7 @@ function initLab(){
  $('probe').onclick=()=>{picking=!picking;$('probe').textContent=picking?'Торкніться другої точки на тілі':'Виміряти шлях до другої точки'}
 
  $('front').onchange=()=>{highlight=$('front').checked;run()}
- $('shell').onchange=()=>{layer=+$('shell').value;paint();drawLayer();if(probe!==null)trace();run()}
+ $('shell').onchange=()=>{layer=+$('shell').value;paint();if(!walk)drawLayer();else if(paused){const p=skinGeometry.attributes.position;for(let i=0;i<rest.length;i++)p.array[i]=runner.out[i]+runner.nor[i]*(core.x[3*Math.floor(i/3)+layer]-(layer===0?depths[Math.floor(i/3)]:layer===1?1.15*scale():0));p.needsUpdate=true;skinGeometry.computeVertexNormals();render()};samples=[];if(probe!==null)trace();run()}
 
  for(let [i,b] of balls.entries())button('balls',b[0]+ ' '+b[1],()=>{hit=null;ballDesign(i);run();render()})
  ballDesign(0);clearShot()
@@ -539,10 +615,15 @@ function initLab(){
   hit={p:target.clone(),speed,time:clock+1.6/speed,side:V(1,.55,0).applyQuaternion(camera.quaternion),dir:camera.position.clone().sub(ctl.target).normalize(),force:Math.min(65,5*speed*Math.sqrt(balls[type][3]))}
   run()
  }
- $('walk').onclick=()=>{walk=!walk;$('walk').classList.toggle('on',walk);run()}
+ for(let [key,[title]] of Object.entries(modes))$('exercise').add(new Option(title,key))
+ $('exercise').onchange=()=>exercise($('exercise').value)
+ $('walk').onclick=()=>angleView([0,1.57,.86][angleIndex++%3])
+ slider('motionControls','tempo','Темп',45,160,v=>{tempo=v/100;$('tempoout').value=v+'%';cadence()},true)
+ slider('motionControls','tense','Додаткова напруга м’язів',0,100,v=>{tension=v/100;if(!$('lab').hidden)run();$('tenseout').value=v+'%'},true)
+ for(const [id,v] of [['tempo',100],['tense',0]]){$(id).value=v;$(id).oninput()}
  $('slow').onclick=()=>{slow=!slow;$('slow').classList.toggle('on',slow)}
  $('pause').onclick=()=>{paused=!paused;$('pause').classList.toggle('on',paused);run()}
- $('clear').onclick=()=>{walk=paused=false;for(let k of ['walk','pause'])$(k).classList.remove('on');clearShot();run();render()}
+ $('clear').onclick=()=>{clearShot();exercise('idle')}
 }
 const track=group(),bundled=group(),internal=group()
 let baseColors=null,highlight=true
@@ -603,13 +684,13 @@ function selectField(k){
  paint();render()
 }
 function trace(){
- clear(track);$('probe').textContent='Змінити другу точку'
- const b=basis[layer===0?0:1],d=b.dist[probe],coords=layer===0?inner:rest
+ route5=null;samples=[];clear(track);$('probe').textContent='Змінити другу точку'
+ const b=basis[layer===0?0:1],d=b.dist[probe],coords=skinGeometry.attributes.position.array
  if(!Number.isFinite(d)){$('route').textContent='Немає зв’язного шляху';return}
  let seq=pathTo(b.prev,probe),points=seq.map(i=>V().fromArray(coords,3*i))
- if(points.length>1)stroke(track,points,0xffca62,true)
- let tip=ball(track,points.at(-1),12,flat(0xffca62,{depthTest:false,transparent:true}));tip.renderOrder=12
- $('route').innerHTML='Шкіра · '+Math.round(basis[1].dist[probe])+' мм · '+(basis[1].dist[probe]/630).toFixed(2)+' с<br>М’язи · '+Math.round(basis[0].dist[probe])+' мм · '+(basis[0].dist[probe]/780).toFixed(2)+' с<br>Навпростець · '+Math.round(target.distanceTo(V().fromArray(rest,probe*3)))+' мм'
+ const line=points.length>1?stroke(track,points,0xffca62,true):null
+ let tip=ball(track,points.at(-1),12,flat(0xffca62,{depthTest:false,transparent:true}));tip.renderOrder=12;route5={seq,line,tip}
+ $('route').innerHTML='Шкіра · '+Math.round(basis[1].dist[probe])+' мм · '+(basis[1].dist[probe]/630).toFixed(2)+' с<br>М’язи · '+Math.round(basis[0].dist[probe])+' мм · '+(basis[0].dist[probe]/780).toFixed(2)+' с<br>Навпростець · '+Math.round(target.distanceTo(V().fromArray(coords,probe*3)))+' мм<br>Амплітуда після втрат уздовж шляху · '+(100*b.path[probe]).toFixed(1)+'%'
  render()
 }
 function drawBundles(){
