@@ -42,16 +42,23 @@ export function pathTo(prev,i){
 export const levels=[{step:0,hz:60},{step:12,hz:30},{step:36,hz:15}]
 export const lod=ratio=>ratio>=1.12?0:ratio>=.52?1:2
 // Quantise upwards so a coarse update can never precede a wave front.
-export function response(distance,time,velocity,level,fat,mus,density,force,inner){
+export function response(distance,time,velocity,level,fat,mus,density,force,inner,local){
  let step=levels[level].step,table=[],calls=0
  function evaluate(d){
   calls++
   const age=time-d/velocity
   const w=-Math.sin(age*(21+mus*4-5*fat))*(1-Math.exp(-65*age))
+  if(local)return force*w*local.gain/Math.sqrt(density)*(inner?.58/(.7+.3*mus):1)
   return force*w*(.37+1.23*fat)*Math.exp(-d/455-age*(4.4+mus*.5-fat))/Math.sqrt(density)*(inner?.58/(.7+.3*mus):1)
  }
  return {at(i){
   let d=distance[i];if(d>velocity*time||!Number.isFinite(d))return 0
+  if(local){
+   const q=step?Math.ceil(d/step)*step:d
+   if(q>velocity*time)return 0
+   const value=step?(table[q]??(table[q]=evaluate(q))):evaluate(q)
+   return value*local.path[i]*Math.exp(-(time-q/velocity)*(7.7-4.4*local.bulk[i]+7*local.active[local.which[i]]))
+  }
   if(!step)return evaluate(d)
   const k=Math.ceil(d/step)
   if(k*step>velocity*time)return 0

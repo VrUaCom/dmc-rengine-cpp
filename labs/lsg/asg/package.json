@@ -1,12 +1,12 @@
 {
   "name": "rengine-human-dna-asg",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node check.mjs && node check-core.mjs",
+    "test": "node check.mjs && node check-core.mjs && node check-motion.mjs",
     "build": "node build.mjs",
-    "verify": "node check.mjs && node check-core.mjs && node build.mjs --verify"
+    "verify": "node check.mjs && node check-core.mjs && node check-motion.mjs && node build.mjs --verify"
   },
   "dependencies": {"three": "0.181.2"},
   "devDependencies": {"esbuild": "0.28.2"}
