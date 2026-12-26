@@ -1,5 +1,6 @@
 import {Vector3,Matrix4,Quaternion} from 'three'
 import {travel} from './surface.js'
+import {column,fingers,toes,roll,skinning,rot,SPINE,CHEST} from './flex.js'
 const V=(...a)=>new Vector3(...a),tau=2*Math.PI,{sin,cos,max,min,exp,sqrt}=Math
 const clip=x=>max(0,min(1,x)),smooth=x=>clip(x)**2*(3-2*clip(x))
 export const modes={
@@ -11,24 +12,31 @@ export const modes={
 const gait=['walk','run','sprint','knees','march']
 const transform=(from,to,q)=>new Matrix4().makeTranslation(...to.toArray()).multiply(new Matrix4().makeRotationFromQuaternion(q)).multiply(new Matrix4().makeTranslation(...from.clone().negate().toArray()))
 const orient=(a,b,c,d)=>transform(a,c,new Quaternion().setFromUnitVectors(b.clone().sub(a).normalize(),d.clone().sub(c).normalize()))
-const rot=(axis,angle)=>new Quaternion().setFromAxisAngle(axis,angle)
 const LUNGE=560,X=V(1,0,0),Y=V(0,1,0),Z=V(0,0,1)
-export function makeRig(joint,k){
+// Part of the forward lean made by the hips; the lumbar spine bends for the rest.
+const HIPS={walk:.3,run:.55,sprint:.55,knees:.3,march:.3,sit:.8,chair:.8,squat:.85,lunge:.6,jump:.8,bend:.58,box:.4}
+const CURL={idle:0,walk:.3,run:.72,sprint:.1,knees:.6,march:.85,sit:.18,chair:.18,squat:.12,lunge:.35,jump:.3,bounce:.25,bend:.25,sway:.28,arms:.05,box:1}
+/** joint(name) gives body joints; marks are the landmarks() of the skeleton in the same space. */
+export function makeRig(joint,k,marks){
  const sides=[1,-1].map(d=>{
   const j=name=>V(...joint((d>0?'l-':'r-')+name))
   const H=j('upper-leg'),K=j('knee'),A=j('ankle'),S=j('shoulder'),E=j('elbow'),W=j('hand')
   return {d,H,K,A,S,E,W,th:H.distanceTo(K),shin:K.distanceTo(A),upper:S.distanceTo(E),lower:E.distanceTo(W)}
  })
  const center=sides[0].H.clone().lerp(sides[1].H,.5)
- return {sides,center,k}
+ // Leg movements are set for a leg of 810 mm and grow with the real one.
+ const leg=k*sides.reduce((s,a)=>s+a.th+a.shin,0)/(2*810*k)
+ return {sides,center,k,leg,marks}
 }
 export function pose(rig,mode,phase,tempo){
- const {sides,center,k}=rig, p=phase%1,t=p*tau,u=.5-.5*cos(t),g=gait.includes(mode),fast=mode==='run'||mode==='sprint',sprint=mode==='sprint'
+ const {sides,center,leg,marks}=rig, p=phase%1,t=p*tau,u=.5-.5*cos(t),g=gait.includes(mode),fast=mode==='run'||mode==='sprint',sprint=mode==='sprint'
  const stride=(sprint?303:fast?242:mode==='knees'?38:mode==='march'?134:167)*min(1.18,.63+.37*tempo)
- let down=0,back=0,lean=0,side=0,yaw=0,up=0,lift=0,reach=0
+ let down=0,back=0,lean=0,side=0,yaw=0,turn=0,tilt=0,up=0,lift=0,reach=0,heel=0,point=0
  if(g){
   down=fast?(sprint?117:92)+46*sin(2*t+.45):36+14*cos(2*t)
-  lean=sprint?.34:fast?.21:.07;side=-(fast?13:24)*sin(t+.4);yaw=.105*cos(t)
+  lean=sprint?.34:fast?.21:.07;
+  // Weight goes over the standing leg, the other hip drops, and the chest turns against the pelvis.
+  side=(fast?13:24)*sin(t+.4);tilt=.055*sin(t+.4);turn=-.09*cos(t);yaw=.105*cos(t)
  }
  if(mode==='sit'||mode==='chair'){let s=mode==='chair'?1:smooth((u-.04)/.73);down=402*s;back=385*s;lean=.09*s+.5*sin(Math.PI*s);reach=.82*s}
  if(mode==='squat'){down=405*u;back=197*u;lean=.63*u;reach=1.48*u}
@@ -39,30 +47,39 @@ export function pose(rig,mode,phase,tempo){
   let flight=p>=.32&&p<.72
   up=flight?218*4*(p-.32)*(.72-p)/.16:0
   down=p<.32?208*sin(Math.PI*p/.32)**2:p>=.72?181*sin(Math.PI*(p-.72)/.28)**2:0
-  back=down*.4;lean=down*.002;lift=flight?1.66*sin(Math.PI*(p-.32)/.4):0
+  back=down*.4;lean=down*.002;lift=flight?1.66*sin(Math.PI*(p-.32)/.4):0;point=flight?.55*sin(Math.PI*(p-.32)/.4):0
  }
- if(mode==='bounce')up=58*u
- if(mode==='bend'){lean=u*1.14;back=144*u;down=54*u}
- if(mode==='sway'){side=94*sin(t);down=36*sin(t)**2}
+ if(mode==='bounce'){heel=.62*u;const d=roll(marks.sides[0],sides[0].A,heel);up=d.y/leg;back=-d.z/leg}
+ if(mode==='bend'){lean=u*1.3;back=144*u;down=54*u}
+ if(mode==='sway'){side=94*sin(t);down=36*sin(t)**2;tilt=-.09*sin(t)}
  if(mode==='arms')lift=2.85*u
- if(mode==='box'){yaw=.43*sin(t);down=65;lean=.14}
- const root=center.clone().add(V(side,up-down,-back).multiplyScalar(k))
- const torso=transform(center,root,rot(Y,yaw).multiply(rot(X,lean)))
- const mats=[torso],feet=[],forces=[]
+ if(mode==='box'){yaw=-.46*sin(t);turn=-.17*sin(t);down=65;lean=.14}
+ const root=center.clone().add(V(side,up-down,-back).multiplyScalar(leg))
+ const hips=HIPS[mode]??.5,arch=mode==='arms'?-.12*u:mode==='jump'?-.09*lift:0
+ const torso=transform(center,root,rot(Y,turn).multiply(rot(Z,tilt)).multiply(rot(X,lean*hips)))
+ // The head keeps looking ahead; in a deep bend it only partly comes up.
+ const look=max(-.8,-lean*(mode==='bend'?.25:.8)-arch)
+ const spine=column(marks.spine,torso,[lean*(1-hips)+arch,yaw-turn,-tilt*(mode==='sway'?2:1.1)],[look,-yaw*.9,mode==='sway'?.5*tilt:0])
+ const chest=spine[CHEST-SPINE],mats=[torso],feet=[],forces=[],hands=[],tips=[]
  for(let i=0;i<2;i++){
   const {d,H,K,A,S,E,W,th,shin,upper,lower}=sides[i]
   let q=(p+.5*i)%1,stance=fast?.37:.61,sw=clip((q-stance)/(1-stance))
-  let footZ=0,footY=0,pitch=0
+  let footZ=0,footY=0,pitch=heel,toe=heel
   if(g){
    footZ=stride*(q<stance?1-2*q/stance:-cos(Math.PI*sw))
-   footY=(sprint?315:fast?234:mode==='knees'?279:mode==='march'?133:90)*sin(Math.PI*sw)**1.55
-   if(fast){footZ-=110*sin(tau*sw);pitch=.85*sin(Math.PI*sw)**2}
+   footY=(sprint?315:fast?234:mode==='knees'?279:mode==='march'?120:62)*sin(Math.PI*sw)**1.55
+   // Heel strike, flat foot, then the heel rises over the ball of the foot.
+   const push=sprint?.85:fast?.75:mode==='knees'?.45:mode==='march'?.5:.62,strike=mode==='walk'||mode==='march'?.28:0
+   if(q<stance){pitch=push*smooth((q/stance-.58)/.42)-strike*(1-smooth(q/.1));toe=max(0,pitch)}
+   else {pitch=push*(1-smooth(sw/.55))-strike*smooth((sw-.55)/.45);toe=push*(1-smooth(sw/.35))}
+   if(fast){footZ-=110*sin(tau*sw);pitch+=.35*sin(Math.PI*sw)**2}
    if(mode==='knees')footZ+=170*sin(Math.PI*sw)**2
   }
   if(mode==='lunge'&&i===ahead){footZ=LUNGE*step;footY=70*max(0,sin(Math.PI*clip(half/.3)),sin(Math.PI*clip((half-.7)/.3)))}
-  if(mode==='bounce'){pitch=.35*u;footY=up}
-  if(mode==='jump')footY=up
-  const hip=H.clone().applyMatrix4(torso),ank=A.clone().add(V(0,footY,footZ).multiplyScalar(k))
+  if(mode==='lunge'&&i!==ahead)pitch=toe=.8*step
+  if(mode==='jump'){footY=up;pitch=point}
+  const hip=H.clone().applyMatrix4(torso),ank=A.clone().add(V(0,footY,footZ).multiplyScalar(leg))
+  if(!point)ank.add(roll(marks.sides[i],A,pitch))
   // Analytic two-link IK, knee pole points anteriorly.
   let line=ank.clone().sub(hip),length=line.length(),dir=line.normalize()
   let d1=min(th+shin-.001,max(Math.abs(th-shin)+.001,length))
@@ -70,19 +87,23 @@ export function pose(rig,mode,phase,tempo){
   let pole=V(.055*d,0,1);pole.addScaledVector(dir,-pole.dot(dir)).normalize()
   let knee=hip.clone().addScaledVector(dir,along).addScaledVector(pole,sqrt(max(0,th*th-along*along)))
   if(length>d1)ank.copy(hip).addScaledVector(dir,d1)
-  mats.push(orient(H,K,hip,knee),orient(K,A,knee,ank),transform(A,ank,rot(X,pitch)))
-  feet.push({ank,hip,knee,contact:g?q<stance:footY<.1,raise:footY})
+  const foot=transform(A,ank,rot(X,pitch))
+  mats.push(orient(H,K,hip,knee),orient(K,A,knee,ank),foot);tips.push(toes(marks.sides[i],foot,toe))
+  feet.push({ank,hip,knee,contact:g?q<stance:footY<.1,raise:footY,ball:marks.sides[i].ball.clone().applyMatrix4(foot),heel:marks.sides[i].heel.clone().applyMatrix4(foot)})
   forces.push(clip(.09+down/545+footY/540+(fast?.23:0)+(g?.35*max(0,1-q*7):0)))
   let armSwing=g?-(fast?1.04:.56)*d*cos(t):reach,elbow=g?(fast?1.34:.39):.22
   if(mode==='box'){let punch=.5+.5*d*sin(t);armSwing=.18+1.39*punch;elbow=2.1*(1-punch)}
   if(mode==='chair'||mode==='sit')elbow=.25
-  const shoulder=S.clone().applyMatrix4(torso),spread=.16+lift
+  const shoulder=S.clone().applyMatrix4(chest),spread=.16+lift
   function aim(a){return V(d*sin(spread),-cos(spread)*cos(a),cos(spread)*sin(a))}
   const mid=shoulder.clone().addScaledVector(aim(armSwing),upper)
   const wrist=mid.clone().addScaledVector(aim(armSwing+elbow),lower)
-  mats.push(orient(S,E,shoulder,mid),orient(E,W,mid,wrist))
+  const fore=orient(E,W,mid,wrist)
+  mats.push(orient(S,E,shoulder,mid),fore)
+  hands.push(...fingers(marks.sides[i],W,fore,(CURL[mode]??.2)*(g&&!fast?1+.2*d*cos(t):1),mode==='box'||mode==='idle'?0:-.12-(g?.1*d*sin(t):0)))
  }
- return {mats,feet,forces,root}
+ mats.push(...spine,...hands,...tips)
+ return {mats,feet,forces,root,chest}
 }
 export function coefficients(fat,muscle,activation){
  const bulk=clip((fat+muscle*.57)/46)
@@ -134,15 +155,7 @@ export function prepare(rig,canonical,rest,normals,graph,depths,field,deepWeight
   muscle[j]=rig.k*mass*(2+18*field.overlap[j]+11*deepWeight[j])
   const c=coefficients(fat[j],muscle[j],0);bulk[j]=c.bulk;tissue[j]=c.gain
  }
- // Smooth skin weights along connected edges only, retaining the segment pair.
- for(let pass=0;pass<4;pass++){
-  let old=blend.slice()
-  for(let i=0;i<n;i++){
-   let total=old[i]*2,count=2
-   for(let j of graph[i])if(part[j]===part[i]){total+=old[j];count++}
-   blend[i]=total/count
-  }
- }
+ const {index,weight}=skinning(rig,rest,graph,part,blend)
  const feet=heels.map(j=>{const b=travel(graph,rest,[[j,0]]);return {dist:b.dist,gain:transmission(b,bulk)}})
  const out=rest.slice(),nor=normals.slice(),states=[0,1].map(()=>({x:0,v:0,velocity:0,prev:null}))
  let events=[],count=0
@@ -169,18 +182,21 @@ export function prepare(rig,canonical,rest,normals,graph,depths,field,deepWeight
   events=events.filter(e=>clock-e.time<1.38)
   const m=p.mats.map(v=>v.elements)
   for(let j=0;j<n;j++){
-   let i=3*j,a=m[Math.floor(part[j]/12)],b=m[part[j]%12],f=blend[j],x=rest[i],y=rest[i+1],z=rest[i+2]
-   for(let h=0;h<3;h++){
-    let u=a[h]+f*(b[h]-a[h]),v=a[h+4]+f*(b[h+4]-a[h+4]),w=a[h+8]+f*(b[h+8]-a[h+8])
-    out[i+h]=u*x+v*y+w*z+a[h+12]+f*(b[h+12]-a[h+12])
-    nor[i+h]=u*normals[i]+v*normals[i+1]+w*normals[i+2]
+   const i=3*j,x=rest[i],y=rest[i+1],z=rest[i+2],p0=normals[i],p1=normals[i+1],p2=normals[i+2]
+   let ox=0,oy=0,oz=0,nx=0,ny=0,nz=0
+   for(let h=4*j;h<4*j+4;h++){
+    const w=weight[h];if(!w)break
+    const e=m[index[h]]
+    ox+=w*(e[0]*x+e[4]*y+e[8]*z+e[12]);oy+=w*(e[1]*x+e[5]*y+e[9]*z+e[13]);oz+=w*(e[2]*x+e[6]*y+e[10]*z+e[14])
+    nx+=w*(e[0]*p0+e[4]*p1+e[8]*p2);ny+=w*(e[1]*p0+e[5]*p1+e[9]*p2);nz+=w*(e[2]*p0+e[6]*p1+e[10]*p2)
    }
+   out[i]=ox;out[i+1]=oy;out[i+2]=oz;nor[i]=nx;nor[i+1]=ny;nor[i+2]=nz
    let l=Math.hypot(nor[i],nor[i+1],nor[i+2])||1
    nor[i]/=l;nor[i+1]/=l;nor[i+2]/=l
   }
   return {p,active,arm,response,events,count,clock}
  }
- return {rig,part,animate,feet,out,nor,bulk,muscle,fat,which,tissue,heels}
+ return {rig,part,animate,feet,out,nor,bulk,muscle,fat,which,tissue,heels,index,weight}
 }
 export const rate=m=>modes[m][1]/(gait.includes(m)?120:60)
 export function transmission({dist,prev},bulk){

@@ -2,6 +2,7 @@
 // BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International
 import {Matrix4,Quaternion,Triangle,Vector3} from 'three'
 import scan from './skeleton.json'
+import {about,link,CHEST} from './flex.js'
 const V=(...a)=>new Vector3(...a)
 const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer
 const index=new Uint16Array(bytes(scan.tri)),cache={}
@@ -10,7 +11,7 @@ const points=sex=>cache[sex]??=Float32Array.from(new Int16Array(bytes(scan[sex])
 // Bones outside the thickness gene: it describes the trunk and limbs, not the head.
 const plain=b=>b.seg==='skull'||b.kind!=='bone'
 
-function normals(p,tri){
+export function normals(p,tri){
  const n=new Float32Array(p.length)
  for(let f=0;f<tri.length;f+=3){
   const [a,b,c]=[tri[f]*3,tri[f+1]*3,tri[f+2]*3]
@@ -61,24 +62,23 @@ function longest({pos,tri}){
  }
  return m
 }
-const about=(p,q)=>new Matrix4().makeTranslation(p.x,p.y,p.z).multiply(new Matrix4().makeRotationFromQuaternion(q)).multiply(new Matrix4().makeTranslation(-p.x,-p.y,-p.z))
 const turn=m=>new Quaternion().setFromRotationMatrix(m)
-/** Bone matrices for the segment matrices of motion.js pose(): trunk, then thigh, shank, foot, upper arm and forearm per side. */
+/** Bone matrices for one pose(): every vertebra, finger joint and toe hinge moves on its own. */
 export function drive(rig,mats){
- const torso=mats[0],inverse=torso.clone().invert()
+ const chest=mats[CHEST],inverse=chest.clone().invert()
  const sides=rig.sides.map((s,i)=>{
-  const [thigh,shank,foot,upper,fore]=mats.slice(1+5*i,6+5*i)
+  const thigh=mats[1+5*i],shank=mats[2+5*i],upper=mats[4+5*i]
   // The patellar ligament does not stretch, so the kneecap follows the tibia around the knee.
   const bend=turn(thigh.clone().invert().multiply(shank))
-  const patella=thigh.clone().multiply(about(s.K,new Quaternion().slerp(bend,.7)))
   // The scapula takes part of the arm's motion and keeps its socket at the shoulder joint.
   const lift=turn(inverse.clone().multiply(upper))
-  const scapula=torso.clone().multiply(about(s.S,new Quaternion().slerp(lift,.2)))
-  return {thigh,shank,foot,upper,fore,hand:fore,patella,scapula}
+  return {pat:thigh.clone().multiply(about(s.K,new Quaternion().slerp(bend,.7))),sc:chest.clone().multiply(about(s.S,new Quaternion().slerp(lift,.2)))}
  })
  return bone=>{
-  if(!bone.side)return torso
-  const m=sides[bone.side>0?0:1]
-  return /^pat[LR]$/.test(bone.id)?m.patella:/^sc[LR]$/.test(bone.id)?m.scapula:m[bone.seg]??torso
+  const own=bone.side&&sides[bone.side>0?0:1][bone.id.slice(0,-1)]
+  if(own)return own
+  const l=link(bone);if(!Array.isArray(l))return mats[l]
+  const [a,b]=l.map(i=>mats[i].elements),m=new Matrix4();for(let i=0;i<16;i++)m.elements[i]=(a[i]+b[i])/2
+  return m
  }
 }
