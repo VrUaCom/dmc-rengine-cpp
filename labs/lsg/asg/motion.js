@@ -12,7 +12,7 @@ const gait=['walk','run','sprint','knees','march']
 const transform=(from,to,q)=>new Matrix4().makeTranslation(...to.toArray()).multiply(new Matrix4().makeRotationFromQuaternion(q)).multiply(new Matrix4().makeTranslation(...from.clone().negate().toArray()))
 const orient=(a,b,c,d)=>transform(a,c,new Quaternion().setFromUnitVectors(b.clone().sub(a).normalize(),d.clone().sub(c).normalize()))
 const rot=(axis,angle)=>new Quaternion().setFromAxisAngle(axis,angle)
-const X=V(1,0,0),Y=V(0,1,0),Z=V(0,0,1)
+const LUNGE=560,X=V(1,0,0),Y=V(0,1,0),Z=V(0,0,1)
 export function makeRig(joint,k){
  const sides=[1,-1].map(d=>{
   const j=name=>V(...joint((d>0?'l-':'r-')+name))
@@ -32,7 +32,9 @@ export function pose(rig,mode,phase,tempo){
  }
  if(mode==='sit'||mode==='chair'){let s=mode==='chair'?1:smooth((u-.04)/.73);down=402*s;back=385*s;lean=.09*s+.5*sin(Math.PI*s);reach=.82*s}
  if(mode==='squat'){down=405*u;back=197*u;lean=.63*u;reach=1.48*u}
- if(mode==='lunge'){down=265*sin(t)**2;back=38*sin(t)**2;lean=.23*sin(t)**2}
+ // Lunge: each half cycle one foot steps out, holds and returns while the other stays planted.
+ const half=2*p%1,step=mode==='lunge'?smooth(half/.3)-smooth((half-.7)/.3):0,ahead=p<.5?0:1
+ if(mode==='lunge'){down=265*step;back=-LUNGE*.5*step;lean=.12*step}
  if(mode==='jump'){
   let flight=p>=.32&&p<.72
   up=flight?218*4*(p-.32)*(.72-p)/.16:0
@@ -45,7 +47,7 @@ export function pose(rig,mode,phase,tempo){
  if(mode==='arms')lift=2.85*u
  if(mode==='box'){yaw=.43*sin(t);down=65;lean=.14}
  const root=center.clone().add(V(side,up-down,-back).multiplyScalar(k))
- const torso=transform(center,root,rot(Y,yaw).multiply(rot(X,-lean)))
+ const torso=transform(center,root,rot(Y,yaw).multiply(rot(X,lean)))
  const mats=[torso],feet=[],forces=[]
  for(let i=0;i<2;i++){
   const {d,H,K,A,S,E,W,th,shin,upper,lower}=sides[i]
@@ -57,10 +59,10 @@ export function pose(rig,mode,phase,tempo){
    if(fast){footZ-=110*sin(tau*sw);pitch=.85*sin(Math.PI*sw)**2}
    if(mode==='knees')footZ+=170*sin(Math.PI*sw)**2
   }
-  if(mode==='lunge')footZ=335*d*sin(t)
+  if(mode==='lunge'&&i===ahead){footZ=LUNGE*step;footY=70*max(0,sin(Math.PI*clip(half/.3)),sin(Math.PI*clip((half-.7)/.3)))}
   if(mode==='bounce'){pitch=.35*u;footY=up}
   if(mode==='jump')footY=up
-  const hip=H.clone().add(root.clone().sub(center)),ank=A.clone().add(V(0,footY,footZ).multiplyScalar(k))
+  const hip=H.clone().applyMatrix4(torso),ank=A.clone().add(V(0,footY,footZ).multiplyScalar(k))
   // Analytic two-link IK, knee pole points anteriorly.
   let line=ank.clone().sub(hip),length=line.length(),dir=line.normalize()
   let d1=min(th+shin-.001,max(Math.abs(th-shin)+.001,length))
@@ -107,6 +109,9 @@ export function prepare(rig,canonical,rest,normals,graph,depths,field,deepWeight
  const n=graph.length,part=new Uint8Array(n),blend=new Float32Array(n),which=new Uint8Array(n)
  const muscle=new Float32Array(n),fat=new Float32Array(n),bulk=new Float32Array(n),tissue=new Float32Array(n)
  let heels=[0,0],best=[Infinity,Infinity]
+ // Surface distance from the body midline. Both legs start with zero weight there, so the
+ // crotch cannot be torn between two bones, and the inner thighs blend in along the skin.
+ const mid=travel(graph,rest,Array.from({length:n},(_,j)=>j).filter(j=>Math.abs(canonical[3*j])<1).map(j=>[j,0])).dist
  for(let j=0;j<n;j++){
   const i=j*3,x=Math.abs(canonical[i]),y=canonical[i+1],s=canonical[i]<0?1:0,o=5*s
   which[j]=s
@@ -117,7 +122,7 @@ export function prepare(rig,canonical,rest,normals,graph,depths,field,deepWeight
    if(x<254){a=0;b=4+o;f=u}
    else {a=4+o;b=5+o;f=smooth((x-288)/82)}
   }else if(y<962){
-   if(y>621){a=0;b=1+o;f=smooth((954-y)/178)*smooth(x/95+(880-y)/135)}
+   if(y>621){a=0;b=1+o;f=smooth((954-y)/178)*smooth(mid[j]/(115*rig.k))}
    else if(y>203){a=1+o;b=2+o;f=smooth((590-y)/151)}
    else {a=2+o;b=3+o;f=smooth((145-y)/71)}
   }

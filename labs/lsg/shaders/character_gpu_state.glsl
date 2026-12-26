@@ -9,6 +9,7 @@ layout(set = 0, binding = 3, std140) uniform CharacterGpuState {
     vec4 face4;
     vec4 basis0;
     vec4 basis1;
+    vec4 body; // limb scale - 1, neck offset metres, breath phase, idle clock offset
     vec4 pigments;
     vec4 surface;
     vec4 pores;

@@ -1,6 +1,8 @@
 #include "rengine/lsg/anatomical_field.hpp"
+#include "rengine/lsg/anatomy_contract.inc"
 
 #include <algorithm>
+#include <cmath>
 
 namespace rengine::lsg {
 namespace {
@@ -17,6 +19,24 @@ float smooth_range(float value, float lo, float hi) noexcept {
 
 float smooth_band(float value, float rise0, float rise1, float fall0, float fall1) noexcept {
   return smooth_range(value, rise0, rise1) * (1.0f - smooth_range(value, fall0, fall1));
+}
+
+AnatomicalPoint apply_limb_and_neck(AnatomicalPoint p, float limb_delta, float neck_offset) noexcept {
+  const AnatomicalPoint raw = p;
+  const float height = raw.y - RENGINE_ANATOMY_FLOOR_Y;
+  p.y += limb_delta * (std::min(height, RENGINE_ANATOMY_HIP_HEIGHT) -
+                       RENGINE_ANATOMY_HIP_HEIGHT *
+                           smooth_range(height, RENGINE_ANATOMY_HIP_HEIGHT,
+                                        RENGINE_ANATOMY_TORSO_TOP_HEIGHT));
+  const float side = raw.x < 0.0f ? -1.0f : 1.0f;
+  const float arm = limb_delta *
+                    smooth_range(std::abs(raw.x), RENGINE_ANATOMY_ARM_X0, RENGINE_ANATOMY_ARM_X1) *
+                    smooth_range(raw.y, RENGINE_ANATOMY_ARM_Y0, RENGINE_ANATOMY_ARM_Y1);
+  p.x += arm * (raw.x - side * RENGINE_ANATOMY_SHOULDER_X);
+  p.y += arm * (raw.y - RENGINE_ANATOMY_SHOULDER_Y);
+  p.z += arm * (raw.z - RENGINE_ANATOMY_SHOULDER_Z);
+  p.y += neck_offset * smooth_range(raw.y, RENGINE_ANATOMY_NECK_Y0, RENGINE_ANATOMY_NECK_Y1);
+  return p;
 }
 
 } // namespace
@@ -56,10 +76,12 @@ AnatomicalPoint deform_anatomy_rest(
   width_scale = std::clamp(width_scale, 0.75f, 1.25f);
   depth_scale = std::clamp(depth_scale, 0.75f, 1.25f);
 
+  const AnatomicalPoint proportioned =
+      apply_limb_and_neck(centered_position_m, p.limb_scale - 1.0f, p.neck_offset_m);
   return {
-      centered_position_m.x * width_scale,
-      centered_position_m.y * p.height_scale,
-      centered_position_m.z * depth_scale};
+      proportioned.x * width_scale,
+      proportioned.y * p.height_scale,
+      proportioned.z * depth_scale};
 }
 
 } // namespace rengine::lsg

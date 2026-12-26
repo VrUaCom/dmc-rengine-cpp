@@ -46,6 +46,7 @@ bool get_bytes(std::span<const std::byte> b,std::size_t& o,void* p,std::size_t n
 }
 
 std::vector<std::byte> encode_genome(const CharacterGenomeV0& g,std::uint32_t rev,std::uint32_t flags){
+  if(flags!=kSupportedGenomeFlags) return {};
   std::vector<std::byte> payload; payload.reserve(160); put_geometry(payload,g.geometry);
   if(rev >= kGeneratorRevision) put_face(payload,g.face);
   put_bytes(payload,&g.skin,sizeof(g.skin)); put_bytes(payload,&g.eyes,sizeof(g.eyes)); put_bytes(payload,&g.micro,sizeof(g.micro)); put_bytes(payload,&g.physiology,sizeof(g.physiology)); put_le(payload,g.identity_seed); put_le(payload,g.surface_seed); put_le(payload,g.eye_seed);
@@ -59,6 +60,8 @@ bool decode_genome(std::span<const std::byte> b,DecodedGenome& out,std::string& 
   std::size_t o=4; std::uint16_t ver{},size{}; std::uint32_t rev{},flags{},sum{}; if(!get_le(b,o,ver)||!get_le(b,o,size)||!get_le(b,o,rev)||!get_le(b,o,flags)||!get_le(b,o,sum)){err="truncated header";return false;}
   if(ver!=kGenomeVersion){err="unsupported genome version";return false;} if(size!=b.size()){err="declared size mismatch";return false;} if(crc32(b.subspan(kHeaderSize))!=sum){err="checksum mismatch";return false;}
   if(rev!=kGeneratorRevision && rev!=kLegacyGeneratorRevision){err="unsupported generator revision; explicit migration required";return false;}
+  // No flags are defined yet, and the CRC covers only the payload: reject instead of ignoring.
+  if(flags!=kSupportedGenomeFlags){err="unsupported genome flags";return false;}
   CharacterGenomeV0 g{};
   if(!get_geometry(b,o,g.geometry)){err="truncated geometry payload";return false;}
   if(rev==kGeneratorRevision && !get_face(b,o,g.face)){err="truncated Face DNA payload";return false;}

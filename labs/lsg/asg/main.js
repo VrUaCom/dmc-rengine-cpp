@@ -1,6 +1,7 @@
-import {modes,rate,makeRig,prepare,ripple,transmission} from './motion.js'
+import {modes,rate,makeRig,pose,prepare,ripple,transmission} from './motion.js'
 import {deep,paths} from './deep.js'
 import {solver} from './solver.js'
+import {skeleton as scanned,nearest,drive,credit} from './bones.js'
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {topology,travel,pathTo,lod,levels,response} from './surface.js'
@@ -13,31 +14,26 @@ const r=renderer()
 r.setPixelRatio(Math.min(2,devicePixelRatio));host.prepend(r.domElement)
 const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,1,7000),ctl=new OrbitControls(camera,r.domElement)
 ctl.minZoom=.22;ctl.maxZoom=9;ctl.screenSpacePanning=true
-const mat=(color,opt={})=>new T.MeshStandardMaterial({color,roughness:.48,metalness:.1,side:T.DoubleSide,...opt}),base=mat(0xe4ddca),hot=mat(0xffaf47,{emissive:0x642608}),cart=mat(0x55ded4),flat=(color,opt={})=>new T.MeshBasicMaterial({color,...opt})
+const mat=(color,opt={})=>new T.MeshStandardMaterial({color,roughness:.48,metalness:.1,side:T.DoubleSide,...opt}),base=mat(0xe4ddca),hot=mat(0xffaf47,{emissive:0x642608}),cart=mat(0x55ded4),gristle=mat(0xa9c4c6,{roughness:.7}),enamel=mat(0xfbfaf4,{roughness:.25}),flat=(color,opt={})=>new T.MeshBasicMaterial({color,...opt})
 scene.add(new T.HemisphereLight(0xfff8ee,0x697a96,1.35))
 for(let [x,y,z,c,p] of [[-1,2,2,0xffeee0,2.1],[2,1,-2,0x72dbff,3],[-1,-1,1,0x9dacff,.55]]){let a=new T.DirectionalLight(c,p);a.position.set(x,y,z);scene.add(a)}
 const group=()=>{let g=new T.Group();scene.add(g);return g},skeleton=group(),links=group(),guides=group(),pins=group(),muscles=group(),details=group()
-const S={bend:0,angle:0,breath:0,axis:false,joints:true,pins:false,muscles:false,skin:false,heat:false,cut:false,bones:true,vec:true}
+const S={bend:0,angle:0,breath:0,axis:false,joints:false,pins:false,muscles:false,skin:false,heat:false,cut:false,bones:true,vec:true}
 let focus='all',selected='hL',active=0,body,skinGeometry,weights,bind,dots=[],targets=[],bundles=[],boneList=[],bones={},shifts={},motion=new T.Matrix4(),hinge,shoulder
 const graph=topology(data.tri,data.v.length/3),field=atlas(data.v,graph),depths=new Float32Array(graph.length)
 const core=solver(data.tri,graph.length),deepWeight=new Float32Array(graph.length)
 let deepMode=false,deepID=-1
 let inner=null,basis=null,source=null,probe=null,picking=false,selectedField=-1,frameLOD=0,steps=0
-let J=data.J, editing=false, solid=false, normals, originalWeights
+let J=model().J, solid=false, normals, originalWeights
 function put(o,g,m){const obj=new T.Mesh(g,m);o.add(obj);return obj}
 function ball(o,p,sz,m){let a=put(o,new T.SphereGeometry(1,16,12),m);a.position.copy(p);a.scale.copy(typeof sz==='number'?V(sz,sz,sz):P(sz));return a}
 function stroke(o,a,color,thru=false){let g=new T.BufferGeometry().setFromPoints(a),l=new T.Line(g,new T.LineBasicMaterial({color,depthTest:!thru,transparent:thru,depthWrite:false}));l.renderOrder=thru?9:0;o.add(l);return l}
-function clear(o){for(let c of o.children){c.geometry.dispose();if(![base,hot,cart].includes(c.material))c.material.dispose()}o.clear()}
+function clear(o){for(let c of o.children){c.geometry.dispose();if(![base,hot,cart,gristle,enamel].includes(c.material))c.material.dispose()}o.clear()}
 function mix(a,t){let u=Math.min(.99999999,Math.max(0,t))*(a.length-1),k=Math.floor(u);return a[k]+(a[k+1]-a[k])*(u-k)}
 // Parallel transported frames. Axial t is normalised arc length, not spline knot index.
-function bone(id,name,path,w,h=w,part='core',seed=[0,0,1]){
- if(editing){
-  const thickness=scale()*(/^(sk|jaw|mx|nose|arch)/.test(id)?1:D.thick/100)
-  path=path.map(p=>warp(p,!Object.values(J).includes(p)))
-  w=w.map(a=>a*thickness);h=h.map(a=>a*thickness)
- }
- const curve=new T.CatmullRomCurve3(path.map(P)),len=curve.getLength(),n=Math.max(9,Math.ceil(len/9)),rings=16
- let frame=[],v=[],tri=[],prev=P(seed)
+function guide(path,w,h=w,seed=[0,0,1]){
+ const curve=new T.CatmullRomCurve3(path.map(P)),len=curve.getLength(),n=Math.max(9,Math.ceil(len/9))
+ let frame=[],prev=P(seed)
  for(let i=0;i<=n;i++){
   const t=i/n,c=curve.getPointAt(t),z=curve.getTangentAt(t)
   let a=prev.clone().addScaledVector(z,-prev.dot(z))
@@ -48,85 +44,54 @@ function bone(id,name,path,w,h=w,part='core',seed=[0,0,1]){
  function sample(t,q){
   let k=Math.min(n-1,Math.floor(t*n)),d=t*n-k,F=frame[k],G=frame[k+1],a=F.a.clone().lerp(G.a,d).normalize(),z=F.z.clone().lerp(G.z,d).normalize(),b=z.clone().cross(a).normalize(),c=curve.getPointAt(t)
   a=b.clone().cross(z)
-  let u=mix(w,t),l=mix(h,t),p=c.clone().addScaledVector(a,u*cos(q)).addScaledVector(b,l*sin(q))
-  return {c,p,z,a,b,u,l}
+  return {c,p:c.clone().addScaledVector(a,mix(w,t)*cos(q)).addScaledVector(b,mix(h,t)*sin(q)),z,a,b}
  }
- for(let i=0;i<=n;i++)for(let j=0;j<rings;j++){
-  v.push(...sample(i/n,j*2*pi/rings).p.toArray())
-  let a=i*rings+j,b=i*rings+(j+1)%rings
-  if(i<n)tri.push(a,b,a+rings,b,b+rings,a+rings)
- }
- for(let j=1;j<rings-1;j++){let a=n*rings;tri.push(0,j+1,j,a,a+j,a+j+1)}
- let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(v,3));g.setIndex(tri);g.computeVertexNormals()
- let obj=put(skeleton,g,id===selected?hot:base);obj.userData.id=id
- let B={id,name,sample,frame,len,obj,part,curve};bones[id]=B;boneList.push(B)
- return B
+ return {frame,sample,len}
 }
-const long=[7,21,15,12,10,10,10,11,13,16,22,10]
+// An attachment is authored on a guide and then lands on the scanned surface of its bone.
+function landed(sample,scan){
+ const known=new Map()
+ return (t,q)=>{
+  const key=t.toFixed(4)+','+q.toFixed(4)
+  if(!known.has(key)){const f=sample(t,q);f.p=nearest(scan,f.p);known.set(key,f)}
+  const f=known.get(key)
+  return Object.fromEntries(Object.entries(f).map(([k,v])=>[k,v.clone()]))
+ }
+}
+const tint=b=>b.id===selected&&!solid?hot:b.scan.kind==='bone'?base:b.scan.kind==='tooth'?enamel:gristle
+function bone(scan){
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.BufferAttribute(scan.pos,3));g.setAttribute('normal',new T.BufferAttribute(scan.nor,3));g.setIndex(new T.BufferAttribute(scan.tri,1))
+ const axis=guide(scan.path,scan.r,scan.r,/^(rib|cost)/.test(scan.id)?[0,1,0]:[0,0,1])
+ const B={id:scan.id,name:scan.name,scan,frame:axis.frame,len:axis.len,sample:landed(axis.sample,scan)}
+ B.obj=put(skeleton,g,tint(B));B.obj.userData.id=B.id;B.obj.matrixAutoUpdate=false
+ bones[B.id]=B;boneList.push(B)
+}
+// Authored attachment guides for flat and irregular bones, in Ada's template space.
+function attach(id,on,path,w,h=w,seed){
+ const k=scale()*D.thick/100,g=guide(path.map(p=>warp(p,true)),w.map(x=>x*k),h.map(x=>x*k),seed),B=bones[on]
+ const sample=landed(g.sample,B.scan)
+ if(id===on)B.sample=sample;else bones[id]={...B,sample}
+}
 function build(){
- bone('stern','Грудина',[[0,1403,-20],[0,1349,3],[0,1278,21],[0,1218,27],[0,1192,25]],[8,11,8,7,3],[18,26,15,17,13,5])
- let spine=new T.CatmullRomCurve3([[0,928,-138],[0,1064,-103],[0,1207,-126],[0,1348,-138],[0,1450,-112],[0,1547,-88]].map(P))
- for(let i=0;i<24;i++){
-  let t=i/24,u=(i+.92)/24,R=19-8*t
-  let c=spine.getPointAt(t).toArray(),e=spine.getPointAt(u).toArray()
-  let b=bone('sp'+i,i<5?'Поперековий L'+(5-i):i<17?'Грудний T'+(17-i):'Шийний C'+(24-i),[c,e],[R*.83,R,R,.83*R],[R,1.19*R,1.13*R,R])
-  let a=P(editing?warp(c,true):c).lerp(P(editing?warp(e,true):e),.5)
-  for(let d of [-1,1]){let m=ball(skeleton,a.clone().add(V(d*R,-2,-R)),[R*1.22,R*.45,R*.59],base);m.userData.id=b.id}
-  let l=ball(skeleton,a.clone().add(V(0,-5,-R*1.42)),[7,6,1.3*R],base);l.userData.id=b.id
- }
- bone('sac','Крижі',[[0,967,-134],[0,907,-151],[0,854,-117]],[14,15,6],[46,39,9])
- bone('sk','Череп',[[0,1572,-46],[0,1625,-55],[0,1686,-61],[0,1729,-61]],[40,71,82,90,92,92,89,84,76,61,44,6],[37,56,62,67,70,71,71,69,63,53,40,5])
- bone('mx','Верхня щелепа',[[0,1560,3],[0,1589,2],[0,1612,-4]],[18,29,25],[27,37,48])
- bone('jaw','Нижня щелепа',[[-57,1594,-50],[-49,1545,-32],[0,1526,27],[49,1545,-32],[57,1594,-50]],[8,11,8,11,8],[6,9,14,9,6])
- bone('nose','Носова кістка',[[0,1643,31],[0,1615,45],[0,1600,41]],[7,10,4],[8,6,10])
+ for(const b of scanned({sex:D.sex,warp:p=>warp(p),scale:scale(),thick:D.thick/100}))bone(b)
+ attach('stern','stern',[[0,1403,-20],[0,1349,3],[0,1278,21],[0,1218,27],[0,1192,25]],[8,11,8,7,3],[18,26,15,17,13,5])
+ attach('sac','sac',[[0,967,-134],[0,907,-151],[0,854,-117]],[14,15,6],[46,39,9])
+ attach('sk','occ',[[0,1572,-46],[0,1625,-55],[0,1686,-61],[0,1729,-61]],[40,71,82,90,92,92,89,84,76,61,44,6],[37,56,62,67,70,71,71,69,63,53,40,5])
+ attach('mx','sphen',[[0,1560,3],[0,1589,2],[0,1612,-4]],[18,29,25],[27,37,48])
+ attach('jaw','jaw',[[-57,1594,-50],[-49,1545,-32],[0,1526,27],[49,1545,-32],[57,1594,-50]],[8,11,8,11,8],[6,9,14,9,6])
  for(let d of [1,-1]){
- let s=d>0?'L':'R',nm=d>0?' · Л':' · П',j=k=>J[s.toLowerCase()+'-'+k],side=a=>a.map(([x,y,z])=>[d*x,y,z]),B=(k,n,a,w,h=w,p='core',seed)=>bone(k+s,n+nm,side(a),w,h,p,seed)
- let eye=ball(skeleton,P(editing?warp([30*d,1626,25],true):[30*d,1626,25]),[21,18,14].map(v=>v*scale()),mat(0x303540));eye.userData.id='sk'
- B('arch','Вилична дуга',[[12,1645,32],[44,1643,26],[59,1616,13],[37,1603,25],[16,1608,29]],[5,7,8,7,4])
- B('ilium','Клубова кістка',[[58,890,-73],[88,933,-91],[101,980,-114],[104,1034,-131]],[22,40,58,66,61,44,12],[23,24,18,14,11,9,6],'core',[d*.47,0,1])
- B('pub','Лобкова дуга',[[96,914,-87],[87,879,-39],[39,883,-5],[2,871,-6]],[17,12,9,12])
- B('isch','Сіднична кістка',[[92,914,-90],[75,842,-115],[52,829,-86],[3,862,-9]],[21,16,10,8])
- B('ilac','Крижово-клубова дуга',[[17,950,-145],[64,966,-157],[96,946,-112]],[25,32,28],[19,31,16])
- for(let i=0;i<12;i++){
- let y=1419-i*24,x=75+62*Math.sin(Math.min(1,i/7)*1.57)-Math.max(0,i-8)*6,z=-141+Math.max(0,i-6)*4,end=1372-i*25,front=-9+Math.min(i*6,33)
- let path=[[13,y,z+6],[x*.52,y+3,z-13],[x*.92,y-18,z+6],[x,y-41,-76],[x*.88,y-66,-24]]
- if(i<10)path.push([i<7?61:84,y-87,front+4],[i<7?12:40+(i-7)*13,i<7?end:1202-(i-7)*39,front])
- else path=path.slice(0,i===10?5:4)
- B('rib'+i,'Ребро '+(i+1),path,[4,5,4.5,4,4],[5,7,6,6,5],'rib',[0,1,0])
- }
- let sh=j('shoulder'),el=j('elbow'),wr=j('hand'),hip=j('upper-leg'),knee=j('knee'),ank=j('ankle'),arm=s==='L'?'arm':'core'
- B('cl','Ключиця',[[16,1392,-16],[62,1408,-6],[113,1417,-30],[155,1419,-80]],[8,11,6,7,9,5])
- B('sc','Лопатка',[[96,1252,-147],[86,1327,-159],[97,1371,-157],[144,1395,-124],[158,1417,-90]],[3,5,6,9,8,7],[4,24,49,42,19,10])
- B('spn','Ость лопатки',[[47,1364,-167],[108,1369,-169],[154,1405,-127],[156,1419,-81]],[4,7,9,6],[5,8,10,8])
- bone('h'+s,'Плечова кістка'+nm,[sh,[204*d,1333,-79],[258*d,1270,-89],el],long,[12,23,17,11,10,10,10,11,16,25,12],arm)
- for(let [k,n,e] of [['rad','Променева',1],['ul','Ліктьова',-1]]){
- let p=(t,u)=>P(el).lerp(P(wr),t).add(V(d*e*u,e*.57*u,-e*u*.4)).toArray()
- bone(k+s,n+nm,[p(0,7),p(.36,14),p(.76,13),p(1,11)],e>0?[7,6,7,8,13]:[12,9,6,5,7],undefined,arm)
- }
- for(let i=0;i<5;i++){
- let q=V((i-2)*d*10,-(i-2)*6,-(i-2)*6),w=P(wr).add(q).toArray()
- bone('mc'+i+s,'П’ясток '+(i+1)+nm,[w,j('finger-'+(i+1)+'-1')],[7,4,5],undefined,arm)
- for(let k=1;k<=3;k++){
- let a=j('finger-'+(i+1)+'-'+k),b=j('finger-'+(i+1)+'-'+(k+1))
- if(a&&b&&P(a).distanceTo(P(b))>1)bone('f'+i+k+s,'Фаланга '+(i+1)+'.'+k+nm,[a,b],[4.3,3,3.8],undefined,arm)
+ let s=d>0?'L':'R',j=k=>warp(J[s.toLowerCase()+'-'+k]),B=(k,on,a,w,h=w,seed)=>attach(k+s,on+s,a.map(([x,y,z])=>[d*x,y,z]),w,h,seed)
+ B('ilium','ilium',[[58,890,-73],[88,933,-91],[101,980,-114],[104,1034,-131]],[22,40,58,66,61,44,12],[23,24,18,14,11,9,6],[d*.47,0,1])
+ B('pub','ilium',[[96,914,-87],[87,879,-39],[39,883,-5],[2,871,-6]],[17,12,9,12])
+ B('isch','ilium',[[92,914,-90],[75,842,-115],[52,829,-86],[3,862,-9]],[21,16,10,8])
+ B('sc','sc',[[96,1252,-147],[86,1327,-159],[97,1371,-157],[144,1395,-124],[158,1417,-90]],[3,5,6,9,8,7],[4,24,49,42,19,10])
+ B('pat','pat',[[145,533,-23],[145,495,-28]],[6,12,6],[12,21,9])
+ for(let [p,l,arm] of [[j('shoulder'),19],[j('elbow'),15,1],[j('hand'),12,1],[j('upper-leg'),19],[j('knee'),19],[j('ankle'),14],[bones['cl'+s].frame[0].c.toArray(),9]]){
+  l*=scale()*D.thick/100;dots.push({mesh:ball(links,P(p),l,cart),p:P(p),arm:d>0&&!!arm})
  }
  }
- bone('fem'+s,'Стегнова кістка'+nm,[hip,[139*d,872,-88],[140*d,805,-78],[133*d,650,-48],knee],[17,20,23,15,14,13,13,14,17,25,31,19])
- bone('tib'+s,'Великогомілкова'+nm,[knee,[149*d,414,-79],[165*d,255,-85],ank],[23,26,17,14,12,11,12,14,20])
- B('fib','Малогомілкова',[[172,489,-75],[189,310,-103],[201,99,-88]],[9,6,5,6,10])
- B('pat','Надколінок',[[145,533,-23],[145,495,-28]],[6,12,6],[12,21,9])
- B('calc','П’яткова',[[178,99,-81],[181,55,-110],[181,53,-50],[182,58,-16]],[17,23,20,16],[19,29,26,22])
- for(let i=1;i<=5;i++){
- let p=[d*(180+(i-3)*9),61,-34]
- bone('mt'+i+s,'Плесно '+i+nm,[p,j('toe-'+i+'-1')],[11,7,8])
- for(let k=1;k<4;k++){
- let a=j('toe-'+i+'-'+k),b=j('toe-'+i+'-'+(k+1))
- if(a&&b&&P(a).distanceTo(P(b))>1)bone('toe'+i+k+s,'Палець стопи '+i+'.'+k+nm,[a,b],[6,4,4])
- }
- }
- for(let [p,l] of [[sh,19],[el,15],[wr,12],[hip,19],[knee,19],[ank,14],[[16*d,1392,-16],9],[[155*d,1419,-80],9]])dots.push({mesh:ball(links,P(p),l,cart),p:P(editing?warp(p,!Object.values(J).includes(p)):p),arm:s==='L'&&(p===wr||p===el)})
- }
- shoulder=P(editing?warp(J['l-shoulder']):J['l-shoulder'])
+ shoulder=P(warp(J['l-shoulder']))
 }
 build()
 const anchors=[
@@ -142,7 +107,9 @@ function initWeights(){
  G.setAttribute('position',new T.BufferAttribute(bind.slice(),3));G.setIndex(data.tri)
  G.setAttribute('color',new T.BufferAttribute(new Float32Array(bind.length),3))
  weights=[]
- let ref=boneList.map(b=>b.frame.map(({c})=>c))
+ // bind holds Ada's unmodified vertices here, so the bones must be unmodified too, whatever DNA was saved.
+ const rest=Object.fromEntries(scanned({sex:'ada',warp:p=>p,scale:1,thick:1}).map(b=>[b.id,b]))
+ let ref=boneList.map(({id})=>guide(rest[id].path,rest[id].r).frame.map(({c})=>c))
  let maxErr=0
  for(let i=0;i<bind.length;i+=3){
   let x=bind[i],y=bind[i+1],z=bind[i+2],closest=[]
@@ -163,7 +130,8 @@ function initWeights(){
 }
 initWeights()
 originalWeights=weights.map(w=>w.map(a=>a.b.id))
-const shell=body.material, suit=mat(0x56b6ba)
+const shell=body.material, suit=mat(0x56b6ba),ghost=mat(0xffffff,{transparent:true,opacity:.3,depthWrite:false,side:T.FrontSide,vertexColors:true})
+let xray=false
 function skin(){
  body.visible=solid||S.skin||S.heat;if(!body.visible)return
  let g=skinGeometry.attributes,v=V(),tmp=V(),c=new T.Color(),peak=0,total=0
@@ -179,34 +147,72 @@ function skin(){
   g.color.setXYZ(i,c.r,c.g,c.b)
  }
  g.color.needsUpdate=g.position.needsUpdate=true
- body.material=solid?suit:shell
+ look()
  if(solid){core.configure(depths,1.15*scale());skinGeometry.computeVertexNormals();rest=g.position.array.slice();N=g.normal.array.slice();inner=rest.map((x,i)=>x-N[i]*depths[Math.floor(i/3)]);body.geometry.computeBoundingSphere();suit.roughness=.86-.45*D.tone/100}
  shell.opacity=S.heat?.75:.11
  $('weights').innerHTML=S.heat?row('Вага > 1% · вершин',total)+row('Максимум',(100*peak).toFixed(1)+'%'):''
 }
 function xf(b,t,q){let a=b.sample(t,q),m=b.obj.matrix;for(let k of ['c','p'])a[k].applyMatrix4(m);for(let k of ['z','a','b'])a[k].transformDirection(m);return a}
+// Outlines of the bone surface in eleven planes across its axis.
+function section({scan:{pos,tri},frame,obj}){
+ const pts=[]
+ for(let i=1;i<12;i++){
+  const {c,z}=frame[Math.round(i/12*(frame.length-1))],side=j=>(pos[j]-c.x)*z.x+(pos[j+1]-c.y)*z.y+(pos[j+2]-c.z)*z.z
+  const near=j=>Math.hypot(pos[j]-c.x,pos[j+1]-c.y,pos[j+2]-c.z)<60*scale()
+  for(let f=0;f<tri.length;f+=3){
+   const hit=[]
+   for(let h=0;h<3;h++){
+    const a=tri[f+h]*3,b=tri[f+(h+1)%3]*3,u=side(a),v=side(b)
+    if(u<0!==v<0&&near(a))hit.push(V().fromArray(pos,a).lerp(V().fromArray(pos,b),u/(u-v)))
+   }
+   if(hit.length===2)pts.push(...hit)
+  }
+ }
+ const l=new T.LineSegments(new T.BufferGeometry().setFromPoints(pts),new T.LineBasicMaterial({color:0xffdb86,depthTest:false,transparent:true}))
+ l.applyMatrix4(obj.matrix);l.renderOrder=9;details.add(l)
+}
+function poseBones(of){
+ for(let b of boneList){const m=of(b.scan);if(m)b.obj.matrix.copy(m);else b.obj.matrix.identity();b.obj.matrixWorldNeedsUpdate=true}
+}
+// Body in motion with the skeleton inside: the same bones, moved by the segment matrices of the exercise.
+const seeThrough=()=>solid&&xray&&!$('lab').hidden
+function look(){
+ skeleton.visible=S.bones||seeThrough()
+ body.material=!solid?shell:seeThrough()?ghost:suit
+}
+let moved=false
+function moveBones(){
+ if(!seeThrough())return
+ if(walk&&runner){poseBones(drive(runner.rig,pose(runner.rig,mode,phase,tempo).mats));moved=true}
+ else if(moved){poseBones(()=>null);moved=false}
+}
 function update(){
  clear(internal)
  clear(bundled);clear(guides);clear(pins);clear(muscles);clear(details)
  motion.makeTranslation(...shoulder.toArray()).multiply(new T.Matrix4().makeRotationZ(S.angle*rad)).multiply(new T.Matrix4().makeTranslation(...shoulder.clone().negate().toArray()))
  let elbow=P(warp(J['l-elbow'])),fore=motion.clone().multiply(new T.Matrix4().makeTranslation(...elbow.toArray())).multiply(new T.Matrix4().makeRotationAxis(V(.75,.66,0).normalize(),-S.bend*rad)).multiply(new T.Matrix4().makeTranslation(...elbow.clone().negate().toArray()))
- for(let b of boneList){
-  let m=b.obj;m.matrixAutoUpdate=false;m.matrix.identity()
-  if(b.part==='arm')m.matrix.copy(b.id==='hL'?motion:fore)
-  if(b.part==='rib'){
-   let p=b.frame[0].c,a=rad*S.breath*.053
-   m.matrix.makeTranslation(...p.toArray()).multiply(new T.Matrix4().makeRotationX(-a)).multiply(new T.Matrix4().makeTranslation(...p.clone().negate().toArray()))
+ const about=(p,m)=>new T.Matrix4().makeTranslation(...p.toArray()).multiply(m).multiply(new T.Matrix4().makeTranslation(...p.clone().negate().toArray()))
+ // Breathing: each rib turns about its own head, the sternum rides on their front ends.
+ const inhale=new T.Matrix4().makeRotationX(-rad*S.breath*.053),ribs=Array.from({length:12},(_,i)=>about(bones['rib'+i+'L'].frame[0].c,inhale)),chest=about(bones.rib3L.frame[0].c,inhale)
+ const girdle=about(shoulder,new T.Matrix4().makeRotationZ(S.angle*rad*.2))
+ poseBones(({id,seg,side})=>{
+  if(id==='stern')return chest
+  let k=/^(rib|cost)(\d+)/.exec(id)
+  if(k){
+   const m=ribs[k[2]];if(k[1]==='rib')return m
+   return m.clone().setPosition(V().setFromMatrixPosition(m).lerp(V().setFromMatrixPosition(chest),.5))
   }
-  m.matrixWorldNeedsUpdate=true;m.material=b.id===selected?hot:base
-  if(S.axis)stroke(guides,b.frame.map(v=>v.c.clone().applyMatrix4(m.matrix)),b.id===selected?0xffffff:0x50e2fa,true)
+  if(side<1)return null
+  return id==='scL'?girdle:seg==='upper'?motion:seg==='fore'||seg==='hand'?fore:null
+ })
+ for(let b of boneList){
+  b.obj.material=tint(b)
+  if(S.axis&&b.scan.kind==='bone'&&b.scan.seg!=='skull')stroke(guides,b.frame.map(v=>v.c.clone().applyMatrix4(b.obj.matrix)),b.id===selected?0xffffff:0x50e2fa,true)
  }
  for(let d of dots){d.mesh.position.copy(d.p);if(d.arm)d.mesh.position.applyMatrix4(d.p.distanceTo(elbow)<1?motion:fore)}
- skeleton.visible=S.bones;links.visible=S.joints
- const B=bones[selected],f=xf(B,.5,0)
- if(S.cut)for(let i=1;i<12;i++){
-  let a=[];for(let j=0;j<=32;j++)a.push(xf(B,i/12,j*pi/16).p)
-  stroke(details,a,0xffdb86,true)
- }
+ look();links.visible=S.joints
+ const B=bones[selected]
+ if(S.cut)section(B)
  let A=anchors.map(([id,t,q])=>xf(bones[id],t,rad*q))
  if(S.pins)A.forEach(({p,c,z},i)=>{
   let m=flat(i===active?0xffef99:0xff7959,{depthTest:false,transparent:true});ball(pins,p,i===active?6:4,m).renderOrder=14
@@ -223,9 +229,10 @@ function update(){
  const hipWidth=2*Math.abs(warp(J['l-upper-leg'])[0])
  $('meters').innerHTML=row('Між центрами кульшових суглобів',hipWidth.toFixed(0)+' мм')+row('Індекс маси плечової кістки',(D.density*(D.thick/100)**2*scale()**2*bones.hL.len/252.4).toFixed(0)+'%')
  let a=A[active]
- $('stats').innerHTML=row('Довжина осі',B.len.toFixed(1)+' мм')+row('Переріз · t = 0.50',(2*f.u).toFixed(1)+' × '+(2*f.l).toFixed(1)+' мм')+'<div id="weights"></div>'
+ const box=new T.Box3().setFromArray(B.scan.pos).getSize(V())
+ $('stats').innerHTML=row('Довжина осі',B.len.toFixed(1)+' мм')+row('Габарити X · Y · Z',box.toArray().map(x=>x.toFixed(0)).join(' × ')+' мм')+row('Поверхня скана',(B.scan.tri.length/3).toLocaleString('uk-UA')+' трикутників')+'<div id="weights"></div>'
  $('info').innerHTML=row('XYZ · мм',a.p.toArray().map(x=>x.toFixed(1)).join('  '))+row('Довжина шляху',lengths[active>>1].toFixed(1)+' мм')
- $('readout').innerHTML=boneList.length+' сегм.　 /　'+anchors.length+' кріпл.<br>'+ (S.heat?'ВАГА　0 — 1':S.muscles?'М’ЯЗОВІ ШЛЯХИ':'АНАТОМІЧНИЙ ГРАФ')
+ $('readout').innerHTML=boneList.filter(b=>b.scan.kind==='bone').length+' кісток　 /　'+anchors.length+' кріпл.<br>'+ (S.heat?'ВАГА　0 — 1':S.muscles?'М’ЯЗОВІ ШЛЯХИ':'АНАТОМІЧНИЙ ГРАФ')
  $('counts').textContent=weights.length.toLocaleString('uk-UA')+' вершин　·　4 впливи на вершину'
  $('bone').value=selected;$('anchor').value=active
  for(let [k,b] of Object.entries(btns))b.classList.toggle('on',S[k])
@@ -280,8 +287,8 @@ function view(k){
 
  $('mapText').textContent='';selectedField=-1;$('groups').value='-1';suit.vertexColors=false;suit.needsUpdate=true;baseColors=null
  layer=2;$('shell').value=2;suit.color.set(0x56b6ba);clearShot();walk=paused=false;$('pause').classList.remove('on');$('walk').classList.remove('on');solid=k==='dna'||k==='map';focus=k;let [n,title,t,dir,h,sub]=views[k];span=h
- Object.assign(S,{bones:true,joints:true,axis:false,skin:false,pins:false,muscles:false,heat:false,cut:false,vec:true})
- if(solid){S.bones=false;S.joints=false;S.vec=false}
+ Object.assign(S,{bones:true,joints:false,axis:false,skin:false,pins:false,muscles:false,heat:false,cut:false,vec:true})
+ if(solid){S.bones=false;S.vec=false}
  selected='hL';active=1
  if(k==='rib'){S.muscles=true;S.axis=true;S.cut=true;selected='rib5L'}
  if(k==='arm'){S.cut=S.pins=S.muscles=true}
@@ -317,8 +324,7 @@ window.inspectASG=()=>({segments:boneList.length,points:anchors.length,finite:bo
 window.asgMetrics=()=>{
  let residual=0,orthogonal=0,weightError=0
  for(let [id,t,q] of anchors){
-  let {p,c,a,b,z,u,l}=xf(bones[id],t,q*rad),d=p.sub(c)
-  residual=Math.max(residual,Math.abs((d.dot(a)/u)**2+(d.dot(b)/l)**2-1),Math.abs(z.dot(d)))
+  const p=bones[id].sample(t,q*rad).p;residual=Math.max(residual,nearest(bones[id].scan,p).distanceTo(p))
  }
  for(let bone of boneList)for(let {a,b,z} of bone.frame){
   orthogonal=Math.max(orthogonal,Math.abs(a.clone().cross(b).dot(z)-1),Math.abs(a.dot(z)),Math.abs(b.dot(z)))
@@ -333,6 +339,7 @@ function panel(which){
   $(key).hidden=id!==key;$(tab).classList.toggle('on',id===key)
  }
  document.querySelector('aside').scrollTop=0
+ look();moveBones()
 }
 function recenter(){
  let [,,t,,,]=views[focus],k=scale(),prev=ctl.target.clone()
@@ -342,7 +349,7 @@ function recenter(){
 }
 function rebuild(){
  runner=null;phase=0;
- editing=true;J=model().J
+ J=model().J
  clear(skeleton);clear(links);boneList=[];bones={};dots=[];build()
  for(let i=0;i<weights.length;i++)for(let j=0;j<4;j++)weights[i][j].b=bones[originalWeights[i][j]]
  if(!normals||normals.sex!==D.sex){
@@ -351,7 +358,6 @@ function rebuild(){
  }
  reshape(bind,normals,field,depths)
  buildInternalInfluence()
- for(let d of dots)d.mesh.scale.multiplyScalar(scale()*D.thick/100)
  clearShot();recenter();update();if(solid&&focus!=='map'&&layer!==2)run()
  try{localStorage.asgDNA02=JSON.stringify(D)}catch{}
 }
@@ -570,7 +576,7 @@ function step(now){
  }
  if(waves||walk){
   const m=core.solve(frameLOD)
-  $('solver').innerHTML='<strong>'+m.engine+' · '+m.passes+' ітер.</strong>'+row('Макс. похибка об’єму',(m.before*100).toFixed(1)+' → '+(m.after*100).toFixed(1)+'%')+row('Мін. проміжок',m.gap.toFixed(2)+' мм')+row('Контактні корекції',m.contacts)
+  $('solver').innerHTML='<strong>'+m.engine+' · '+m.passes+' ітер.</strong>'+row('Макс. похибка об’єму · шар від 2 мм',m.after===null?'немає ділянок':(m.before*100).toFixed(1)+' → '+(m.after*100).toFixed(1)+'%')+row('Мін. проміжок',m.gap.toFixed(2)+' мм')+row('Контактні корекції',m.contacts)
  }
  for(let i=0;i<rest.length;i+=3){
   const x=rest[i],y=rest[i+1],z=rest[i+2],j=i/3,w=0
@@ -588,7 +594,7 @@ function step(now){
  if(!$('lab').hidden)plot5(state)
  $('hud').textContent='Δ '+max.toFixed(1)+' мм　 пік '+peak.toFixed(1)+' мм'
  $('report').innerHTML=['М’яз','Жир','Шкіра'].map((v,i)=>row(v+' · у хвилі',disp[i].toFixed(1)+' мм')).join('')
- render();if(hit||(walk&&mode!=="chair"))raf=requestAnimationFrame(step)
+ moveBones();render();if(hit||(walk&&mode!=="chair"))raf=requestAnimationFrame(step)
 }
 function initLab(){
  for(let [i,g] of deep.entries())$('deepPick').add(new Option(g.zone+' · '+g.name,i))
@@ -598,6 +604,8 @@ function initLab(){
  for(let [i,g] of groups.entries())$('groups').add(new Option(g.zone+' · '+g.name,i))
  $('groups').onchange=()=>{let k=+$('groups').value;if(focus!=='map'||!solid)view('map');selectField(k)}
  $('showBody').onclick=()=>view('map')
+ $('xray').onchange=()=>{xray=$('xray').checked;look();moveBones();render()}
+ $('credit').textContent=credit
  for(let [id,m] of [['plus',1.45],['minus',1/1.45]])$(id).onclick=()=>{camera.zoom=Math.max(.22,Math.min(9,camera.zoom*m));camera.updateProjectionMatrix();render()}
  $('probe').onclick=()=>{picking=!picking;$('probe').textContent=picking?'Торкніться другої точки на тілі':'Виміряти шлях до другої точки'}
 
