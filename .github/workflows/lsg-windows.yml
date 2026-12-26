@@ -45,9 +45,14 @@ jobs:
       - name: Configure C++23 Win32 Vulkan viewer and tools
         run: cmake -S labs/lsg -B build-lsg-win -G "Visual Studio 18 2026" -A x64
       - name: Build mesh/profile/report tools
-        run: cmake --build build-lsg-win --config Release --target lsg_extract_obj_group lsg_apply_makehuman_targets lsg_fit_mhclo lsg_prepare_mesh lsg_merge_debug_mesh lsg_mesh_audit lsg_compile lsg_report --parallel 2
+        shell: pwsh
+        run: |
+          cmake --build build-lsg-win --config Release --target lsg_extract_obj_group lsg_apply_makehuman_targets lsg_fit_mhclo lsg_prepare_mesh lsg_merge_debug_mesh lsg_mesh_audit lsg_compile lsg_report --parallel 2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & build-lsg-win\Release\lsg_compile.exe labs\lsg\assets\profiles\character_0.lsg.json build-lsg-win\audit_character_0.lsg
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & build-lsg-win\Release\lsg_compile.exe labs\lsg\assets\profiles\character_1.lsg.json build-lsg-win\audit_character_1.lsg
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Prepare pinned male/female macro RMS0 assets and canonical genomes
         shell: pwsh
         run: |
@@ -182,7 +187,7 @@ jobs:
           if (!(Test-Path 'build-lsg-win\Release\profiles\character_2.lsg')) { throw 'Character 2 / Ada genome missing' }
 
       - name: Build tests and viewer
-        run: cmake --build build-lsg-win --config Release --target rengine_lsg_tests lsg_shadow_filter_tests rengine_lsg_viewer --parallel 2
+        run: cmake --build build-lsg-win --config Release --target rengine_lsg_tests lsg_shadow_filter_tests lsg_fascia_tests rengine_lsg_viewer --parallel 2
       - name: Run deterministic contract tests
         run: ctest --test-dir build-lsg-win -C Release --output-on-failure
       - name: Measure LSG storage contract

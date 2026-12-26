@@ -765,7 +765,8 @@ bool update_character_gpu_slot(
     const CarrierFaceFieldMetadataV0& metadata) noexcept {
   if (state.character_gpu_mapped == nullptr || slot >= state.character_gpu_capacity) return false;
   const auto gpu = pack_character_gpu_state(
-      genome, metadata, physiology_for(state.character.physiology));
+      genome, metadata, physiology_for(state.character.physiology),
+      state.character.breath_phase);
   auto* destination = static_cast<std::byte*>(state.character_gpu_mapped) +
                       state.character_gpu_stride * slot;
   std::memcpy(destination, &gpu, sizeof(gpu));
@@ -1456,6 +1457,24 @@ bool VulkanRenderer::draw_frame(float time_seconds, std::uint32_t character_inde
   const auto* frame_carrier =
       state.registry.carrier_by_id(requested_profile->definition.carrier_id);
   if (frame_carrier == nullptr) return false;
+  // Everything that can fail for ordinary reasons (a missing profile or carrier asset) runs
+  // before the swapchain image is acquired: the frame is then skipped with the fence still
+  // signalled and no semaphore pending. The wait above also makes carrier eviction safe.
+  const auto profile_index = state.registry.profile_ordinal(character_index);
+  if (profile_index >= state.registry.profile_count()) return false;
+  const auto carrier_index =
+      state.registry.carrier_ordinal(requested_profile->definition.carrier_id);
+  if (carrier_index >= state.registry.carrier_count()) return false;
+  if (!ensure_carrier_resident(state, carrier_index)) return false;
+  const std::uint64_t dynamic_offset64 =
+      state.character_gpu_stride * state.character.gpu_slot;
+  if (dynamic_offset64 > std::numeric_limits<std::uint32_t>::max()) return false;
+  const std::uint32_t character_dynamic_offset =
+      static_cast<std::uint32_t>(dynamic_offset64);
+
+  advance_breath(state.character, pose_time,
+                 respiration_rate(frame_genome.physiology,
+                                  physiology_for(state.character.physiology)));
   update_frame_lighting_buffer(state);
   if (!update_character_gpu_slot(
           state, state.character.gpu_slot, frame_genome, frame_carrier->face_field)) {
@@ -1464,25 +1483,20 @@ bool VulkanRenderer::draw_frame(float time_seconds, std::uint32_t character_inde
   std::uint32_t image_index{};
   const auto acquire = vkAcquireNextImageKHR(state.device, state.swapchain, UINT64_MAX, state.image_available, VK_NULL_HANDLE, &image_index);
   if (acquire == VK_ERROR_OUT_OF_DATE_KHR || (acquire != VK_SUCCESS && acquire != VK_SUBOPTIMAL_KHR)) return false;
-  if (vkResetFences(state.device, 1, &state.in_flight) != VK_SUCCESS) return false;
+  // Past this point only device loss or memory exhaustion can fail, with an image and its
+  // semaphore already taken. Stop rendering until the next initialize() instead of letting a
+  // later frame wait forever on a fence that nothing will signal.
+  const auto abandon_frame = [&state]() noexcept {
+    state.initialized = false;
+    return false;
+  };
   const auto command = state.command_buffers[image_index];
-  if (vkResetCommandBuffer(command, 0) != VK_SUCCESS) return false;
+  if (vkResetCommandBuffer(command, 0) != VK_SUCCESS) return abandon_frame();
   VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
-  if (vkBeginCommandBuffer(command, &begin) != VK_SUCCESS) return false;
+  if (vkBeginCommandBuffer(command, &begin) != VK_SUCCESS) return abandon_frame();
 
-  const auto profile_index = state.registry.profile_ordinal(character_index);
-  if (profile_index >= state.registry.profile_count()) return false;
-  const auto carrier_index =
-      state.registry.carrier_ordinal(requested_profile->definition.carrier_id);
-  if (carrier_index >= state.registry.carrier_count()) return false;
-  if (!ensure_carrier_resident(state, carrier_index)) return false;
   const auto& profile_mesh = state.carrier_meshes[carrier_index];
   const VkDeviceSize offset = 0;
-  const std::uint64_t dynamic_offset64 =
-      state.character_gpu_stride * state.character.gpu_slot;
-  if (dynamic_offset64 > std::numeric_limits<std::uint32_t>::max()) return false;
-  const std::uint32_t character_dynamic_offset =
-      static_cast<std::uint32_t>(dynamic_offset64);
   const auto& genome = requested_profile->genome;
   const DerivedCharacterParameters derived = derive_character_parameters(genome);
   const DerivedEyeParameters derived_eye = derive_eye_parameters(genome);
@@ -1652,14 +1666,16 @@ bool VulkanRenderer::draw_frame(float time_seconds, std::uint32_t character_inde
                      0, sizeof(push), &push);
   vkCmdDraw(command, 135u, 1u, 0u, 0u);
   vkCmdEndRenderPass(command);
-  if (vkEndCommandBuffer(command) != VK_SUCCESS) return false;
+  if (vkEndCommandBuffer(command) != VK_SUCCESS) return abandon_frame();
 
   const VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
   VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO}; submit.waitSemaphoreCount = 1;
   submit.pWaitSemaphores = &state.image_available; submit.pWaitDstStageMask = &wait_stage;
   submit.commandBufferCount = 1; submit.pCommandBuffers = &command;
   submit.signalSemaphoreCount = 1; submit.pSignalSemaphores = &state.render_finished;
-  if (vkQueueSubmit(state.queue, 1, &submit, state.in_flight) != VK_SUCCESS) return false;
+  if (vkResetFences(state.device, 1, &state.in_flight) != VK_SUCCESS ||
+      vkQueueSubmit(state.queue, 1, &submit, state.in_flight) != VK_SUCCESS)
+    return abandon_frame();
   VkPresentInfoKHR present{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
   present.waitSemaphoreCount = 1; present.pWaitSemaphores = &state.render_finished;
   present.swapchainCount = 1; present.pSwapchains = &state.swapchain; present.pImageIndices = &image_index;

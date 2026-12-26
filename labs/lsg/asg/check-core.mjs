@@ -2,6 +2,7 @@ import {readFileSync as read} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {Vector3,Matrix4} from 'three'
 import {deep,paths} from './deep.js'
+import {volumeError} from './mechanics.js'
 import assert from 'node:assert/strict'
 const w=new WebAssembly.Instance(new WebAssembly.Module(read('native/core.wasm'))).exports
 const f32=(at,n)=>new Float32Array(w.memory.buffer,at(),n)
@@ -33,6 +34,17 @@ for(let name of ['ada','male']){
   }
  }
  console.log(name,n,'vertices, 3 levels x 3 fat profiles passed')
+}
+// The reported error must ignore paper-thin prisms and shrink after the correction.
+{
+ const thick=[4,4,4],thin=[.05,.05,.05],offsets=[0,-1,-1,0,-1,-1,0,-1,-1]
+ assert(Math.abs(volumeError(offsets,thick,[0,1,2],1)-.25)<1e-9)
+ assert.equal(volumeError(offsets,thin,[0,1,2],1),null)
+ const x=f32(w.offsets,12),h=f32(w.spacing,4),faces=[0,1,2,2,1,3]
+ x.set([4,-3,-6,1,-3,-5,5,0,-4,1,2,-3]);h.set([6,5,7,10]);idx.set(faces)
+ const before=volumeError(x,h,faces,1.2)
+ assert.equal(w.solve(4,2,1.2,0),1)
+ assert(volumeError(x,h,faces,1.2)<before)
 }
 const V=(...a)=>new Vector3(...a),matrix=new Matrix4().makeRotationZ(1.9).setPosition(211,43,-88)
 let bones={},i=1
