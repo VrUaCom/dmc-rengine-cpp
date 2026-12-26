@@ -40,8 +40,33 @@ export function warp([x,y,z],template=false){
  yy+=leg*(Math.min(yy,890)-890*smooth(890,1480,yy))
  return [x*k,yy*k,z*k]
 }
+// Offsets along vertex normals can cross in folds (armpits, crotch, ears). Wherever a triangle
+// would turn over, pull its offsets toward each other and toward zero until none does.
+export function unfold(base,normals,gain,tri,passes=60){
+ const at=(i,k,g)=>base[3*i+k]+normals[3*i+k]*g*gain[i],a=[0,0,0],b=[0,0,0]
+ function cross(f,g,out){
+  const [i,j,k]=[tri[f],tri[f+1],tri[f+2]]
+  const x=at(j,0,g)-at(i,0,g),y=at(j,1,g)-at(i,1,g),z=at(j,2,g)-at(i,2,g)
+  const u=at(k,0,g)-at(i,0,g),v=at(k,1,g)-at(i,1,g),w=at(k,2,g)-at(i,2,g)
+  out[0]=y*w-z*v;out[1]=z*u-x*w;out[2]=x*v-y*u
+ }
+ let folded=0
+ for(let pass=0;pass<=passes;pass++){
+  folded=0
+  for(let f=0;f<tri.length;f+=3){
+   cross(f,0,a);cross(f,1,b)
+   if(a[0]*b[0]+a[1]*b[1]+a[2]*b[2]>0)continue
+   folded++
+   if(pass===passes)continue
+   const mean=(gain[tri[f]]+gain[tri[f+1]]+gain[tri[f+2]])/3
+   for(let k=0;k<3;k++)gain[tri[f+k]]=.9*(.5*gain[tri[f+k]]+.5*mean)
+  }
+  if(!folded)break
+ }
+ return folded
+}
 export function reshape(bind,normals,atlas,layerDepth){
- const src=model().v
+ const {v:src,tri}=model(),gains=new Float32Array(src.length/3)
  for(let i=0;i<src.length;i+=3){
   let x=src[i],y=src[i+1],z=src[i+2],u=Math.abs(x)
   let p=warp([x,y,z]),arm=smooth(160,226,u)*smooth(790,945,y),leg=1-smooth(790,960,y)
@@ -57,6 +82,9 @@ export function reshape(bind,normals,atlas,layerDepth){
   let visible=Math.exp(-3.1*f)
   let gain=(f-.2)*thickness+relief*visible+bulk*(6+9*coarse)*mask+5*(D.thick/100-1)*mask
   layerDepth[i/3]=(1.15+Math.max(0,tissue-relief*(1-visible)*.42))*scale()
-  for(let j=0;j<3;j++)bind[i+j]=p[j]+normals[i+j]*gain*scale()
+  gains[i/3]=gain*scale()
+  for(let j=0;j<3;j++)bind[i+j]=p[j]
  }
+ unfold(bind,normals,gains,tri)
+ for(let i=0;i<src.length;i++)bind[i]+=normals[i]*gains[Math.floor(i/3)]
 }

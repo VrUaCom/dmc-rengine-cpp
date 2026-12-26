@@ -2,6 +2,7 @@
 #include "rengine/lsg/character_profile.hpp"
 #include "rengine/lsg/character_registry.hpp"
 #include "rengine/lsg/character_gpu_state.hpp"
+#include "rengine/lsg/character_instance.hpp"
 #include "profile_fixtures.hpp"
 #include "rengine/lsg/camera.hpp"
 #include "rengine/lsg/derived_character.hpp"
@@ -21,6 +22,9 @@
 #include "rengine/lsg/shadow_quality.hpp"
 #include "rengine/lsg/skin_material.hpp"
 
+#include <algorithm>
+#include <array>
+#include <bit>
 #include <cassert>
 #include <cmath>
 #include <iostream>
@@ -119,6 +123,50 @@ int main() {
   assert(std::isfinite(eye_left.x) && std::isfinite(eye_right.x));
   assert(std::abs(eye_left.x + eye_right.x) < 1e-5f);
 
+  // eye_tilt must slant both eyes as mirror images: outer corners up, inner corners down,
+  // both centres in place. It used to lift one whole eye and lower the other.
+  {
+    const auto carrier = test_fixture::carrier_face(true);
+    FaceGenomeV0 tilt_genome{};
+    tilt_genome.eye_tilt = std::numeric_limits<std::int16_t>::max();
+    const auto tilt = derive_face_field_parameters(tilt_genome);
+    const auto lift = [&](float x) {
+      const FacePoint p{x, 0.7549f, 0.110f};
+      return deform_face_field(p, p, 1.0f, tilt, carrier).y - p.y;
+    };
+    for (float x = 0.0f; x <= 0.09f; x += 0.0005f) assert(std::abs(lift(x) - lift(-x)) < 1e-7f);
+    assert(std::abs(lift(0.0f)) < 1e-6f && std::abs(lift(0.032f)) < 1e-6f);
+    assert(lift(0.048f) > 0.004f && lift(0.016f) < -0.004f);
+    for (const auto& eye : {left_eye, right_eye}) {
+      const auto moved = deform_eye_socket_field(eye, eye, 1.0f, tilt, carrier);
+      assert(moved.x == eye.x && moved.y == eye.y && moved.z == eye.z);
+    }
+
+    // Every single face gene keeps the face mirror-symmetric, free of tears at the midline
+    // and unfolded in x.
+    for (std::size_t gene = 0; gene < 20u; ++gene) {
+      for (const auto value : {std::numeric_limits<std::int16_t>::max(),
+                               std::numeric_limits<std::int16_t>::min()}) {
+        std::array<std::int16_t, 20> raw{};
+        raw[gene] = value;
+        const auto f = derive_face_field_parameters(std::bit_cast<FaceGenomeV0>(raw));
+        for (float y = 0.60f; y < 0.86f; y += 0.01f) {
+          float previous_x = -1.0f;
+          for (int i = -80; i <= 80; ++i) {
+            const FacePoint p{static_cast<float>(i) * 0.001f, y, 0.10f};
+            const FacePoint m{-p.x, y, 0.10f};
+            const auto a = deform_face_field(p, p, 1.0f, f, carrier);
+            const auto b = deform_face_field(m, m, 1.0f, f, carrier);
+            assert(std::abs(a.x + b.x) < 1e-6f && std::abs(a.y - b.y) < 1e-6f &&
+                   std::abs(a.z - b.z) < 1e-6f);
+            if (i > -80) assert(a.x > previous_x && a.x - previous_x < 0.002f);
+            previous_x = a.x;
+          }
+        }
+      }
+    }
+  }
+
   constexpr auto face_max = std::numeric_limits<std::int16_t>::max();
   constexpr auto face_min = std::numeric_limits<std::int16_t>::min();
   static_assert(sizeof(FaceGenomeV0) == 20u * sizeof(std::int16_t));
@@ -151,6 +199,9 @@ int main() {
     }
   }
 
+  auto flagged = bytes; flagged[12] ^= std::byte{1};
+  assert(!decode_genome(flagged, d, err)); assert(err.find("flags") != std::string::npos);
+  assert(encode_genome(g0, kGeneratorRevision, 1u).empty());
   auto corrupt = bytes; corrupt.back() ^= std::byte{1}; assert(!decode_genome(corrupt, d, err));
   const auto legacy_v2 = encode_genome(g0, kLegacyGeneratorRevision); assert(!legacy_v2.empty());
   DecodedGenome migrated_v2{}; assert(decode_genome(legacy_v2, migrated_v2, err));
@@ -341,14 +392,72 @@ int main() {
   assert(p1.surface_seed_low == fold_seed64(g1.surface_seed));
   assert(p0.surface_seed_low != p1.surface_seed_low);
   assert(p2.surface_seed_low == fold_seed64(g2.surface_seed)); assert(p2.surface_seed_low != p1.surface_seed_low);
+
+  // limb_length, neck, identity_seed and resting_pulse must each reach the runtime state.
+  {
+    const CarrierFaceFieldMetadataV0 carrier = test_fixture::carrier_face(false);
+    const auto normal = physiology_for(PhysiologyPreset::normal);
+    const auto shape = [](const CharacterGenomeV0& g, AnatomicalPoint p) {
+      return deform_anatomy_rest(p, derive_character_parameters(g));
+    };
+    const CharacterGenomeV0 neutral{};
+    auto limbs = neutral; limbs.geometry.limb_length = 32767;
+    auto neck = neutral; neck.geometry.neck = 32767;
+    const AnatomicalPoint sole{0.10f, -0.875f, 0.0f}, knee{0.10f, -0.40f, 0.0f};
+    const AnatomicalPoint crown{0.0f, 0.875f, 0.0f}, chin{0.0f, 0.66f, 0.06f};
+    const AnatomicalPoint wrist{0.46f, 0.19f, 0.0f}, chest{0.0f, 0.40f, 0.05f};
+    assert(std::abs(shape(limbs, sole).y - sole.y) < 1e-6f);
+    assert(std::abs(shape(limbs, crown).y - crown.y) < 1e-6f);
+    assert(shape(limbs, knee).y - knee.y > 0.03f);
+    const auto long_wrist = shape(limbs, wrist);
+    assert(long_wrist.x > wrist.x + 0.02f);
+    assert(std::abs(shape(limbs, {-wrist.x, wrist.y, wrist.z}).x + long_wrist.x) < 1e-6f);
+    assert(std::abs(shape(neck, chest).y - chest.y) < 1e-6f);
+    assert(std::abs(shape(neck, chin).y - chin.y - 0.012f) < 1e-5f);
+    assert(std::abs(shape(neck, crown).y - crown.y - 0.012f) < 1e-5f);
+
+    for (const int limb : {-32768, 0, 32767}) for (const int throat : {-32768, 32767}) {
+      auto g = neutral;
+      g.geometry.limb_length = static_cast<std::int16_t>(limb);
+      g.geometry.neck = static_cast<std::int16_t>(throat);
+      for (const float x : {0.0f, 0.10f, 0.20f}) {
+        float previous = -2.0f;
+        for (float y = -0.875f; y <= 0.875f; y += 0.001f) {
+          const float shaped = shape(g, {x, y, 0.0f}).y;
+          if (previous > -1.9f) assert(shaped > previous && shaped - previous < 0.0014f);
+          previous = shaped;
+        }
+      }
+    }
+
+    auto other = neutral; other.identity_seed = 7;
+    assert(derive_character_parameters(neutral).idle_offset_s !=
+           derive_character_parameters(other).idle_offset_s);
+    const auto gpu = pack_character_gpu_state(limbs, carrier, normal, 1.25f);
+    assert(gpu.identity.body[0] > 0.07f && gpu.identity.body[1] == 0.0f);
+    assert(gpu.identity.body[2] == 1.25f);
+    assert(gpu.identity.body[3] == derive_character_parameters(limbs).idle_offset_s);
+
+    auto calm = neutral.physiology, quick = neutral.physiology;
+    calm.resting_pulse = 62; quick.resting_pulse = 80;
+    assert(std::abs(respiration_rate(calm, normal) - 1.18f) < 1e-6f);
+    assert(respiration_rate(quick, normal) > respiration_rate(calm, normal));
+    assert(respiration_rate(calm, physiology_for(PhysiologyPreset::exercise)) >
+           respiration_rate(calm, normal));
+    CharacterInstanceState breathing{};
+    advance_breath(breathing, 0.1f, 2.0f);
+    assert(std::abs(breathing.breath_phase - 0.2f) < 1e-6f);
+    advance_breath(breathing, 0.1f, 4.0f);  // frozen pose clock
+    assert(std::abs(breathing.breath_phase - 0.2f) < 1e-6f);
+  }
   assert(p2.pelvis_scale != p1.pelvis_scale || p2.chest_depth_scale != p1.chest_depth_scale);
 
   const auto skin0 = derive_skin_phenotype(g0, physiology_for(PhysiologyPreset::normal));
   const auto skin1 = derive_skin_phenotype(g1, physiology_for(PhysiologyPreset::normal));
   const auto skin2 = derive_skin_phenotype(g2, physiology_for(PhysiologyPreset::normal));
   static_assert(sizeof(SkinMaterialGpuV0) == 80u);
-  static_assert(sizeof(CharacterIdentityGpuV0) == 112u);
-  static_assert(sizeof(CharacterGpuStateV0) == 192u);
+  static_assert(sizeof(CharacterIdentityGpuV0) == 128u);
+  static_assert(sizeof(CharacterGpuStateV0) == 208u);
   for (const auto* skin : {&skin0, &skin1, &skin2}) {
     assert(skin->melanin >= 0.0f && skin->melanin <= 1.0f);
     assert(skin->carotene >= 0.0f && skin->carotene <= 1.0f);

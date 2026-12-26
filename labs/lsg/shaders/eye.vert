@@ -24,6 +24,8 @@ layout(push_constant) uniform EyePush {
     uvec4 flags;       // surface rotation, profile, vascularity byte, eye seed low
 } pc;
 
+#include "anatomy.glsl"
+
 layout(set = 0, binding = 0, std140) uniform FrameLighting {
     vec4 sun_direction_intensity;
     vec4 sun_tint_sky_intensity;
@@ -45,83 +47,6 @@ vec2 logical_to_vulkan_clip(vec2 logical_clip, uint rotation_code) {
     return prerotate_clip(vec2(logical_clip.x, -logical_clip.y), rotation_code);
 }
 
-vec3 rotate_y(vec3 v, float a) {
-    float c = cos(a), s = sin(a);
-    return vec3(c * v.x + s * v.z, v.y, -s * v.x + c * v.z);
-}
-
-vec3 rotate_x(vec3 v, float a) {
-    float c = cos(a), s = sin(a);
-    return vec3(v.x, c * v.y - s * v.z, s * v.y + c * v.z);
-}
-
-float smooth01(float x) {
-    x = clamp(x, 0.0, 1.0);
-    return x * x * (3.0 - 2.0 * x);
-}
-
-float smooth_range(float value, float lo, float hi) {
-    return smooth01((value - lo) / max(hi - lo, 1e-6));
-}
-
-float smooth_band(float value, float rise0, float rise1, float fall0, float fall1) {
-    return smooth_range(value, rise0, rise1) * (1.0 - smooth_range(value, fall0, fall1));
-}
-
-struct AnatomyField {
-    float shoulder;
-    float chest;
-    float waist;
-    float pelvis;
-    float head;
-};
-
-AnatomyField anatomy_field(float body_y01) {
-    float y = clamp(body_y01, 0.0, 1.0);
-    AnatomyField w;
-    w.shoulder = smooth_band(y, 0.55, 0.64, 0.78, 0.87);
-    w.chest = smooth_band(y, 0.50, 0.58, 0.70, 0.79);
-    w.waist = smooth_band(y, 0.39, 0.46, 0.55, 0.63);
-    w.pelvis = smooth_band(y, 0.29, 0.36, 0.47, 0.55);
-    w.head = smooth_range(y, 0.78, 0.89);
-    return w;
-}
-
-vec2 anatomy_xz_scales(AnatomyField w) {
-    float fat_delta = pc.geometry1.z - 1.0;
-    float muscle_delta = pc.geometry1.y - 1.0;
-
-    float width_scale = 1.0 + 0.55 * fat_delta;
-    float depth_scale = 1.0 + 0.70 * fat_delta;
-
-    width_scale += w.shoulder * ((pc.geometry0.y - 1.0) + 0.55 * muscle_delta);
-    width_scale += w.waist * (pc.geometry1.x - 1.0);
-    width_scale += w.pelvis * (pc.geometry0.z - 1.0);
-    width_scale += w.head * (pc.geometry1.w - 1.0);
-
-    depth_scale += w.chest * ((pc.geometry0.w - 1.0) + 0.35 * muscle_delta);
-    depth_scale += w.waist * 0.50 * (pc.geometry1.x - 1.0);
-    depth_scale += w.pelvis * 0.50 * (pc.geometry0.z - 1.0);
-    depth_scale += w.head * (pc.geometry1.w - 1.0);
-
-    return clamp(vec2(width_scale, depth_scale), vec2(0.75), vec2(1.25));
-}
-
-vec3 apply_head_idle(vec3 p, float head_weight, float t) {
-    const float neck_pivot_y = 0.525;
-    vec3 relative = p - vec3(0.0, neck_pivot_y, 0.0);
-    vec3 rotated = rotate_y(relative, 0.0040 * sin(t * 0.37));
-    rotated = rotate_x(rotated, 0.0025 * sin(t * 0.29 + 0.7));
-    rotated += vec3(0.0, neck_pivot_y, 0.0);
-    return mix(p, rotated, head_weight);
-}
-
-vec3 apply_head_idle_normal(vec3 n, float head_weight, float t) {
-    vec3 rotated = rotate_y(n, 0.0040 * sin(t * 0.37));
-    rotated = rotate_x(rotated, 0.0025 * sin(t * 0.29 + 0.7));
-    return normalize(mix(n, rotated, head_weight));
-}
-
 void main() {
     vec3 raw_centered_m = (in_position - pc.center_units.xyz) * pc.center_units.w;
     vec3 object_m = raw_centered_m;
@@ -131,16 +56,11 @@ void main() {
     AnatomyField weights = anatomy_field(body_y01);
     vec2 xz_scale = anatomy_xz_scales(weights);
 
-    object_m.x *= xz_scale.x;
-    object_m.y *= pc.geometry0.x;
-    object_m.z *= xz_scale.y;
+    object_m = lsg_apply_eye_socket_field(anatomy_position(raw_centered_m, weights),
+                                          raw_centered_m, weights.head);
 
-    object_m = lsg_apply_eye_socket_field(object_m, raw_centered_m, weights.head);
-
-    float t = pc.render.z;
-    object_m = apply_head_idle(object_m, weights.head, t);
-    object_m.x += 0.0018 * sin(t * 0.43);
-    object_m.y += 0.0007 * sin(t * 0.61 + 1.3);
+    float t = anatomy_idle_time(pc.render.z);
+    object_m = apply_body_sway(apply_head_idle(object_m, weights.head, t), t);
 
     n_object = normalize(vec3(
         in_normal.x / max(xz_scale.x, 0.001),

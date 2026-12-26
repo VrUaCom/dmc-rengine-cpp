@@ -10,6 +10,7 @@ inline constexpr std::uint16_t kGenomeVersion = 0;
 inline constexpr std::uint32_t kGeneratorRevision = 3;
 inline constexpr std::uint32_t kLegacyGeneratorRevision = 2;
 inline constexpr std::size_t kGenomeHardLimit = 4096;
+inline constexpr std::uint32_t kSupportedGenomeFlags = 0;
 
 struct GeometryGenome {
   std::int16_t height{}; std::int16_t shoulder_width{}; std::int16_t pelvis_width{};

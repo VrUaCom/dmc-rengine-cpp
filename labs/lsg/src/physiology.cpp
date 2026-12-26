@@ -1,4 +1,7 @@
 #include "rengine/lsg/physiology.hpp"
+
+#include <algorithm>
+
 namespace rengine::lsg {
 PhysiologyState physiology_for(PhysiologyPreset p) noexcept {
   switch(p) {
@@ -7,5 +10,12 @@ PhysiologyState physiology_for(PhysiologyPreset p) noexcept {
     case PhysiologyPreset::hot: return {82.0f, 37.1f, 0.66f, 0.88f, 0.12f};
     case PhysiologyPreset::normal: default: return {};
   }
+}
+
+float respiration_rate(const PhysiologyGenome& genome, const PhysiologyState& state) noexcept {
+  constexpr float kReferencePulse = 62.0f;
+  const float resting = std::clamp(static_cast<float>(genome.resting_pulse), 40.0f, 120.0f);
+  const float rate = 1.18f * (resting / kReferencePulse) * (state.heart_rate / kReferencePulse);
+  return std::clamp(rate, 0.5f, 4.0f);
 }
 }

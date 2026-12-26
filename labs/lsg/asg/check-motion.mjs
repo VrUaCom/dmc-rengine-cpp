@@ -22,6 +22,37 @@ for(const name of ['ada','male']){
   r.animate(m,.45,.5,.05,1,0,1)
   assert(r.out.every(Number.isFinite))
  }
+ // +Z is anterior: every leaning exercise must carry the shoulders in front of the hips.
+ for(const [m,phase,least] of [['bend',.5,300],['squat',.5,200],['sprint',0,100],['run',0,60],['walk',0,20],['sit',.35,30],['box',0,40]]){
+  const {mats}=pose(rig,m,phase,1),mid=(a,k)=>rig.sides.map(s=>s[k].clone().applyMatrix4(a)).reduce((a,b)=>a.add(b)).multiplyScalar(.5)
+  const rise=mid(mats[0],'S').z-mid(mats[0],'H').z-(rig.sides[0].S.z-rig.sides[0].H.z)
+  assert(rise>least,m+' leans '+rise)
+ }
+ // Thighs stay in the hip sockets, and a foot in contact stays where it was planted.
+ for(const m of Object.keys(modes)){
+  let last
+  for(let i=0;i<=200;i++){
+   const p=pose(rig,m,i/200,1)
+   for(const [k,f] of p.feet.entries()){
+    assert(rig.sides[k].H.clone().applyMatrix4(p.mats[0]).distanceTo(f.hip)<.01,m+' hip')
+    if(rate(m)!==modes[m][1]/120&&f.contact&&last?.[k].contact)assert(f.ank.distanceTo(last[k].ank)<1,m+' foot slides')
+   }
+   last=p.feet
+  }
+ }
+ // Legs moving apart must not tear the skin between them.
+ {
+  const worst=[]
+  for(const m of ['walk','run','sprint','knees','lunge'])for(let i=0;i<10;i++){
+   r.animate(m,i/10,i/10+1e-6,1/60,1,0,1)
+   for(let a=0;a<graph.length;a++)if(canonical[3*a+1]>600&&canonical[3*a+1]<960&&Math.abs(canonical[3*a])<120)for(const b of graph[a]){
+    const L=Math.hypot(v[3*a]-v[3*b],v[3*a+1]-v[3*b+1],v[3*a+2]-v[3*b+2])
+    if(L>2)worst.push(Math.hypot(r.out[3*a]-r.out[3*b],r.out[3*a+1]-r.out[3*b+1],r.out[3*a+2]-r.out[3*b+2])/L)
+   }
+  }
+  const peak=worst.reduce((a,b)=>Math.max(a,b));assert(peak<3,'crotch stretch '+peak)
+  console.log(name,'peak crotch stretch',peak.toFixed(2))
+ }
  assert(pose(rig,'chair',0,1).root.y===pose(rig,'sit',.5,1).root.y)
  assert(r.feet[0].dist[r.heels[1]]>1600)
  console.log(name,Object.keys(modes).length,'modes x 3 speeds x 101 poses; heel path',r.feet[0].dist[r.heels[1]])

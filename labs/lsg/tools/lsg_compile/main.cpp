@@ -186,6 +186,7 @@ int main(int argc, char** argv) {
     input >> root;
     const auto genome = parse_profile(root);
     const auto flags = parse_flags(root);
+    if (flags != rengine::lsg::kSupportedGenomeFlags) fail("root.flags must be 0: no genome flags are defined");
     const auto bytes = rengine::lsg::encode_genome(genome, rengine::lsg::kGeneratorRevision, flags);
     if (bytes.empty()) fail("genome encoder rejected the compiled profile");
 

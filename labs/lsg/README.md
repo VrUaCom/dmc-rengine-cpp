@@ -18,6 +18,7 @@ The prototype now establishes the deterministic LSG contract and one shared Wind
 - shared skin material library: pigment transport (melanin/haemoglobin/carotene), surface coat/oil/hydration, pores/follicles/freckles/wrinkles, physiology response, dielectric GGX and bounded real-time subsurface transport. The active GPU skin state is one 80-byte UBO shared by the renderer path; there are no per-character skin shader binaries.
 - interactive perspective camera with full-body, portrait and extreme-close-up presets.
 - continuous `AnatomicalField` deformation replaces hard per-region geometric scaling. `BodyRegion` remains semantic input for surface rules but no longer creates discontinuous geometry transforms at region boundaries.
+- `limb_length` changes leg/torso and arm proportion at constant height, `neck` lifts the head, `resting_pulse` sets the breathing rate together with the physiology preset, and `identity_seed` offsets the idle clock. The body and eye shaders share one `shaders/anatomy.glsl` implementation.
 - Android surface pre-rotation keeps swapchain/native extent separate from the logical camera extent; camera aspect is computed from the logical orientation instead of the pre-rotated swapchain dimensions.
 - diagnostic renderer modes: `GENOME_PERSPECTIVE`, `RAW_PERSPECTIVE`, and `RAW_ORTHOGRAPHIC`.
 - runtime diagnostics expose window, swapchain and logical extents, surface rotation, aspect, FOV, near/far planes, camera distance and estimated GPU bytes. Android and Windows viewers emit periodic FPS/CPU-frame telemetry to Logcat/stdout.
