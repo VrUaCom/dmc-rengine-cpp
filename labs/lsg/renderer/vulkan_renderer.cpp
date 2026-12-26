@@ -139,7 +139,8 @@ struct VulkanRenderer::Impl {
   VkCommandPool command_pool{VK_NULL_HANDLE};
   std::vector<VkCommandBuffer> command_buffers;
   VkSemaphore image_available{VK_NULL_HANDLE};
-  VkSemaphore render_finished{VK_NULL_HANDLE};
+  // One per swapchain image: presentation holds it until that image is acquired again.
+  std::vector<VkSemaphore> render_finished;
   VkFence in_flight{VK_NULL_HANDLE};
   std::uint64_t estimated_bytes{};
   bool initialized{};
@@ -172,7 +173,7 @@ struct EyePushConstants {
   float render[4]{};
   float eye0[4]{}; // primary iris rgb, pupil bias
   float eye1[4]{}; // secondary iris rgb, sclera tint
-  std::uint32_t flags[4]{}; // rotation, profile, vascularity byte, eye seed low
+  std::uint32_t flags[4]{}; // rotation, profile, vascularity byte + packed modes, eye seed low
 };
 static_assert(sizeof(EyePushConstants) == 128);
 
@@ -1213,8 +1214,10 @@ bool create_eye_pipelines(VulkanRenderer::Impl& state, void* asset_manager) {
 
 bool create_sync(VulkanRenderer::Impl& state) {
   VkSemaphoreCreateInfo semaphore{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
-  if (vkCreateSemaphore(state.device, &semaphore, nullptr, &state.image_available) != VK_SUCCESS ||
-      vkCreateSemaphore(state.device, &semaphore, nullptr, &state.render_finished) != VK_SUCCESS) return false;
+  if (vkCreateSemaphore(state.device, &semaphore, nullptr, &state.image_available) != VK_SUCCESS) return false;
+  state.render_finished.assign(state.images.size(), VK_NULL_HANDLE);
+  for (auto& finished : state.render_finished)
+    if (vkCreateSemaphore(state.device, &semaphore, nullptr, &finished) != VK_SUCCESS) return false;
   VkFenceCreateInfo fence{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO}; fence.flags = VK_FENCE_CREATE_SIGNALED_BIT;
   return vkCreateFence(state.device, &fence, nullptr, &state.in_flight) == VK_SUCCESS;
 }
@@ -1633,7 +1636,8 @@ bool VulkanRenderer::draw_frame(float time_seconds, std::uint32_t character_inde
   const std::uint32_t eye_common_flags =
       static_cast<std::uint32_t>(genome.eyes.vascularity) |
       (static_cast<std::uint32_t>(state.eye_diagnostic_mode) << 8u) |
-      (static_cast<std::uint32_t>(close_shadow.level) << 12u);
+      (static_cast<std::uint32_t>(close_shadow.level) << 12u) |
+      (static_cast<std::uint32_t>(state.diagnostic_mode) << 14u);
   eye_push.flags[3] = derived_eye.eye_seed_low;
 
   const auto draw_eye_pass = [&](EyeRenderPass render_pass, VkPipeline pipeline) {
@@ -1672,12 +1676,12 @@ bool VulkanRenderer::draw_frame(float time_seconds, std::uint32_t character_inde
   VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO}; submit.waitSemaphoreCount = 1;
   submit.pWaitSemaphores = &state.image_available; submit.pWaitDstStageMask = &wait_stage;
   submit.commandBufferCount = 1; submit.pCommandBuffers = &command;
-  submit.signalSemaphoreCount = 1; submit.pSignalSemaphores = &state.render_finished;
+  submit.signalSemaphoreCount = 1; submit.pSignalSemaphores = &state.render_finished[image_index];
   if (vkResetFences(state.device, 1, &state.in_flight) != VK_SUCCESS ||
       vkQueueSubmit(state.queue, 1, &submit, state.in_flight) != VK_SUCCESS)
     return abandon_frame();
   VkPresentInfoKHR present{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
-  present.waitSemaphoreCount = 1; present.pWaitSemaphores = &state.render_finished;
+  present.waitSemaphoreCount = 1; present.pWaitSemaphores = &state.render_finished[image_index];
   present.swapchainCount = 1; present.pSwapchains = &state.swapchain; present.pImageIndices = &image_index;
   const auto result = vkQueuePresentKHR(state.queue, &present);
   return result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR;
@@ -1689,7 +1693,8 @@ void VulkanRenderer::shutdown() noexcept {
   if (state.device != VK_NULL_HANDLE) {
     vkDeviceWaitIdle(state.device);
     if (state.in_flight) vkDestroyFence(state.device, state.in_flight, nullptr);
-    if (state.render_finished) vkDestroySemaphore(state.device, state.render_finished, nullptr);
+    for (const auto finished : state.render_finished)
+      if (finished) vkDestroySemaphore(state.device, finished, nullptr);
     if (state.image_available) vkDestroySemaphore(state.device, state.image_available, nullptr);
     if (state.command_pool) vkDestroyCommandPool(state.device, state.command_pool, nullptr);
     if (state.shadow_pipeline) vkDestroyPipeline(state.device, state.shadow_pipeline, nullptr);

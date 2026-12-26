@@ -21,7 +21,7 @@ layout(push_constant) uniform EyePush {
     vec4 render;       // logical aspect, vertical FOV radians, time, reserved
     vec4 eye0;         // primary iris rgb, pupil bias
     vec4 eye1;         // secondary iris rgb, sclera tint
-    uvec4 flags;       // surface rotation, profile, vascularity byte, eye seed low
+    uvec4 flags;       // surface rotation, profile, vascularity byte + packed modes, eye seed low
 } pc;
 
 #include "anatomy.glsl"
@@ -52,21 +52,25 @@ void main() {
     vec3 object_m = raw_centered_m;
     vec3 n_object = normalize(in_normal);
 
-    float body_y01 = raw_centered_m.y / 1.75 + 0.5;
-    AnatomyField weights = anatomy_field(body_y01);
-    vec2 xz_scale = anatomy_xz_scales(weights);
+    // flags.z bits 14..15 carry the body's diagnostic mode (see human.vert): 1 and 2 show the raw mesh.
+    uint mode = (pc.flags.z >> 14u) & 3u;
+    if (mode == 0u || mode == 3u) {
+        float body_y01 = raw_centered_m.y / 1.75 + 0.5;
+        AnatomyField weights = anatomy_field(body_y01);
+        vec2 xz_scale = anatomy_xz_scales(weights);
 
-    object_m = lsg_apply_eye_socket_field(anatomy_position(raw_centered_m, weights),
-                                          raw_centered_m, weights.head);
+        object_m = lsg_apply_eye_socket_field(anatomy_position(raw_centered_m, weights),
+                                              raw_centered_m, weights.head);
 
-    float t = anatomy_idle_time(pc.render.z);
-    object_m = apply_body_sway(apply_head_idle(object_m, weights.head, t), t);
+        float t = anatomy_idle_time(pc.render.z);
+        object_m = apply_body_sway(apply_head_idle(object_m, weights.head, t), t);
 
-    n_object = normalize(vec3(
-        in_normal.x / max(xz_scale.x, 0.001),
-        in_normal.y / max(pc.geometry0.x, 0.001),
-        in_normal.z / max(xz_scale.y, 0.001)));
-    n_object = apply_head_idle_normal(n_object, weights.head, t);
+        n_object = normalize(vec3(
+            in_normal.x / max(xz_scale.x, 0.001),
+            in_normal.y / max(pc.geometry0.x, 0.001),
+            in_normal.z / max(xz_scale.y, 0.001)));
+        n_object = apply_head_idle_normal(n_object, weights.head, t);
+    }
 
     vec3 target_relative = object_m - vec3(0.0, pc.camera.w, 0.0);
     vec3 view = rotate_x(rotate_y(target_relative, -pc.camera.x), -pc.camera.y);
@@ -77,14 +81,21 @@ void main() {
     float fov = max(pc.render.y, 0.10);
     const float near_z = 0.03;
     const float far_z = 30.0;
-    float f = 1.0 / tan(fov * 0.5);
-
     vec4 clip;
-    clip.x = view.x * f / aspect;
-    clip.y = view.y * f;
-    clip.z = (far_z / (near_z - far_z)) * view.z +
-             (far_z * near_z / (near_z - far_z));
-    clip.w = -view.z;
+    if (mode == 2u) {
+        float half_height = max(0.08, pc.camera.z * tan(fov * 0.5));
+        clip.x = view.x / max(half_height * aspect, 0.001);
+        clip.y = view.y / max(half_height, 0.001);
+        clip.z = ((-view.z) - near_z) / (far_z - near_z);
+        clip.w = 1.0;
+    } else {
+        float f = 1.0 / tan(fov * 0.5);
+        clip.x = view.x * f / aspect;
+        clip.y = view.y * f;
+        clip.z = (far_z / (near_z - far_z)) * view.z +
+                 (far_z * near_z / (near_z - far_z));
+        clip.w = -view.z;
+    }
     clip.xy = logical_to_vulkan_clip(clip.xy, pc.flags.x);
 
     gl_Position = clip;
