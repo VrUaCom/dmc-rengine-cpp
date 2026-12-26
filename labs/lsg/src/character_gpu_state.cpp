@@ -1,11 +1,13 @@
 #include "rengine/lsg/character_gpu_state.hpp"
+#include "rengine/lsg/derived_character.hpp"
 
 namespace rengine::lsg {
 
 CharacterGpuStateV0 pack_character_gpu_state(
     const CharacterGenomeV0& genome,
     const CarrierFaceFieldMetadataV0& metadata,
-    const PhysiologyState& physiology) noexcept {
+    const PhysiologyState& physiology,
+    float breath_phase) noexcept {
   CharacterGpuStateV0 gpu{};
   const std::int16_t raw[20] = {
       genome.face.skull_width, genome.face.skull_height,
@@ -31,6 +33,12 @@ CharacterGpuStateV0 pack_character_gpu_state(
   gpu.identity.basis1[0] = metadata.eye_center_x_abs_m;
   gpu.identity.basis1[1] = metadata.eye_center_y_m;
   gpu.identity.basis1[2] = static_cast<float>(metadata.version);
+
+  const auto derived = derive_character_parameters(genome);
+  gpu.identity.body[0] = derived.limb_scale - 1.0f;
+  gpu.identity.body[1] = derived.neck_offset_m;
+  gpu.identity.body[2] = breath_phase;
+  gpu.identity.body[3] = derived.idle_offset_s;
 
   gpu.skin = pack_skin_material_gpu(derive_skin_phenotype(genome, physiology));
   return gpu;

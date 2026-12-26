@@ -29,6 +29,17 @@ vec3 lsg_face_canonical(vec3 raw_p) {
                 raw_p.z / character_state.basis0.w);
 }
 
+// Mirrors side_ramp() and eye_tilt_profile() in src/face_field.cpp.
+float lsg_face_side_ramp(float x) {
+    return clamp(x / (RENGINE_FACE_EYE_INNER_FRACTION * character_state.basis1.x), -1.0, 1.0);
+}
+
+float lsg_face_eye_tilt_profile(float x) {
+    float t = (abs(x) - character_state.basis1.x) /
+              (RENGINE_FACE_EYE_INNER_FRACTION * character_state.basis1.x);
+    return t * (1.0 - lsg_face_smooth_range(abs(t), 1.0, 2.0));
+}
+
 vec3 lsg_apply_face_field(vec3 p, vec3 raw_p, float head_weight) {
     float activation = lsg_face_activation(head_weight);
     if (activation <= 0.0) return p;
@@ -54,9 +65,9 @@ vec3 lsg_apply_face_field(vec3 p, vec3 raw_p, float head_weight) {
     p.y += RENGINE_FACE_FOREHEAD_HEIGHT_COEFF * character_state.face0.w * forehead * activation;
 
     p.z += RENGINE_FACE_BROW_DEPTH_COEFF * character_state.face1.x * brow * activation;
-    p.x += sign(raw_p.x) * RENGINE_FACE_EYE_SPACING_COEFF * character_state.face1.y * eyes * activation;
+    p.x += lsg_face_side_ramp(raw_p.x) * RENGINE_FACE_EYE_SPACING_COEFF * character_state.face1.y * eyes * activation;
     p.x *= 1.0 + RENGINE_FACE_EYE_SIZE_SURFACE_COEFF * character_state.face1.z * eyes * activation;
-    p.y += sign(raw_p.x) * RENGINE_FACE_EYE_TILT_COEFF * character_state.face1.w * eyes * activation;
+    p.y += lsg_face_eye_tilt_profile(raw_p.x) * RENGINE_FACE_EYE_TILT_COEFF * character_state.face1.w * eyes * activation;
 
     p.y -= RENGINE_FACE_NOSE_LENGTH_COEFF * character_state.face2.x * nose * activation;
     p.x *= 1.0 + RENGINE_FACE_NOSE_WIDTH_COEFF * character_state.face2.y * nose * activation;
@@ -85,11 +96,9 @@ vec3 lsg_apply_eye_socket_field(vec3 p, vec3 raw_p, float head_weight) {
 
     float side = raw_p.x < 0.0 ? -1.0 : 1.0;
     p.x += side * RENGINE_FACE_EYE_SPACING_COEFF * character_state.face1.y * activation;
-    float eye_center_x = side * character_state.basis1.x;
-    float eye_center_y = character_state.basis1.y;
-    p.x = eye_center_x + (p.x - eye_center_x) * (1.0 + RENGINE_FACE_EYE_SIZE_X_COEFF * character_state.face1.z * activation);
-    p.y = eye_center_y + (p.y - eye_center_y) * (1.0 + RENGINE_FACE_EYE_SIZE_Y_COEFF * character_state.face1.z * activation);
-    p.y += side * RENGINE_FACE_EYE_TILT_COEFF * character_state.face1.w * activation;
+    // Eye size grows about the eye centre; eye_tilt has zero displacement there (lids only).
+    p.x += (raw_p.x - side * character_state.basis1.x) * RENGINE_FACE_EYE_SIZE_X_COEFF * character_state.face1.z * activation;
+    p.y += (raw_p.y - character_state.basis1.y) * RENGINE_FACE_EYE_SIZE_Y_COEFF * character_state.face1.z * activation;
     return p;
 }
 

@@ -40,6 +40,16 @@ jobs:
         run: cmake --build build-lsg --parallel 2
       - name: Test LSG deterministic contract
         run: ctest --test-dir build-lsg --output-on-failure
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify the Human DNA web inspector and its Android copy
+        working-directory: labs/lsg/asg
+        run: |
+          npm ci
+          npm run verify
+          node check-core.mjs "$GITHUB_WORKSPACE/build-lsg/lsg_fascia_tests"
+          cmp dist/index.html ../viewer/android/app/src/main/assets/asg.html
       - name: Validate body-only and joint-debug RMS0 contract
         run: |
           curl --fail --location --retry 3 "$LSG_BASE_HUMAN_URL" -o /tmp/lsg-base-human.obj

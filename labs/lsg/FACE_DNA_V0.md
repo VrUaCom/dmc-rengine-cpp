@@ -26,7 +26,9 @@ The runtime evaluates Face DNA in a shared head-local metric frame derived from 
 
 The same FaceField drives:
 - head/face surface deformation;
-- eye socket placement, size and tilt;
+- eye socket placement and size;
+- canthal tilt: mirror-symmetric, positive values raise the outer corner of both eyes and lower the inner one. The displacement is zero at the eye centre, so the eyeball does not move;
+- surface normals, which follow the Jacobian of the complete deformation;
 - Male Base;
 - Female Base;
 - Ada;
