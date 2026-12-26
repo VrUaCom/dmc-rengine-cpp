@@ -1,12 +1,13 @@
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
-import {modes,rate,spring,ripple,crossings,coefficients,prepare,pose,makeRig,transmission} from './motion.js'
+import {load} from './check-load.mjs'
 import {topology,response} from './surface.js'
 import {atlas} from './atlas.js'
+const {modes,rate,spring,ripple,crossings,coefficients,prepare,pose,makeRig,transmission,skeleton,landmarks}=await load("export * from './motion.js';export * from './bones.js';export {landmarks} from './flex.js'")
 const read=n=>JSON.parse(readFileSync(n+'.json'))
 for(const name of ['ada','male']){
  const {v,J,tri}=read(name),canonical=read('ada').v,graph=topology(tri,v.length/3)
- const rig=makeRig(n=>J[n],1),z=new Float32Array(graph.length)
+ const rig=makeRig(n=>J[n],1,landmarks(skeleton({sex:name,warp:p=>p,scale:1,thick:1}))),z=new Float32Array(graph.length)
  const r=prepare(rig,canonical,v,new Float32Array(v.length),graph,z,atlas(canonical,graph),z,1)
  for(let m of Object.keys(modes)){
   for(let tempo of [.45,1,1.6])for(let i=0;i<=100;i++){
@@ -16,7 +17,10 @@ for(const name of ['ada','male']){
     let s=rig.sides[k]
     assert(Math.abs(f.knee.distanceTo(f.hip)-s.th)<.01)
     assert(Math.abs(f.knee.distanceTo(f.ank)-s.shin)<.01)
-    if(f.contact&&rate(m)===modes[m][1]/120&&rate(m))assert(Math.abs(f.ank.y-s.A.y)<.01,m+' '+tempo+' '+i+' '+(f.ank.y-s.A.y))
+    // A foot in contact stands on its heel or on the ball, and neither goes through the floor.
+    const marks=rig.marks.sides[k],lift=Math.min(f.ball.y-marks.ball.y,f.heel.y-marks.heel.y)
+    if(f.contact&&rate(m)===modes[m][1]/120&&rate(m))assert(Math.abs(lift)<.01,m+' '+tempo+' '+i+' '+lift)
+    assert(lift>-12,m+' foot under the floor '+lift)
    }
   }
   r.animate(m,.45,.5,.05,1,0,1)
@@ -24,8 +28,8 @@ for(const name of ['ada','male']){
  }
  // +Z is anterior: every leaning exercise must carry the shoulders in front of the hips.
  for(const [m,phase,least] of [['bend',.5,300],['squat',.5,200],['sprint',0,100],['run',0,60],['walk',0,20],['sit',.35,30],['box',0,40]]){
-  const {mats}=pose(rig,m,phase,1),mid=(a,k)=>rig.sides.map(s=>s[k].clone().applyMatrix4(a)).reduce((a,b)=>a.add(b)).multiplyScalar(.5)
-  const rise=mid(mats[0],'S').z-mid(mats[0],'H').z-(rig.sides[0].S.z-rig.sides[0].H.z)
+  const {mats,chest}=pose(rig,m,phase,1),mid=(a,k)=>rig.sides.map(s=>s[k].clone().applyMatrix4(a)).reduce((a,b)=>a.add(b)).multiplyScalar(.5)
+  const rise=mid(chest,'S').z-mid(mats[0],'H').z-(rig.sides[0].S.z-rig.sides[0].H.z)
   assert(rise>least,m+' leans '+rise)
  }
  // Thighs stay in the hip sockets, and a foot in contact stays where it was planted.
@@ -35,7 +39,7 @@ for(const name of ['ada','male']){
    const p=pose(rig,m,i/200,1)
    for(const [k,f] of p.feet.entries()){
     assert(rig.sides[k].H.clone().applyMatrix4(p.mats[0]).distanceTo(f.hip)<.01,m+' hip')
-    if(rate(m)!==modes[m][1]/120&&f.contact&&last?.[k].contact)assert(f.ank.distanceTo(last[k].ank)<1,m+' foot slides')
+    if(rate(m)!==modes[m][1]/120&&f.contact&&last?.[k].contact)assert(f.ball.distanceTo(last[k].ball)<1,m+' foot slides')
    }
    last=p.feet
   }

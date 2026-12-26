@@ -1,6 +1,6 @@
 // The scanned skeleton on both bodies: complete, paired, jointed, inside the skin, and moving with the rig.
 import {readFileSync} from 'node:fs'
-import {build} from 'esbuild'
+import {load} from './check-load.mjs'
 import assert from 'node:assert/strict'
 import {dirname} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -8,11 +8,9 @@ import {BufferGeometry,Float32BufferAttribute,Vector3} from 'three'
 import {atlas} from './atlas.js'
 import {topology} from './surface.js'
 const here=dirname(fileURLToPath(import.meta.url))
-const {outputFiles:[code]}=await build({stdin:{contents:"export * from './dna.js';export * from './bones.js';export {modes,makeRig,pose} from './motion.js'",resolveDir:here},bundle:true,format:'esm',write:false})
-globalThis.localStorage={}
-const {D,defaults,model,reshape,warp,scale,skeleton,drive,credit,modes,makeRig,pose}=await import('data:text/javascript;base64,'+Buffer.from(code.contents).toString('base64'))
+const {D,defaults,model,reshape,warp,scale,skeleton,drive,credit,modes,makeRig,pose,landmarks,genes}=await load("export * from './dna.js';export * from './bones.js';export {modes,makeRig,pose} from './motion.js';export {landmarks} from './flex.js';export * as genes from './shape.js'")
 const reference=JSON.parse(readFileSync(here+'/ada.json')),tri=reference.tri
-const field=atlas(reference.v,topology(tri,reference.v.length/3))
+const graph=topology(tri,reference.v.length/3),field=atlas(reference.v,graph)
 assert.match(credit,/BodyParts3D.*CC Attribution 4\.0/)
 
 const at=(b,i,m)=>{const v=new Vector3().fromArray(b.pos,3*i);return m?v.applyMatrix4(m):v}
@@ -61,7 +59,7 @@ for(const sex of ['ada','male'])for(const gene of [{},{arms:115,legs:110,width:1
 
  // Every joint keeps its clearance while the body moves: bones never come apart.
  if(gene.height)continue
- const rig=makeRig(name=>warp(model().J[name]),k)
+ const rig=makeRig(name=>warp(model().J[name]),k,landmarks(list))
  for(const mode of Object.keys(modes))for(const phase of [0,.2,.45,.7]){
   const place=drive(rig,pose(rig,mode,phase,1).mats)
   rig.sides.forEach((s,i)=>{
@@ -70,11 +68,17 @@ for(const sex of ['ada','male'])for(const gene of [{},{arms:115,legs:110,width:1
     const d=p.clone().applyMatrix4(m(a)).distanceTo(p.clone().applyMatrix4(m(b)))
     assert(d<.01,`${tag} ${mode} ${phase}: ${a}-${b} apart by ${d}`)
    }
-   assert(m('rad').equals(m('mc2'))&&m('tib').equals(m('fib')))
+   assert(m('rad').equals(m('ul'))&&m('tib').equals(m('fib')))
    const patella=gap(id('fem'),id('pat'),m('fem'),m('pat'))/k;worst.patella=Math.max(worst.patella??0,patella)
    assert(patella<24,`${tag} ${mode} patella ${patella}`)
   })
-  assert(place(bones.occ).equals(place(bones.sp0)))
+  // Neighbouring bones of the spine, chest, fingers and toes stay together while they bend.
+  const pairs=[...spine.slice(1).map((id,i)=>[spine[i],id,13]),...[0,3,6,9].map(i=>['rib'+i+'L','cost'+i+'L',12]).filter(p=>bones[p[1]]),['stern','cost3L',12]]
+  for(const s of ['L','R']){for(let i=1;i<5;i++)pairs.push(['mc'+i+s,'f'+i+'1'+s,12],['f'+i+'1'+s,'f'+i+'2'+s,9],['f'+i+'2'+s,'f'+i+'3'+s,9]);pairs.push(['trapm'+s,'mc0'+s,14],['mc0'+s,'f01'+s,10],['mt1'+s,'toe11'+s,12],['mt5'+s,'toe51'+s,12])}
+  if(phase===.2||phase===.45)for(const [a,b,limit] of pairs){
+   const d=gap(bones[a],bones[b],place(bones[a]),place(bones[b]))/k;worst['moving '+a.replace(/[LR]$/,'')]=Math.max(worst['moving '+a.replace(/[LR]$/,'')]??0,d)
+   assert(d<limit,`${tag} ${mode} ${phase}: ${a}-${b} ${d.toFixed(1)} mm apart`)
+  }
  }
 }
 if(process.argv.includes('--report'))console.log(Object.fromEntries(Object.entries(worst).map(([k,v])=>[k,+v.toFixed(2)])))
