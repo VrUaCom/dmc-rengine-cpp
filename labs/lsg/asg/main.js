@@ -359,7 +359,7 @@ function recenter(){
  ctl.target.copy(P(focus==='all'||focus==='dna'||focus==='map'?[0,high?(low+high)/2:D.height*5,-75*k]:shaped({rib:'stern',arm:'hL',back:'sp12',wt:'hL'}[focus],warp(t,true))))
  camera.position.add(ctl.target.clone().sub(prev));ctl.update();resize()
 }
-let clinging={},low=0,high=0
+let clinging=null,low=0,high=0
 function rebuild(){
  runner=null;phase=0;
  J=model().J
@@ -370,7 +370,12 @@ function rebuild(){
   normals=g.attributes.normal.array;normals.sex=D.sex;g.dispose()
  }
  reshape(bind,normals,field,depths)
- if(form){clinging[D.sex]??=genes.cling(bind,list,form.before,graph);genes.follow(bind,list,form,clinging[D.sex],graph,data.tri)}
+ if(form){
+  // The hold of the skin on the bones belongs to one body profile; only bone genes may reuse it.
+  const profile=JSON.stringify(D)
+  if(clinging?.profile!==profile)clinging={profile,...genes.cling(bind,list,form.before,graph)}
+  genes.follow(bind,list,form,clinging,graph,data.tri)
+ }
  low=Infinity;high=-Infinity;for(let i=1;i<bind.length;i+=3){low=Math.min(low,bind[i]);high=Math.max(high,bind[i])}
  buildInternalInfluence()
  clearShot();recenter();update();if(solid&&focus!=='map'&&layer!==2)run()
