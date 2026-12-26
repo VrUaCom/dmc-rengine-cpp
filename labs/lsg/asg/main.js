@@ -1,7 +1,9 @@
 import {modes,rate,makeRig,pose,prepare,ripple,transmission} from './motion.js'
 import {deep,paths} from './deep.js'
 import {solver} from './solver.js'
-import {skeleton as scanned,nearest,drive,credit} from './bones.js'
+import {skeleton as scanned,nearest,normals as shade,drive,credit} from './bones.js'
+import {landmarks} from './flex.js'
+import * as genes from './shape.js'
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {topology,travel,pathTo,lod,levels,response} from './surface.js'
@@ -24,6 +26,7 @@ const graph=topology(data.tri,data.v.length/3),field=atlas(data.v,graph),depths=
 const core=solver(data.tri,graph.length),deepWeight=new Float32Array(graph.length)
 let deepMode=false,deepID=-1
 let inner=null,basis=null,source=null,probe=null,picking=false,selectedField=-1,frameLOD=0,steps=0
+try{genes.restore(JSON.parse(localStorage.asgBones01),new Set(scanned({sex:'ada',warp:p=>p,scale:1,thick:1}).map(genes.gene)))}catch{}
 let J=model().J, solid=false, normals, originalWeights
 function put(o,g,m){const obj=new T.Mesh(g,m);o.add(obj);return obj}
 function ball(o,p,sz,m){let a=put(o,new T.SphereGeometry(1,16,12),m);a.position.copy(p);a.scale.copy(typeof sz==='number'?V(sz,sz,sz):P(sz));return a}
@@ -58,7 +61,9 @@ function landed(sample,scan){
   return Object.fromEntries(Object.entries(f).map(([k,v])=>[k,v.clone()]))
  }
 }
-const tint=b=>b.id===selected&&!solid?hot:b.scan.kind==='bone'?base:b.scan.kind==='tooth'?enamel:gristle
+const chosen=b=>solid&&!$('dna').hidden&&(gene?genes.gene(b.scan)===gene:genes.groupOf(b.scan)===family)
+let family='chest',gene=''
+const tint=b=>chosen(b)||b.id===selected&&!solid?hot:b.scan.kind==='bone'?base:b.scan.kind==='tooth'?enamel:gristle
 function bone(scan){
  const g=new T.BufferGeometry()
  g.setAttribute('position',new T.BufferAttribute(scan.pos,3));g.setAttribute('normal',new T.BufferAttribute(scan.nor,3));g.setIndex(new T.BufferAttribute(scan.tri,1))
@@ -69,19 +74,25 @@ function bone(scan){
 }
 // Authored attachment guides for flat and irregular bones, in Ada's template space.
 function attach(id,on,path,w,h=w,seed){
- const k=scale()*D.thick/100,g=guide(path.map(p=>warp(p,true)),w.map(x=>x*k),h.map(x=>x*k),seed),B=bones[on]
+ const k=scale()*D.thick/100,g=guide(path.map(p=>shaped(on,warp(p,true))),w.map(x=>x*k),h.map(x=>x*k),seed),B=bones[on]
  const sample=landed(g.sample,B.scan)
  if(id===on)B.sample=sample;else bones[id]={...B,sample}
 }
+// Bone genes act on the finished body: bones first, then joints, attachments and skin follow them.
+let form=null,list=[],marks,joint=name=>form?form.joint(name):warp(J[name])
+const shaped=(id,p)=>form?form.move(id,p):p
 function build(){
- for(const b of scanned({sex:D.sex,warp:p=>warp(p),scale:scale(),thick:D.thick/100}))bone(b)
+ list=scanned({sex:D.sex,warp:p=>warp(p),scale:scale(),thick:D.thick/100});form=null
+ if(!genes.plain()){form=genes.shape(list,name=>warp(J[name]));for(const b of list)b.nor=shade(b.pos,b.tri)}
+ marks=landmarks(list)
+ for(const b of list)bone(b)
  attach('stern','stern',[[0,1403,-20],[0,1349,3],[0,1278,21],[0,1218,27],[0,1192,25]],[8,11,8,7,3],[18,26,15,17,13,5])
  attach('sac','sac',[[0,967,-134],[0,907,-151],[0,854,-117]],[14,15,6],[46,39,9])
  attach('sk','occ',[[0,1572,-46],[0,1625,-55],[0,1686,-61],[0,1729,-61]],[40,71,82,90,92,92,89,84,76,61,44,6],[37,56,62,67,70,71,71,69,63,53,40,5])
  attach('mx','sphen',[[0,1560,3],[0,1589,2],[0,1612,-4]],[18,29,25],[27,37,48])
  attach('jaw','jaw',[[-57,1594,-50],[-49,1545,-32],[0,1526,27],[49,1545,-32],[57,1594,-50]],[8,11,8,11,8],[6,9,14,9,6])
  for(let d of [1,-1]){
- let s=d>0?'L':'R',j=k=>warp(J[s.toLowerCase()+'-'+k]),B=(k,on,a,w,h=w,seed)=>attach(k+s,on+s,a.map(([x,y,z])=>[d*x,y,z]),w,h,seed)
+ let s=d>0?'L':'R',j=k=>joint(s.toLowerCase()+'-'+k),B=(k,on,a,w,h=w,seed)=>attach(k+s,on+s,a.map(([x,y,z])=>[d*x,y,z]),w,h,seed)
  B('ilium','ilium',[[58,890,-73],[88,933,-91],[101,980,-114],[104,1034,-131]],[22,40,58,66,61,44,12],[23,24,18,14,11,9,6],[d*.47,0,1])
  B('pub','ilium',[[96,914,-87],[87,879,-39],[39,883,-5],[2,871,-6]],[17,12,9,12])
  B('isch','ilium',[[92,914,-90],[75,842,-115],[52,829,-86],[3,862,-9]],[21,16,10,8])
@@ -91,7 +102,7 @@ function build(){
   l*=scale()*D.thick/100;dots.push({mesh:ball(links,P(p),l,cart),p:P(p),arm:d>0&&!!arm})
  }
  }
- shoulder=P(warp(J['l-shoulder']))
+ shoulder=P(joint('l-shoulder'))
 }
 build()
 const anchors=[
@@ -175,7 +186,7 @@ function poseBones(of){
  for(let b of boneList){const m=of(b.scan);if(m)b.obj.matrix.copy(m);else b.obj.matrix.identity();b.obj.matrixWorldNeedsUpdate=true}
 }
 // Body in motion with the skeleton inside: the same bones, moved by the segment matrices of the exercise.
-const seeThrough=()=>solid&&xray&&!$('lab').hidden
+const seeThrough=()=>solid&&xray&&!($('lab').hidden&&$('dna').hidden)
 function look(){
  skeleton.visible=S.bones||seeThrough()
  body.material=!solid?shell:seeThrough()?ghost:suit
@@ -190,7 +201,7 @@ function update(){
  clear(internal)
  clear(bundled);clear(guides);clear(pins);clear(muscles);clear(details)
  motion.makeTranslation(...shoulder.toArray()).multiply(new T.Matrix4().makeRotationZ(S.angle*rad)).multiply(new T.Matrix4().makeTranslation(...shoulder.clone().negate().toArray()))
- let elbow=P(warp(J['l-elbow'])),fore=motion.clone().multiply(new T.Matrix4().makeTranslation(...elbow.toArray())).multiply(new T.Matrix4().makeRotationAxis(V(.75,.66,0).normalize(),-S.bend*rad)).multiply(new T.Matrix4().makeTranslation(...elbow.clone().negate().toArray()))
+ let elbow=P(joint('l-elbow')),fore=motion.clone().multiply(new T.Matrix4().makeTranslation(...elbow.toArray())).multiply(new T.Matrix4().makeRotationAxis(V(.75,.66,0).normalize(),-S.bend*rad)).multiply(new T.Matrix4().makeTranslation(...elbow.clone().negate().toArray()))
  const about=(p,m)=>new T.Matrix4().makeTranslation(...p.toArray()).multiply(m).multiply(new T.Matrix4().makeTranslation(...p.clone().negate().toArray()))
  // Breathing: each rib turns about its own head, the sternum rides on their front ends.
  const inhale=new T.Matrix4().makeRotationX(-rad*S.breath*.053),ribs=Array.from({length:12},(_,i)=>about(bones['rib'+i+'L'].frame[0].c,inhale)),chest=about(bones.rib3L.frame[0].c,inhale)
@@ -226,8 +237,8 @@ function update(){
  let lengths=[]
  musclesAt(A,lengths,elbow.clone().applyMatrix4(motion))
  if(deepMode)drawInternal();else if(S.muscles&&!solid&&['all','back'].includes(focus))drawBundles()
- const hipWidth=2*Math.abs(warp(J['l-upper-leg'])[0])
- $('meters').innerHTML=row('Між центрами кульшових суглобів',hipWidth.toFixed(0)+' мм')+row('Індекс маси плечової кістки',(D.density*(D.thick/100)**2*scale()**2*bones.hL.len/252.4).toFixed(0)+'%')
+ const hipWidth=2*Math.abs(joint('l-upper-leg')[0])
+ $('meters').innerHTML=(form&&high?row('Зріст з урахуванням кісток',((high-low)/10).toFixed(1)+' см'):'')+row('Між центрами кульшових суглобів',hipWidth.toFixed(0)+' мм')+row('Індекс маси плечової кістки',(D.density*(D.thick/100)**2*scale()**2*bones.hL.len/252.4).toFixed(0)+'%')
  let a=A[active]
  const box=new T.Box3().setFromArray(B.scan.pos).getSize(V())
  $('stats').innerHTML=row('Довжина осі',B.len.toFixed(1)+' мм')+row('Габарити X · Y · Z',box.toArray().map(x=>x.toFixed(0)).join(' × ')+' мм')+row('Поверхня скана',(B.scan.tri.length/3).toLocaleString('uk-UA')+' трикутників')+'<div id="weights"></div>'
@@ -339,14 +350,16 @@ function panel(which){
   $(key).hidden=id!==key;$(tab).classList.toggle('on',id===key)
  }
  document.querySelector('aside').scrollTop=0
+ for(const b of boneList)b.obj.material=tint(b)
  look();moveBones()
 }
 function recenter(){
  let [,,t,,,]=views[focus],k=scale(),prev=ctl.target.clone()
- span=views[focus][4]*k
- ctl.target.copy(P(focus==='all'||focus==='dna'||focus==='map'?[0,D.height*5,-75*k]:warp(t,true)))
+ span=views[focus][4]*k*(['all','dna','map'].includes(focus)&&high?Math.max(1,(high-low)/(D.height*10)):1)
+ ctl.target.copy(P(focus==='all'||focus==='dna'||focus==='map'?[0,high?(low+high)/2:D.height*5,-75*k]:shaped({rib:'stern',arm:'hL',back:'sp12',wt:'hL'}[focus],warp(t,true))))
  camera.position.add(ctl.target.clone().sub(prev));ctl.update();resize()
 }
+let clinging={},low=0,high=0
 function rebuild(){
  runner=null;phase=0;
  J=model().J
@@ -357,9 +370,11 @@ function rebuild(){
   normals=g.attributes.normal.array;normals.sex=D.sex;g.dispose()
  }
  reshape(bind,normals,field,depths)
+ if(form){clinging[D.sex]??=genes.cling(bind,list,form.before,graph);genes.follow(bind,list,form,clinging[D.sex],graph,data.tri)}
+ low=Infinity;high=-Infinity;for(let i=1;i<bind.length;i+=3){low=Math.min(low,bind[i]);high=Math.max(high,bind[i])}
  buildInternalInfluence()
  clearShot();recenter();update();if(solid&&focus!=='map'&&layer!==2)run()
- try{localStorage.asgDNA02=JSON.stringify(D)}catch{}
+ try{localStorage.asgDNA02=JSON.stringify(D);localStorage.asgBones01=JSON.stringify(genes.B)}catch{}
 }
 function initDNA(){
  let pending=0
@@ -370,7 +385,29 @@ function initDNA(){
  }
  for(let [id,title,a,b] of ranges)slider('morph',id,title,a,b,v=>{D[id]=v;sync()},true)
  $('sex').onchange=()=>{D.sex=$('sex').value;sync()}
- $('base').onclick=()=>{Object.assign(D,defaults);sync()}
+ $('base').onclick=()=>{Object.assign(D,defaults);genes.reset();sync();size()}
+ // Bone genes: a group as a whole, or one bone in it. Paired bones change together.
+ const names=new Map();for(const b of list)if(!names.has(genes.gene(b)))names.set(genes.gene(b),b)
+ const label=b=>b.name.replace(/ · [ЛП]$/,''),changed=(kind,id)=>genes.B[kind][id]?' ●':''
+ function size(){
+  const values=(gene?genes.B.bones[gene]:genes.B.groups[family])??[100,100,100]
+  $('family').replaceChildren(...genes.groups.map(([id,n])=>new Option(n+changed('groups',id),id)));$('family').value=family
+  $('gene').replaceChildren(new Option('Уся група',''),...[...names].filter(([,b])=>genes.groupOf(b)===family).map(([id,b])=>new Option(label(b)+changed('bones',id),id)));$('gene').value=gene
+  values.forEach((v,i)=>{$('size'+i).value=v;$('size'+i+'out').value=v+'%'})
+  const count=Object.keys(genes.B.groups).length+Object.keys(genes.B.bones).length;$('sized').textContent=count?'Змінено записів: '+count:'Усі кістки мають базовий розмір'
+ }
+ genes.axes.forEach((n,i)=>slider('sizes','size'+i,n,...genes.limits,()=>{
+  const values=[0,1,2].map(k=>+$('size'+k).value);genes.set(gene?'bones':'groups',gene||family,values)
+  if(!xray)seeBones(true)
+  $('size'+i+'out').value=values[i]+'%';sync()
+ },true))
+ for(let i=0;i<3;i++)$('size'+i).onchange=size
+ $('family').onchange=()=>{family=$('family').value;gene='';size();seeBones(true)}
+ $('gene').onchange=()=>{gene=$('gene').value;size();seeBones(true)}
+ $('sizeOne').onclick=()=>{genes.set(gene?'bones':'groups',gene||family,[100,100,100]);size();sync()}
+ $('sizeAll').onclick=()=>{genes.reset();size();sync()}
+ $('toGene').onclick=()=>{const b=bones[selected].scan;family=genes.groupOf(b);gene=genes.gene(b);size();view('dna');seeBones(true);$('family').scrollIntoView()}
+ size()
  $('bundles').onclick=()=>{view('all');S.muscles=true;update();$('title').textContent='М’язові пучки';$('sub').textContent='МОДЕЛЬ ПРИВ’ЯЗОК'}
  $('genes').onclick=()=>view('dna');$('inspect').onclick=()=>{if(solid&&focus!=='map')view('all');panel(false)}
  $('test').onclick=()=>{S.angle=S.bend=S.breath=0;view('dna');panel('lab');paint();angleView(.86);exercise('walk')}
@@ -451,7 +488,7 @@ const seat=group()
 seat.visible=false
 function ensureRig(){
  if(runner)return runner
- const rig=makeRig(name=>warp(J[name]),scale())
+ const rig=makeRig(joint,scale(),marks)
  runner=prepare(rig,data.v,rest,N,graph,depths,field,deepWeight,D.muscle/100)
  runner.sensors=[330,720].map(y=>{
   let best=Infinity,index=0
@@ -476,7 +513,7 @@ function exercise(m){
  seat.visible=['sit','chair'].includes(m)
  if(seat.visible){
   clear(seat);seat.scale.setScalar(rig.k)
-  const h=rig.center.y/rig.k-502,z=rig.center.z/rig.k-365
+  const l=rig.leg/rig.k,h=rig.center.y/rig.k-402*l-100,z=rig.center.z/rig.k-385*l+20
   function box(x,y,z,w,h,d){put(seat,new T.BoxGeometry(w,h,d),mat(0x385675)).position.set(x,y,z)}
   box(0,h,z,515,32,368)
   for(const x of [-222,222])for(const a of [-148,148])box(x,h/2,z+a,24,h,24)
@@ -596,6 +633,7 @@ function step(now){
  $('report').innerHTML=['М’яз','Жир','Шкіра'].map((v,i)=>row(v+' · у хвилі',disp[i].toFixed(1)+' мм')).join('')
  moveBones();render();if(hit||(walk&&mode!=="chair"))raf=requestAnimationFrame(step)
 }
+function seeBones(on){xray=on;$('xray').checked=$('xrayDNA').checked=on;for(const b of boneList)b.obj.material=tint(b);look();moveBones();render()}
 function initLab(){
  for(let [i,g] of deep.entries())$('deepPick').add(new Option(g.zone+' · '+g.name,i))
  $('deepView').onclick=()=>openDeep(-1)
@@ -604,7 +642,7 @@ function initLab(){
  for(let [i,g] of groups.entries())$('groups').add(new Option(g.zone+' · '+g.name,i))
  $('groups').onchange=()=>{let k=+$('groups').value;if(focus!=='map'||!solid)view('map');selectField(k)}
  $('showBody').onclick=()=>view('map')
- $('xray').onchange=()=>{xray=$('xray').checked;look();moveBones();render()}
+ for(const id of ['xray','xrayDNA'])$(id).onchange=()=>seeBones($(id).checked)
  $('credit').textContent=credit
  for(let [id,m] of [['plus',1.45],['minus',1/1.45]])$(id).onclick=()=>{camera.zoom=Math.max(.22,Math.min(9,camera.zoom*m));camera.updateProjectionMatrix();render()}
  $('probe').onclick=()=>{picking=!picking;$('probe').textContent=picking?'Торкніться другої точки на тілі':'Виміряти шлях до другої точки'}
