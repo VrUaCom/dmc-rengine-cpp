@@ -107,7 +107,9 @@ function initWeights(){
  G.setAttribute('position',new T.BufferAttribute(bind.slice(),3));G.setIndex(data.tri)
  G.setAttribute('color',new T.BufferAttribute(new Float32Array(bind.length),3))
  weights=[]
- let ref=boneList.map(b=>b.frame.map(({c})=>c))
+ // bind holds Ada's unmodified vertices here, so the bones must be unmodified too, whatever DNA was saved.
+ const rest=Object.fromEntries(scanned({sex:'ada',warp:p=>p,scale:1,thick:1}).map(b=>[b.id,b]))
+ let ref=boneList.map(({id})=>guide(rest[id].path,rest[id].r).frame.map(({c})=>c))
  let maxErr=0
  for(let i=0;i<bind.length;i+=3){
   let x=bind[i],y=bind[i+1],z=bind[i+2],closest=[]
