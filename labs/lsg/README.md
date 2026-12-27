@@ -29,6 +29,18 @@ The prototype now establishes the deterministic LSG contract and one shared Wind
 
 The repository intentionally does not claim final hyperrealism, GPU timing, shimmer acceptance, or complete human/eye rendering until those are measured on final licensed base assets and physical devices.
 
+## Живе тіло: кістки, м'язи, жир і шкіра як формули (прототип)
+
+`living_body.hpp` рахує тіло з таблиці, а не з готових форм. Зараз є одна таблиця: ліве стегно й гомілка, 17 м'язів і 4 кістки (`src/living_leg.cpp`). Прототип ще не під'єднано до інспектора ASG і Vulkan.
+
+- **Кістка** - крива вісь і радіус навколо неї. Формули підібрано до скану скриптом `body/fit_bones.py`, об'єм береться з них напряму. Стегнова кістка складена з двох частин, які трохи перекриваються.
+- **М'яз** - шлях між точками на кістках і сталий об'єм: коротший стає товщим. `pack` заповнює ними місце під шкірою, залишаючи шар жиру.
+- **Фасція** - спільна поверхня двох сусідів, за яку жоден не виходить.
+- **Шкіра** тримає свою відстань до м'язів. Жир згладжує рельєф.
+- **Рівні** `full`, `reduced`, `coarse`, `skinning` вибирає `level_for` за розміром на екрані.
+
+Обмеження: форма м'язів груба, а їхній об'єм приблизно вдвічі більший за задані в таблиці анатомічні оцінки. Під час глибокого згину м'язи місцями ще ближчі до шкіри, ніж треба. Перевірка перетинів у тестах бере центр і радіус м'яза, а не готову сітку. Інерції та дихання немає. Кістки походять з BodyParts3D, CC BY 4.0: `asg/skeleton.LICENSE.md`.
+
 ## Device geometry/projection diagnostic protocol
 
 The fourth HUD button cycles:
