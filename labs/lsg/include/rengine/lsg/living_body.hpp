@@ -155,6 +155,24 @@ struct Skin {                                   // links of skin vertices to wha
 
 // The deep fascia: one film around all muscles, right under the fat. It lies on the bellies, spans the grooves between
 // them and has one point under every vertex of the skin, so it shares the triangles of the skin.
+// Tissue is viscous: a fold opens and closes within some hundredths of a second, it never jumps. Contact decides anew in
+// every frame, so without this skin on the edge of a contact would flicker. One Flow belongs to one body in motion.
+class Flow {
+public:
+  // At the start of a frame, with the skin as the joints alone put it: what was remembered rides along with the bones.
+  void start(std::span<const float> joint_skin, float dt);           // dt <= 0 begins anew, as after a cut
+  // Movement that is meant, as the shaking of Inertia: the skin before and after it.
+  void ride(std::span<const float> before, std::span<const float> after);
+  void step(std::span<float> skin);                                  // Solver::enclose calls it
+  float settle{.04f};                                                // s, to take a new shape for two thirds
+  float fastest{600};                                                // mm/s of change of shape
+
+private:
+  std::vector<float> body_, last_;
+  float dt_{};
+  bool known_{};
+};
+
 // What joins the bundles of one wide muscle: a closed band between two neighbours, nine points across each face.
 struct Join { int first, second; std::vector<float> points; std::vector<int> triangles; };
 struct Envelope { std::vector<float> points, thickness; };
@@ -229,7 +247,8 @@ public:
 
   // Call after solving the rest pose. Triangles give the neighbours.
   // The surface between the bundles of the wide muscles, to be drawn together with them; it goes around bone.
-  std::vector<Join> joins() const;
+  // With a finished skin nothing of it comes through that skin.
+  std::vector<Join> joins(std::span<const float> skin = {}, std::span<const int> triangles = {}) const;
   // The deep fascia under a finished skin; the pose must be solved.
   Envelope envelope(const Skin& skin, std::span<const float> x) const;
   Skin bind(std::span<const float> skin, std::span<const int> triangles, float reach = 45) const;
@@ -242,7 +261,8 @@ public:
   void tighten(const Skin&, std::span<float> skin, const Genes& genes = {}) const;
   // The last word: nothing leaves the skin. Skin gives way to bone; a muscle gives way to skin that a fold holds.
   // Call after contact(). Without it a muscle may show through in a deep fold.
-  void enclose(const Skin&, std::span<float> skin);
+  // With a flow the skin takes its new shape as thick tissue does, and the muscles are then held inside that skin.
+  void enclose(const Skin&, std::span<float> skin, Flow* flow = nullptr);
 
   // Fat as a share of body mass, 0..1, and the value of Genes::fat that gives it.
   float fat_share(const Skin&, const Genes& genes = {}) const;

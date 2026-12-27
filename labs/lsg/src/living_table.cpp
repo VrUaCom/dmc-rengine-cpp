@@ -189,7 +189,7 @@ Body whole_body(std::span<const Bone> skeleton) {
       {"orbicularis oculi upper", 1.5f * cm3, {{h, {15, 1629, 25}}, {h, {32, 1645, 26}}, {h, {51, 1630, 14}}}, .04f, .04f, "head"},
       {"orbicularis oculi lower", 1.5f * cm3, {{h, {15, 1627, 25}}, {h, {32, 1613, 23}}, {h, {51, 1628, 13}}}, .04f, .04f, "head"},
       {"orbicularis oris upper", 1.5f * cm3, {{h, {3, 1589, 28}}, {h, {13, 1589, 26}}, {h, {23, 1585, 19}}}, .02f, .04f, "head"},
-      {"orbicularis oris lower", 1.5f * cm3, {{h, {3, 1567, 27}}, {h, {14, 1568, 24}}, {h, {25, 1576, 18}}}, .02f, .04f, "head"},
+      {"orbicularis oris lower", 1.5f * cm3, {{h, {3, 1567, 25}}, {h, {14, 1568, 22}}, {h, {25, 1576, 16}}}, .02f, .04f, "head"},
       {"levator labii", 1.5f * cm3, {{h, {27, 1611, 17}}, {h, {23, 1602, 20}}, {h, {19, 1593, 22}}}, .04f, .04f, "head"},
       {"depressor anguli oris", 1.5f * cm3, {{h, {28, 1551, 10}}, {h, {27, 1562, 14}}, {h, {25, 1575, 18}}}, .04f, .04f, "head"},
       {"mentalis", 1.5f * cm3, {{h, {7, 1547, 17}}, {h, {8, 1554, 20}}, {h, {8, 1561, 21}}}, .04f, .04f, "head"},

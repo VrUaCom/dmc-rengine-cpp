@@ -327,7 +327,7 @@ bool Shell::enter(Section& s, std::span<const float> limit, std::span<const int>
   return true;
 }
 
-void Solver::enclose(const Skin& skin, std::span<float> x) {
+void Solver::enclose(const Skin& skin, std::span<float> x, Flow* flow) {
   const int n = static_cast<int>(skin.hold.size());
   // 1. Bone is hard: the skin over it moves out.
   {
@@ -398,6 +398,7 @@ void Solver::enclose(const Skin& skin, std::span<float> x) {
       }
     }
   }
+  if (flow) flow->step(x);
   if (rays_ == 0) return;
   // 2. Muscle is soft. Where a fold holds the skin, the muscle under it is flattened along the skin.
   const Shell shell(x, skin.triangles);

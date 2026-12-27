@@ -304,6 +304,31 @@ int Solver::close_folds(const Skin& skin, std::span<float> x, bool fine, std::ve
   return static_cast<int>(std::count(touched.begin(), touched.end(), 1));
 }
 
+void Flow::start(std::span<const float> now, float dt) {
+  if (!(dt > 0) || body_.size() != now.size() || last_.size() != now.size()) known_ = false;
+  else for (std::size_t i = 0; i < now.size(); ++i) last_[i] += now[i] - body_[i];
+  body_.assign(now.begin(), now.end());
+  dt_ = dt;
+}
+void Flow::ride(std::span<const float> before, std::span<const float> after) {
+  // The skin of the next frame starts from the joints again, so there the same way has to be taken back.
+  if (known_) for (std::size_t i = 0; i < last_.size(); ++i) last_[i] += after[i] - before[i];
+  for (std::size_t i = 0; i < body_.size(); ++i) body_[i] += after[i] - before[i];
+}
+void Flow::step(std::span<float> x) {
+  if (known_) {
+    const float share = 1 - std::exp(-dt_ / std::max(settle, 1e-3f)), most = fastest * dt_;
+    for (int v = 0; v < static_cast<int>(x.size() / 3); ++v) {
+      const Vec from = at(last_, v);
+      Vec d = (at(x, v) - from) * share;
+      if (const float l = norm(d); l > most) d = d * (most / l);
+      put(x, v, from + d);
+    }
+  }
+  last_.assign(x.begin(), x.end());
+  known_ = true;
+}
+
 void Inertia::step(const Solver& solver, const Skin& skin, std::span<float> x, float dt, const Genes& genes) {
   const int n = static_cast<int>(skin.hold.size());
   if (!(dt > 0) || place_.size() != z(n)) ready_ = 0;
