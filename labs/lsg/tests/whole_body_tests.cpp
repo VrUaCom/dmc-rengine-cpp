@@ -160,7 +160,7 @@ int main(int count, char** arguments) {
 
   Solver body(whole_body(read_bones(bytes)));
   const int muscles = static_cast<int>(body.body().muscles.size());
-  assert(muscles == 258 && body.body().bones.size() > 170);
+  assert(muscles == 400 && body.body().bones.size() > 170);
   body.pack(std::vector<Pose>(kBodyJoints), skin, tri, 12);
   // Left and right are alike; the smallest muscles of the face, 1 to 3 cm3, are as fine as the 24 rays and get 1 cm3.
   for (int m = 0; m < muscles / 2; ++m) {
@@ -185,7 +185,51 @@ int main(int count, char** arguments) {
     for (const float v : now) assert(std::isfinite(v) && std::abs(v) < 3000);
     return now;
   };
+  // The wide muscles are sheets, not cords: closed bands join their bundles and keep out of bone.
+  const auto bands = [&] {
+    int inside = 0, points = 0;
+    for (const auto& band : body.joins()) {
+      assert(body.body().muscles[band.first].fan == body.body().muscles[band.second].fan);
+      std::vector<std::pair<int, int>> edges;
+      for (std::size_t t = 0; t < band.triangles.size(); t += 3)
+        for (std::size_t k = 0; k < 3; ++k) edges.emplace_back(band.triangles[t + k], band.triangles[t + (k + 1) % 3]);
+      std::sort(edges.begin(), edges.end());
+      for (const auto& [a, b] : edges) assert(std::binary_search(edges.begin(), edges.end(), std::pair{b, a}));
+      for (std::size_t i = 0; i < band.points.size(); i += 3) {
+        const Vec p{band.points[i], band.points[i + 1], band.points[i + 2]};
+        assert(std::isfinite(p.x + p.y + p.z)); ++points;
+        for (int b = 0; b < static_cast<int>(body.body().bones.size()); ++b) {
+          if (body.body().muscles[band.first].inner && body.body().bones[b].segment == "wall") continue;   // the diaphragm is inside the chest
+          if (body.bone_distance(b, p) < -3) { ++inside; break; }
+        }
+      }
+    }
+    std::printf("wide muscles: %d of %d points of the bands inside bone\n", inside, points);
+    assert(points > 1000 && inside < points / 100);
+  };
+  // The deep fascia lies between the muscles and the skin, wherever it is asked.
+  const auto wrapped = [&](const std::vector<float>& now) {
+    const auto film = body.envelope(link, now);
+    assert(film.points.size() == now.size());
+    int cut = 0, held = 0;
+    float band = 0, thin = 9;
+    for (int v = 0; v < n; ++v) {
+      const Vec p{film.points[3 * v], film.points[3 * v + 1], film.points[3 * v + 2]};
+      assert(std::isfinite(p.x + p.y + p.z));
+      band = std::max(band, film.thickness[v]); thin = std::min(thin, film.thickness[v]);
+      if (link.hold[v] < 1 || v % 4) continue;
+      ++held;
+      for (int m = 0; m < muscles; ++m) if (body.muscle_distance(m, p) < -1.5f) { ++cut; break; }
+    }
+    std::printf("fascia: %d of %d points cut into a muscle, %.1f to %.1f mm thick\n", cut, held, thin, band);
+    assert(held > 500 && cut < held / 50);
+    assert(thin > .2f && thin < .6f && band > 2);
+  };
+  bands();
+  wrapped(skin);
   const auto free = dress(poses, loose, {});
+  bands();
+  wrapped(free);
   float held = 0, target = 0;
   for (const auto& a : body.shapes()) { held += a.volume; target += a.target; }
   std::printf("seated: muscle volume %.1f%%\n", 100 * held / target);
@@ -236,7 +280,11 @@ int main(int count, char** arguments) {
     for (const auto& w : body.body().bones) {
       if (w.segment != "wall") continue;
       ++walls;
-      for (const auto& a : body.shapes()) for (std::size_t i = 3; i + 3 < a.sections.size(); ++i) behind += w.distance(a.sections[i].centre) < -3;
+      for (int m = 0; m < muscles; ++m) {
+        if (body.body().muscles[m].inner) continue;                    // the diaphragm belongs there
+        const auto& a = body.shapes()[m];
+        for (std::size_t i = 3; i + 3 < a.sections.size(); ++i) behind += w.distance(a.sections[i].centre) < -3;
+      }
     }
     std::printf("wall of the chest: %d pieces, %d sections behind it\n", walls, behind);
     assert(walls == 3 && behind == 0);

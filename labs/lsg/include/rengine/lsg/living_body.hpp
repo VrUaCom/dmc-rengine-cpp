@@ -51,6 +51,7 @@ struct Muscle {
   const char* group{""};                        // muscles that one gene can change together
   int fan{0};                                   // neighbours in the table with the same number (not 0) are one wide sheet
   bool thin{false};                             // see Bone::thin
+  bool inner{false};                            // inside the chest, as the diaphragm: the wall of the ribs does not push it out
   bool outer{false};                            // the outermost layer: lies right under the fat, over everything deep
 };
 
@@ -87,8 +88,11 @@ struct Fascia {
   float sheet{.5f};                             // bundles of a wide muscle stay side by side
   float tie{.2f};                               // neighbours stay on each other
 };
+// Fascia that is thick along a line, as the band on the outside of the thigh. In mm at rest.
+struct Sheet { const char* name; Vec from, to; float radius, thickness; };
 struct Body { std::vector<Bone> bones; std::vector<Muscle> muscles; std::vector<Fine> fine; std::vector<Hinge> hinges; std::vector<Soft> soft; std::vector<Calm> calm;
   std::vector<Depot> depots;
+  std::vector<Sheet> sheets;
   Fascia fascia{};
 };
 
@@ -137,6 +141,7 @@ struct Skin {                                   // links of skin vertices to wha
   std::vector<std::array<std::uint64_t, kMaxMuscles / 64>> kin;  // muscles that lie within reach at rest and may slide under it
   std::vector<float> calm;                      // 1 where no relief may show
   std::vector<float> cleft;                     // 1 where skin faces skin across a narrow gap
+  std::vector<float> sheet;                     // thickness of the deep fascia here, mm
   std::vector<float> meat;                      // thickness of the muscle below
   std::vector<float> depth, speed;              // of the soft tissue without a muscle
   std::vector<float> depot;                     // how strongly the fat here follows the fat of the whole body
@@ -147,6 +152,12 @@ struct Skin {                                   // links of skin vertices to wha
   std::vector<float> rest, normal;              // the skin it was made for
   std::vector<int> triangles, inner;            // all, and those inside the region
 };
+
+// The deep fascia: one film around all muscles, right under the fat. It lies on the bellies, spans the grooves between
+// them and has one point under every vertex of the skin, so it shares the triangles of the skin.
+// What joins the bundles of one wide muscle: a closed band between two neighbours, nine points across each face.
+struct Join { int first, second; std::vector<float> points; std::vector<int> triangles; };
+struct Envelope { std::vector<float> points, thickness; };
 
 struct Genes {
   float muscle{1}, fat{1};
@@ -217,6 +228,10 @@ public:
   float bone_distance(int bone, Vec p, Vec* outward = nullptr) const noexcept;
 
   // Call after solving the rest pose. Triangles give the neighbours.
+  // The surface between the bundles of the wide muscles, to be drawn together with them; it goes around bone.
+  std::vector<Join> joins() const;
+  // The deep fascia under a finished skin; the pose must be solved.
+  Envelope envelope(const Skin& skin, std::span<const float> x) const;
   Skin bind(std::span<const float> skin, std::span<const int> triangles, float reach = 45) const;
   // Stretches already posed skin over the muscles, with the layer of fat between them. A loose muscle
   // hides under the fat, a hard one shows.

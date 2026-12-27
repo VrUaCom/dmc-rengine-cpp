@@ -1,3 +1,4 @@
+#include "living_places.hpp"
 #include "rengine/lsg/joint_skin.hpp"
 
 #include <algorithm>
@@ -21,14 +22,6 @@ float norm(Vec a) { return std::sqrt(dot(a, a)); }
 Vec unit(Vec a) { return a * (1 / std::max(1e-6f, norm(a))); }
 Vec column(const Pose& p, int i) { return i == 0 ? Vec{p.row[0].x, p.row[1].x, p.row[2].x} : i == 1 ? Vec{p.row[0].y, p.row[1].y, p.row[2].y} : Vec{p.row[0].z, p.row[1].z, p.row[2].z}; }
 Vec turned(const Pose& p, Vec v) { return {dot(p.row[0], v), dot(p.row[1], v), dot(p.row[2], v)}; }
-constexpr int kSpine = 11, kChest = kSpine + 12, kHead = kSpine + 24, kUpper = 4, kFore = 5, kHand = kSpine + 25, kToes = kHand + 32;
-// Places on the arm: t along the bone, then mm to the front and to the outside.
-Point upper(float t, float front, float out) {
-  return {kUpper, {164 + 168 * t - .01f * front + .738f * out, 1390 - 184 * t + .01f * front + .674f * out, -88 + 3 * t + front}};
-}
-Point fore(float t, float front, float out) {
-  return {kFore, {332 + 118 * t - .43f * front + .74f * out, 1206 - 129 * t + .48f * front + .67f * out, -85 + 147 * t + .77f * front}};
-}
 // The joint that carries a bone of the left half; -1 for those the muscles do not need.
 int carrier(const Bone& b) {
   const std::string_view name = b.name;
@@ -55,6 +48,28 @@ int mirrored(int joint) {
   if (joint >= 1 && joint <= 5) return joint + 5;
   if (joint >= kHand && joint < kHand + 16) return joint + 16;
   return joint == kToes || joint == kKneecapLeft || joint == kBladeLeft || joint == kCollarLeft ? joint + 1 : joint;
+}
+// Draws a sheet with more and narrower bundles: the paths between the written ones follow from them.
+void spread(std::vector<Muscle>& all, std::string_view name, int count) {
+  const auto mine = [&](const Muscle& m) { return m.name.starts_with(name); };
+  const auto first = std::ranges::find_if(all, mine);
+  const auto last = std::find_if_not(first, all.end(), mine);
+  const std::vector<Muscle> old(first, last);
+  if (old.size() < 2) return;
+  std::vector<Muscle> now;
+  for (int i = 0; i < count; ++i) {
+    const float at = static_cast<float>(i) * static_cast<float>(old.size() - 1) / static_cast<float>(count - 1);
+    const auto k = std::min(static_cast<std::size_t>(at), old.size() - 2);
+    const float t = at - static_cast<float>(k);
+    const Muscle &a = old[k], &e = old[k + 1];
+    Muscle m = t < .5f ? a : e;
+    for (std::size_t p = 0; p < m.path.size(); ++p) m.path[p].rest = a.path[p].rest * (1 - t) + e.path[p].rest * t;
+    m.volume = std::lerp(a.volume, e.volume, t) * static_cast<float>(old.size()) / static_cast<float>(count);
+    m.tendon_start = std::lerp(a.tendon_start, e.tendon_start, t); m.tendon_end = std::lerp(a.tendon_end, e.tendon_end, t);
+    m.name = std::string(name) + std::to_string(i + 1);
+    now.push_back(std::move(m));
+  }
+  all.insert(all.erase(first, last), now.begin(), now.end());
 }
 }  // namespace
 
@@ -195,6 +210,10 @@ Body whole_body(std::span<const Bone> skeleton) {
       {"interossei of the foot", 10 * cm3, {{3, {196, 64, -42}}, {3, {196, 58, -8}}, {kToes, {198, 50, 28}}}, .04f, .16f, "feet"},
   };
   body.muscles.insert(body.muscles.end(), top.begin(), top.end());
+  const auto deep = deep_muscles();
+  body.muscles.insert(body.muscles.end(), deep.begin(), deep.end());
+  body.sheets = thick_fascia();
+  spread(body.muscles, "latissimus ", 8);
   // The outermost sheets of the back. They need more guides to go around the body and not through it.
   for (auto& m : body.muscles) {
     m.outer = m.name.starts_with("latissimus") || m.name.starts_with("trapezius");
@@ -212,7 +231,7 @@ Body whole_body(std::span<const Bone> skeleton) {
   auto wall = rib_cage(skeleton);
   for (auto& m : body.muscles)
     for (auto& p : m.path) {
-      if (p.joint != 0 && p.joint < kSpine) continue;
+      if (m.inner || (p.joint != 0 && p.joint < kSpine)) continue;
       if (p.joint >= kHead && p.joint != b) continue;
       for (int turn = 0; turn < 8; ++turn) {
         float deepest = 5; Vec out{}, away{};
