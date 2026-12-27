@@ -21,6 +21,7 @@ add_library(rengine_lsg_core STATIC
   src/joint_skin.cpp
   src/living_body.cpp
   src/skin_contact.cpp
+  src/skin_layers.cpp
   src/skin_refine.cpp
   src/living_leg.cpp
   src/living_table.cpp

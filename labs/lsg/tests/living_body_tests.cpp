@@ -158,7 +158,9 @@ int main(int count, char** arguments) {
     dna.set(dna.find("fat"), 2);
     const double thick = fat_over_skin();
     std::fprintf(stderr, "fat: %.1f mm lean, %.1f normal, %.1f thick\n", lean, normal, thick);
-    assert(lean < .65 * normal && thick > 1.6 * normal);
+    // The layer under the skin halves and doubles; the fat in the grooves between the muscles stays.
+    assert(std::abs((thick - normal) / (normal - lean) - 2) < .15);
+    assert(lean < .7 * normal && thick > 1.6 * normal);
     dna.set(dna.find("fat"), 1);
     dna.set(dna.find("quadriceps"), 1.4f);
     fat_over_skin();

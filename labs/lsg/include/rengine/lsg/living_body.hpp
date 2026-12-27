@@ -33,6 +33,7 @@ struct Bone {
   float scanned_volume{};                      // of the scan the formula was fitted to
   std::array<int, 3> size{};
   std::vector<std::int8_t> numbers;
+  bool thin{false};                            // skin is only a film here, as on fingers and face: it follows the joints alone
   // p in the rest pose. Negative inside. outward receives the direction away from the surface.
   float distance(Vec p, Vec* outward = nullptr) const noexcept;
 };
@@ -47,6 +48,7 @@ struct Muscle {
   float tendon_start, tendon_end;               // share of the length without a belly
   const char* group{""};                        // muscles that one gene can change together
   int fan{0};                                   // neighbours in the table with the same number (not 0) are one wide sheet
+  bool thin{false};                             // see Bone::thin
 };
 
 // Two joints that turn against each other. A guide of a muscle inside the reach takes a share of the angle,
@@ -70,9 +72,14 @@ private:
   float angle_{}, from_{}, to_{}, level_{};
 };
 
+// Where fat gathers. Fat does not grow evenly: the belly, hips and thighs take most, shins and hands almost none.
+// The layer over a vertex grows as (whole fat) to the power `share`; 1 where no depot is near.
+struct Depot { Vec centre; float radius, share; };
 // A place where the skin stays smooth: fat and skin cover the muscles there whatever the tension, as in the groin.
 struct Calm { Vec centre; float radius, amount; };
-struct Body { std::vector<Bone> bones; std::vector<Muscle> muscles; std::vector<Fine> fine; std::vector<Hinge> hinges; std::vector<Soft> soft; std::vector<Calm> calm; };
+struct Body { std::vector<Bone> bones; std::vector<Muscle> muscles; std::vector<Fine> fine; std::vector<Hinge> hinges; std::vector<Soft> soft; std::vector<Calm> calm;
+  std::vector<Depot> depots;
+};
 
 // Something hard the body rests on: a box with rounded edges in the current pose. A seat, a wall, a floor.
 struct Solid {
@@ -120,6 +127,11 @@ struct Skin {                                   // links of skin vertices to wha
   std::vector<float> cleft;                     // 1 where skin faces skin across a narrow gap
   std::vector<float> meat;                      // thickness of the muscle below
   std::vector<float> depth, speed;              // of the soft tissue without a muscle
+  std::vector<float> depot;                     // how strongly the fat here follows the fat of the whole body
+  std::vector<float> length;                    // of each edge at rest
+  struct Stud { int bone, vertex; Vec rest; float deep; };   // a point of a bone close under the skin, and the skin over it (-1: deep inside)
+  std::vector<Stud> studs;
+  std::vector<int> fan_first, fan;              // triangles around each vertex
   std::vector<float> rest, normal;              // the skin it was made for
   std::vector<int> triangles, inner;            // all, and those inside the region
 };
@@ -150,6 +162,30 @@ private:
   int groups_{};
 };
 
+// Triangles of a skin, asked from the inside: how far a flat section can grow before it meets them.
+class Shell {
+public:
+  Shell(std::span<const float> skin, std::span<const int> triangles);
+  std::vector<int> close(Vec low, Vec high) const;                  // triangles whose box meets this one
+  // For every ray around the centre the distance to the skin, and whether it leaves (1) or enters (-1) the body there.
+  void look(const std::vector<int>& close, const Section&, float reach, std::span<float> limit, std::span<int> facing) const;
+  // Exact for a closed skin, folds that overlap included: counts how often the skin goes around the point.
+  bool inside(Vec) const;
+  // Moves a centre that stands outside back in. False when it was inside.
+  static bool enter(Section&, std::span<const float> limit, std::span<const int> facing);
+
+private:
+  std::span<const float> x_;
+  std::span<const int> tri_;
+  std::vector<float> box_;
+  Vec low_{};                                     // columns along x, for inside()
+  int wide_{}, deep_{};
+  std::vector<int> column_, listed_;
+};
+
+// Skin after Solver::fold(). Muscles then find their place inside it: what a fold takes away flows elsewhere.
+struct Within { const Skin* skin{}; std::span<const float> now{}; };
+
 class Solver {
 public:
   // Runs work(0..count-1) in any order; an engine can pass its own job system. The result does not depend on it.
@@ -158,7 +194,7 @@ public:
   void run_on(Each each) { each_ = std::move(each); }
   // tension, per muscle: 0 is loose, .5 is at ease (also when empty), 1 is hard.
   // solids press the muscles flat; they widen to the sides and keep their volume.
-  void solve(std::span<const Pose> poses, Level level, Genes genes = {}, std::span<const float> tension = {}, std::span<const Solid> solids = {});
+  void solve(std::span<const Pose> poses, Level level, Genes genes = {}, std::span<const float> tension = {}, std::span<const Solid> solids = {}, Within within = {});
   // Packs the resting muscles: each grows to its neighbours, the bones and the fat under the skin.
   // The packed shape and volume become the rest state. fat is the thickness of the layer in mm.
   void pack(std::span<const Pose> rest, std::span<const float> skin, std::span<const int> triangles, float fat);
@@ -174,11 +210,26 @@ public:
   // hides under the fat, a hard one shows.
   void cover(const Skin&, std::span<float> skin, std::span<const float> normals, Genes genes = {}) const;
 
-  // Last step: skin meets skin in the folds, both sides halfway, and lies flat on the solids; what was pressed
+  // Skin is a stretched sheet that slides over the fascia. Where a bend stretches it, it draws skin from around,
+  // lies closer on what is convex and spans what is hollow. Call after cover().
+  void tighten(const Skin&, std::span<float> skin, const Genes& genes = {}) const;
+  // The last word: nothing leaves the skin. Skin gives way to bone; a muscle gives way to skin that a fold holds.
+  // Call after contact(). Without it a muscle may show through in a deep fold.
+  void enclose(const Skin&, std::span<float> skin);
+
+  // Fat as a share of body mass, 0..1, and the value of Genes::fat that gives it.
+  float fat_share(const Skin&, const Genes& genes = {}) const;
+  float fat_for(const Skin&, float share, Genes genes = {}) const;
+  // How far muscles have slid along each other since rest, for every pair that touches.
+  struct Slide { int a, b; float mm; };
+  std::vector<Slide> slides() const;
+
+  // First step after the joints, before solve(): closes the folds of the bare posed skin. Tissue is not lost there,
+  // it comes out around the fold.
+  int fold(const Skin&, std::span<float> skin, Level level = Level::full) const;
+  // Skin meets skin in the folds, both sides halfway, and lies flat on the solids; what was pressed
   // out swells around them. Returns how many vertices touched.
   int contact(const Skin&, std::span<float> skin) const;
-  // Only for looking under the skin: where a fold presses on a muscle, the muscle gives way.
-  void press(const Skin&, std::span<const float> skin);
   float tension_at(const Skin&, int vertex) const noexcept;
 
   const Body& body() const noexcept { return body_; }
@@ -199,6 +250,13 @@ private:
   struct Rest { float length{}, volume{}; std::vector<float> area, radius; };
   std::vector<Rest> rest_;                       // kRestSections x kRestRays once packed
   std::vector<float> wall_;                      // outer limit while packing
+  struct Touch { int a, b; float s, u; };        // section s of a (0..1) lies on place u of b at rest
+  std::vector<Touch> touches_;
+  std::vector<Shape> still_;                     // muscles that never change, such as those of the head, in the frame of their joint
+  bool still(std::size_t m) const noexcept { return m < still_.size() && !still_[m].sections.empty(); }
+  int close_folds(const Skin&, std::span<float> skin, bool fine, std::vector<char>& touched) const;
+  void attach(Skin&) const;                      // what the layers of the skin need, once
+  void fit(std::span<const float> skin, std::span<const int> triangles);
   int rays_{};
   float bone_grow_{}, fat_{};
   std::vector<float> tension_;
@@ -221,12 +279,18 @@ private:
   std::vector<Vec> place_, speed_, offset_, rate_, next_;
   int ready_{};
 };
+// How much longer (or shorter, below 0) the skin around each vertex is than at rest.
+std::vector<float> skin_strain(const Skin&, std::span<const float> skin);
+float fat_layer(const Skin&, int vertex, float rest, float fat) noexcept;
 std::vector<float> skin_normals(std::span<const float> skin, std::span<const int> triangles);
 
 // The first table: human hip, thigh, knee and calf. Takes the bones it needs out of a whole skeleton.
 Body left_leg(std::span<const Bone> skeleton);
 // The whole body: legs, trunk, shoulders, arms and neck. Joints are numbered as the rig of asg/motion.js does,
-// kneecaps follow after them. Hands, feet and head have no muscles yet and only follow their joints.
-constexpr int kRigJoints = 70, kKneecapLeft = 70, kKneecapRight = 71, kBodyJoints = 72;
+// kneecaps, shoulder blades and collar bones follow after them.
+constexpr int kRigJoints = 70, kKneecapLeft = 70, kKneecapRight = 71, kBladeLeft = 72, kBladeRight = 73, kCollarLeft = 74, kCollarRight = 75, kBodyJoints = 76;
+// Adds to the joints of the rig the bones that no rig moves: the kneecap hangs on the shin and glides over the thigh, the
+// shoulder blade glides over the ribs with a third of the lift of the arm, the collar bone follows it from the breastbone.
+std::vector<Pose> whole_body_poses(std::span<const Pose> rig);
 Body whole_body(std::span<const Bone> skeleton);
 }  // namespace rengine::lsg::living

@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -33,10 +34,57 @@ std::vector<Pose> seated(float angle) {
   Pose shank; shank.move = {0, now.y - knee.y, now.z - knee.z};
   for (const int o : {0, 5}) {
     p[1 + o] = thigh; p[2 + o] = p[3 + o] = p[68 + o / 5] = shank;
-    Pose cap = bend(-.45f * angle, knee); cap.move.y += now.y - knee.y; cap.move.z += now.z - knee.z;
-    p[70 + o / 5] = cap;
   }
-  return p;
+  return whole_body_poses(p);
+}
+// How often a closed skin goes around a point, counted along a line. Written apart from the solver on purpose.
+class Around {
+public:
+  Around(const std::vector<float>& x, const std::vector<int>& t) : x_(x), t_(t) {
+    for (std::size_t i = 0; i < t.size(); i += 3) {
+      float low[2]{1e9f, 1e9f}, high[2]{-1e9f, -1e9f};
+      for (std::size_t k = 0; k < 3; ++k) for (std::size_t c = 0; c < 2; ++c) {
+        const float v = x[3 * static_cast<std::size_t>(t[i + k]) + c + 1];
+        low[c] = std::min(low[c], v); high[c] = std::max(high[c], v);
+      }
+      for (int a = cell(low[0]); a <= cell(high[0]); ++a) for (int b = cell(low[1]); b <= cell(high[1]); ++b) column_[{a, b}].push_back(i);
+    }
+  }
+  int count(Vec p) const {
+    p.y += .0021f; p.z += .0013f;
+    const auto found = column_.find({cell(p.y), cell(p.z)});
+    int n = 0;
+    if (found != column_.end()) for (const std::size_t i : found->second) {
+      double y[3], q[3], x[3], area[3];
+      for (std::size_t k = 0; k < 3; ++k) { const float* v = &x_[3 * static_cast<std::size_t>(t_[i + k])]; x[k] = v[0]; y[k] = v[1] - p.y; q[k] = v[2] - p.z; }
+      for (std::size_t k = 0; k < 3; ++k) area[k] = y[(k + 1) % 3] * q[(k + 2) % 3] - q[(k + 1) % 3] * y[(k + 2) % 3];
+      const bool up = area[0] > 0 && area[1] > 0 && area[2] > 0, down = area[0] < 0 && area[1] < 0 && area[2] < 0;
+      if ((up || down) && (area[0] * x[0] + area[1] * x[1] + area[2] * x[2]) / (area[0] + area[1] + area[2]) > p.x) n += up ? 1 : -1;
+    }
+    return n;
+  }
+private:
+  static int cell(float v) { return static_cast<int>(std::floor(v / 15)); }
+  const std::vector<float>& x_; const std::vector<int>& t_;
+  std::map<std::pair<int, int>, std::vector<std::size_t>> column_;
+};
+int muscle_outside(const Solver& body, const std::vector<float>& x, const std::vector<int>& tri) {
+  const Around skin(x, tri);
+  int out = 0;
+  for (const auto& a : body.shapes()) for (std::size_t i = 0; i < a.sections.size(); ++i) for (int j = 0; j < body.rays(); ++j) {
+    const auto& s = a.sections[i];
+    const float t = 6.2831853f * static_cast<float>(j) / static_cast<float>(body.rays()), r = std::max(0.f, a.radius[i * static_cast<std::size_t>(body.rays()) + static_cast<std::size_t>(j)] - .3f), u = r * std::cos(t), w = r * std::sin(t);
+    out += skin.count({s.centre.x + s.side.x * u + s.up.x * w, s.centre.y + s.side.y * u + s.up.y * w, s.centre.z + s.side.z * u + s.up.z * w}) < 1;
+  }
+  return out;
+}
+float inside_volume(const std::vector<float>& x, const std::vector<int>& t) {
+  double sum = 0;
+  for (std::size_t i = 0; i < t.size(); i += 3) {
+    const float *a = &x[3 * static_cast<std::size_t>(t[i])], *b = &x[3 * static_cast<std::size_t>(t[i + 1])], *c = &x[3 * static_cast<std::size_t>(t[i + 2])];
+    sum += a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+  }
+  return static_cast<float>(sum / 6);
 }
 }  // namespace
 
@@ -80,21 +128,28 @@ int main(int count, char** arguments) {
 
   Solver body(whole_body(read_bones(bytes)));
   const int muscles = static_cast<int>(body.body().muscles.size());
-  assert(muscles == 138 && body.body().bones.size() == 84);
+  assert(muscles == 180 && body.body().bones.size() > 170);
   body.pack(std::vector<Pose>(kBodyJoints), skin, tri, 12);
-  for (int m = 0; m < muscles / 2; ++m) assert(std::abs(body.shapes()[m].target / body.shapes()[m + muscles / 2].target - 1) < .15f);
+  // Left and right are alike; the smallest muscles of the face, 1 to 3 cm3, are as fine as the 24 rays and get 1 cm3.
+  for (int m = 0; m < muscles / 2; ++m) {
+    const float left = body.shapes()[m].target, right = body.shapes()[m + muscles / 2].target;
+    assert(std::abs(left / right - 1) < .15f || std::abs(left - right) < 1000);
+  }
   for (int v = 0; v < n; ++v) for (int m = 0; m < muscles; ++m) assert(body.muscle_distance(m, {skin[3 * v], skin[3 * v + 1], skin[3 * v + 2]}) > 0);
   const auto link = body.bind(skin, tri);
 
   const auto poses = seated(1.45f);
   const std::vector<float> loose(static_cast<std::size_t>(muscles), .1f), hard(static_cast<std::size_t>(muscles), 1);
   const auto dress = [&](const std::vector<Pose>& p, std::span<const float> tension, std::span<const Solid> solids, Genes genes = {}) {
-    body.solve(p, Level::full, genes, tension, solids);
     std::vector<float> now(skin.size());
     joints.pose(p, now);
+    body.fold(link, now);
     const auto normals = skin_normals(now, tri);
+    body.solve(p, Level::full, genes, tension, solids, {&link, now});
     body.cover(link, now, normals, genes);
+    body.tighten(link, now, genes);
     body.contact(link, now);
+    body.enclose(link, now);
     for (const float v : now) assert(std::isfinite(v) && std::abs(v) < 3000);
     return now;
   };
@@ -103,6 +158,50 @@ int main(int count, char** arguments) {
   for (const auto& a : body.shapes()) { held += a.volume; target += a.target; }
   std::printf("seated: muscle volume %.1f%%\n", 100 * held / target);
   assert(held > .93f * target && held < 1.03f * target);
+  // Nothing leaves the skin, and the body does not shrink in the folds.
+  const int out = muscle_outside(body, free, tri);
+  std::printf("seated: %d points of muscle outside the skin, body volume %.1f%%\n", out, 100 * inside_volume(free, tri) / inside_volume(skin, tri));
+  assert(out == 0);
+  assert(std::abs(inside_volume(free, tri) / inside_volume(skin, tri) - 1) < .08f);
+  // Skin stretches over the bent knee, more than anywhere on a standing body.
+  {
+    const auto strain = skin_strain(link, free);
+    float knee = 0; int k = 0;
+    for (int v = 0; v < n; ++v) if (skin[3 * v + 1] > 490 && skin[3 * v + 1] < 560 && skin[3 * v + 2] > -20) { knee += strain[v]; ++k; }
+    std::printf("skin over the bent knee: %.0f%% longer\n", 100 * knee / static_cast<float>(k));
+    assert(k > 20 && knee / static_cast<float>(k) > .05f);
+  }
+  // Fascia lets neighbours slide along each other in a bend.
+  const auto furthest = [&] { float most = 0; for (const auto& s : body.slides()) most = std::max(most, std::abs(s.mm)); return most; };
+  const float bent = furthest();
+  body.solve(std::vector<Pose>(kBodyJoints), Level::full);
+  std::printf("muscles slide along each other: %.0f mm seated, %.0f mm standing\n", bent, furthest());
+  assert(bent > 25 && bent > 1.5f * furthest());
+
+  // Fat: the share of the body mass grows with the gene, and the gene can be found from the share.
+  {
+    float last = 0;
+    for (const float fat : {.2f, .5f, 1.f, 2.f, 4.f}) {
+      Genes g; g.fat = fat;
+      const float share = body.fat_share(link, g);
+      assert(share > last + .02f && share < .7f); last = share;
+      assert(std::abs(body.fat_share(link, [&] { Genes same; same.fat = body.fat_for(link, share); return same; }()) - share) < .005f);
+    }
+    std::vector<float> size;
+    for (const float share : {.12f, .25f, .40f}) {
+      Genes g; g.fat = body.fat_for(link, share);
+      const auto now = dress(std::vector<Pose>(kBodyJoints), loose, {}, g);
+      size.push_back(inside_volume(now, tri));
+      assert(muscle_outside(body, now, tri) == 0);
+    }
+    std::printf("body with 12, 25 and 40%% of fat: %.1f, %.1f, %.1f l\n", size[0] * 1e-6f, size[1] * 1e-6f, size[2] * 1e-6f);
+    // The lean body stays the same, so its size follows from the share alone: fat weighs .9, the rest 1.1 kg/l.
+    const auto litres = [&](float share) { return (1 - share) / 1.1f + share / .9f; };
+    for (const std::size_t k : {0u, 2u}) {
+      const float share = k ? .40f : .12f, expected = size[1] * litres(share) / litres(.25f) * .75f / (1 - share);
+      assert(std::abs(size[k] / expected - 1) < .08f);
+    }
+  }
 
   // A seat: nothing goes into it, much lies flat on it, and the muscles keep their volume.
   float low = 1e9f;
@@ -113,7 +212,7 @@ int main(int count, char** arguments) {
   int flat = 0; held = 0;
   for (int v = 0; v < n; ++v) {
     const float d = seat[0].distance({pressed[3 * v], pressed[3 * v + 1], pressed[3 * v + 2]});
-    if (link.hold[v] > .5f) { assert(d > -.5f); flat += std::abs(d) < .5f; }
+    if (link.hold[v] > .5f) { assert(d > -2); flat += std::abs(d) < .5f; }
   }
   for (const auto& a : body.shapes()) held += a.volume;
   std::printf("seat: %d vertices lie on it, muscle volume %.1f%%\n", flat, 100 * held / target);

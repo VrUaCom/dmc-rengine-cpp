@@ -1,4 +1,4 @@
-#include "rengine/lsg/living_body.hpp"
+#include "skin_layers.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -48,12 +48,144 @@ std::vector<float> skin_normals(std::span<const float> skin, std::span<const int
   return out;
 }
 
+void swell(const Skin& skin, std::span<float> x, std::vector<float> source, const std::vector<float>& fixed, double lost, int passes, float most) {
+  const int n = static_cast<int>(source.size());
+  // The bottom of a fold is lifted as well, out of the fold: directions are evened out over a patch.
+  auto normal = skin_normals(x, skin.inner);
+  for (int pass = 0; pass < 6; ++pass) {
+    auto even = normal;
+    for (int v = 0; v < n; ++v) {
+      if (skin.hold[z(v)] <= 0) continue;
+      Vec sum = at(normal, v);
+      for (int e = skin.first[z(v)]; e < skin.first[z(v + 1)]; ++e) sum = sum + at(normal, skin.edges[z(e)]);
+      put(even, v, unit(sum));
+    }
+    normal.swap(even);
+  }
+  std::vector<float> area(z(n)), next(z(n));
+  for (std::size_t t = 0; t + 2 < skin.inner.size(); t += 3) {
+    const int i = skin.inner[t], j = skin.inner[t + 1], k = skin.inner[t + 2];
+    const float s = norm(cross(at(x, j) - at(x, i), at(x, k) - at(x, i))) / 6;
+    for (const int v : {i, j, k}) area[z(v)] += s;
+  }
+  for (int pass = 0; pass < passes; ++pass) {
+    for (int v = 0; v < n; ++v) {
+      if (skin.hold[z(v)] <= 0) continue;
+      float sum = 0; const int from = skin.first[z(v)], to = skin.first[z(v + 1)];
+      for (int e = from; e < to; ++e) sum += source[z(skin.edges[z(e)])];
+      next[z(v)] = .25f * source[z(v)] + .75f * sum / static_cast<float>(std::max(1, to - from));
+    }
+    source.swap(next);
+  }
+  double room = 0;
+  for (int v = 0; v < n; ++v) {
+    // Over a shin or a kneecap there is little that could give.
+    source[z(v)] *= (1 - fixed[z(v)]) * skin.hold[z(v)] * std::clamp((skin.fat[z(v)] + skin.meat[z(v)] - 4) / 25, 0.f, 1.f);
+    room += static_cast<double>(source[z(v)] * area[z(v)]);
+  }
+  if (room <= 0) return;
+  float share = static_cast<float>(lost / room);
+  std::vector<float> rise(z(n));
+  for (int turn = 0; turn < 4; ++turn) {                            // what does not fit under the limit goes to the others
+    double held = 0;
+    for (int v = 0; v < n; ++v) { rise[z(v)] = most * std::tanh(share * source[z(v)] / most); held += static_cast<double>(rise[z(v)] * area[z(v)]); }
+    if (held <= 0) return;
+    share *= std::min(1.6f, static_cast<float>(lost / held));
+  }
+  // The swelling is a smooth mound that ends at the fold.
+  for (int pass = 0; pass < 4; ++pass) {
+    for (int v = 0; v < n; ++v) {
+      if (skin.hold[z(v)] <= 0) continue;
+      float sum = 0; const int from = skin.first[z(v)], to = skin.first[z(v + 1)];
+      for (int e = from; e < to; ++e) sum += rise[z(skin.edges[z(e)])];
+      next[z(v)] = (1 - fixed[z(v)]) * (.5f * rise[z(v)] + .5f * sum / static_cast<float>(std::max(1, to - from)));
+    }
+    rise.swap(next);
+  }
+  for (int v = 0; v < n; ++v) if (rise[z(v)] > 0) put(x, v, at(x, v) + at(normal, v) * rise[z(v)]);
+}
+double volume(std::span<const float> x, std::span<const int> tri) {
+  double sum = 0;
+  const Vec o = tri.empty() ? Vec{} : at(x, tri[0]);
+  for (std::size_t t = 0; t + 2 < tri.size(); t += 3) sum += static_cast<double>(dot(at(x, tri[t]) - o, cross(at(x, tri[t + 1]) - o, at(x, tri[t + 2]) - o)));
+  return sum / 6;
+}
+
+int Solver::fold(const Skin& skin, std::span<float> x, Level level) const {
+  if (level == Level::skinning) return 0;
+  std::vector<char> touched;
+  // Where skin lies in skin the volume between counts twice: this is what the body really holds.
+  const double held = volume(x, skin.triangles), home = volume(skin.rest, skin.triangles);
+  const std::vector<float> before(x.begin(), x.end());
+  const int count = close_folds(skin, x, level == Level::full, touched);
+  const double lost = std::max(held, home) - volume(x, skin.triangles);
+  if (count > 0 && lost > 0) {
+    std::vector<float> source(skin.hold.size());
+    for (int v = 0; v < static_cast<int>(source.size()); ++v) {
+      float now = 0, then = 0;
+      for (int e = skin.first[z(v)]; e < skin.first[z(v + 1)]; ++e) { now += norm(at(before, skin.edges[z(e)]) - at(before, v)); then += skin.length[z(e)]; }
+      source[z(v)] = norm(at(x, v) - at(before, v)) + (then > 0 ? 12 * std::max(0.f, 1 - now / then) : 0.f);   // pushed back, or squeezed together
+    }
+    swell(skin, x, std::move(source), std::vector<float>(skin.hold.size()), .95 * lost, 40, 18);
+    close_folds(skin, x, level == Level::full, touched);
+  }
+  return count;
+}
+
 int Solver::contact(const Skin& skin, std::span<float> x) const {
-  const int n = static_cast<int>(skin.hold.size());
   if (rays_ == 0) return 0;
+  std::vector<char> touched;
+  const std::vector<float> before(x.begin(), x.end());
+  if (close_folds(skin, x, rays_ >= 20, touched) > 0) {
+    if (const double lost = volume(before, skin.triangles) - volume(x, skin.triangles); lost > 0) {
+      std::vector<float> source(skin.hold.size());
+      for (int v = 0; v < static_cast<int>(source.size()); ++v) source[z(v)] = norm(at(x, v) - at(before, v));
+      swell(skin, x, std::move(source), std::vector<float>(skin.hold.size()), .95 * lost, 30, 12);
+      close_folds(skin, x, rays_ >= 20, touched);
+    }
+  }
   std::vector<int> held;
-  for (int v = 0; v < n; ++v) if (skin.hold[z(v)] > 0) held.push_back(v);
-  std::vector<char> touched(z(n));
+  for (int v = 0; v < static_cast<int>(skin.hold.size()); ++v) if (skin.hold[z(v)] > 0) held.push_back(v);
+  // Solids. Tissue is almost incompressible: what a seat takes away comes out around it.
+  for (const auto& solid : solids_) {
+    std::vector<float> bulge(skin.hold.size());
+    const double before = volume(x, skin.triangles);
+    std::vector<float> pressed(skin.hold.size());
+    for (const int v : held) {
+      Vec out;
+      const float d = solid.distance(at(x, v), &out);
+      if (d >= 0) continue;
+      pressed[z(v)] = touched[z(v)] = 1;
+      bulge[z(v)] = -d;
+      put(x, v, at(x, v) + out * -d);
+    }
+    const double lost = before - volume(x, skin.triangles);
+    if (lost <= 0) continue;
+    // The muscles below have already widened; the fat brings the rest.
+    swell(skin, x, std::move(bulge), pressed, .6 * lost, 16, 14);
+    for (const int v : held) {
+      Vec out;
+      if (const float d = solid.distance(at(x, v), &out); d < 0) put(x, v, at(x, v) + out * -d);
+    }
+  }
+  return static_cast<int>(std::count(touched.begin(), touched.end(), 1));
+}
+
+int Solver::close_folds(const Skin& skin, std::span<float> x, bool fine, std::vector<char>& touched) const {
+  const int n = static_cast<int>(skin.hold.size());
+  // A second call after a change looks only around the folds that the first one found.
+  std::vector<char> around;
+  if (touched.size() == skin.hold.size()) {
+    around = touched;
+    for (int ring = 0; ring < 5; ++ring) {
+      auto wider = around;
+      for (int v = 0; v < n; ++v) if (around[z(v)]) for (int e = skin.first[z(v)]; e < skin.first[z(v + 1)]; ++e) wider[z(skin.edges[z(e)])] = 1;
+      around.swap(wider);
+    }
+  }
+  std::vector<int> held;
+  for (int v = 0; v < n; ++v) if (skin.hold[z(v)] > 0 && (around.empty() || around[z(v)])) held.push_back(v);
+  touched = std::vector<char>(skin.hold.size());
 
   // A crumpled triangle cannot be pushed anywhere sensible: first even out the skin that is squeezed together.
   std::vector<Vec> even(z(n));
@@ -81,7 +213,7 @@ int Solver::contact(const Skin& skin, std::span<float> x) const {
       for (const int v : held) if (crumple[z(v)] >= .02f) put(x, v, at(x, v) * (1 - .6f * crumple[z(v)]) + even[z(v)] * (.6f * crumple[z(v)]));
     }
   };
-  relax(rays_ >= 20 ? 10 : 5, false);
+  relax(fine ? 10 : 5, false);
 
   // Folds. Two pieces of skin that were far apart or not facing at rest, and now stand behind each other,
   // belong on one surface between them. A limb seen from both sides looks the same, but did so at rest too.
@@ -96,7 +228,7 @@ int Solver::contact(const Skin& skin, std::span<float> x) const {
   constexpr int chunk = 256;
   std::vector<int> active = held;                 // after the first round only what stands near a fold
   std::vector<char> close(z(n));
-  const int rounds = rays_ >= 20 ? 4 : 2;
+  const int rounds = fine ? 4 : 2;
   // The skin moves as a sheet: a push spreads over about 18 mm, and so neighbours move together.
   std::vector<float> pull(skin.edges.size());
   for (const int v : held) {
@@ -167,48 +299,8 @@ int Solver::contact(const Skin& skin, std::span<float> x) const {
     for (const int v : held) put(x, v, at(x, v) + push[z(v)]);
   }
 
-  relax(rays_ >= 20 ? 5 : 3, true);
+  relax(fine ? 5 : 3, true);
 
-  // Solids. Tissue is almost incompressible: what a seat takes away comes out around it.
-  for (const auto& solid : solids_) {
-    std::vector<float> area(z(n)), bulge(z(n)), smooth(z(n));
-    double lost = 0;
-    const auto normal = skin_normals(x, skin.inner);
-    for (std::size_t t = 0; t + 2 < skin.inner.size(); t += 3) {
-      const int i = skin.inner[t], j = skin.inner[t + 1], k = skin.inner[t + 2];
-      const float s = norm(cross(at(x, j) - at(x, i), at(x, k) - at(x, i))) / 6;
-      for (const int v : {i, j, k}) area[z(v)] += s;
-    }
-    std::vector<char> pressed(z(n));
-    for (const int v : held) {
-      Vec out;
-      const float d = solid.distance(at(x, v), &out);
-      if (d >= 0) continue;
-      pressed[z(v)] = touched[z(v)] = 1;
-      bulge[z(v)] = -d;
-      lost += static_cast<double>(-d * area[z(v)] * std::max(0.f, -dot(out, at(normal, v))));
-      put(x, v, at(x, v) + out * -d);
-    }
-    if (lost <= 0) continue;
-    for (int pass = 0; pass < 14; ++pass) {
-      for (const int v : held) {
-        float sum = 0; const int from = skin.first[z(v)], to = skin.first[z(v + 1)];
-        for (int e = from; e < to; ++e) sum += bulge[z(skin.edges[z(e)])];
-        smooth[z(v)] = .3f * bulge[z(v)] + .7f * sum / static_cast<float>(std::max(1, to - from));
-      }
-      bulge.swap(smooth);
-    }
-    double room = 0;
-    for (const int v : held) if (!pressed[z(v)]) room += static_cast<double>(bulge[z(v)] * area[z(v)]);
-    // The muscles below have already widened; the fat brings the rest.
-    const float share = room > 0 ? std::min(4.f, static_cast<float>(.5 * lost / room)) : 0.f;
-    for (const int v : held) {
-      if (pressed[z(v)]) continue;
-      Vec p = at(x, v) + at(normal, v) * (14 * std::tanh(share * bulge[z(v)] / 14)), out;
-      if (const float d = solid.distance(p, &out); d < 0) p = p + out * -d;
-      put(x, v, p);
-    }
-  }
   return static_cast<int>(std::count(touched.begin(), touched.end(), 1));
 }
 
