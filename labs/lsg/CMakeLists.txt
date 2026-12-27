@@ -18,9 +18,12 @@ add_library(rengine_lsg_core STATIC
   src/fascia.cpp
   src/bone_field.cpp
   src/garment.cpp
+  src/joint_skin.cpp
   src/living_body.cpp
+  src/skin_contact.cpp
   src/skin_refine.cpp
   src/living_leg.cpp
+  src/living_table.cpp
   src/character_registry.cpp
   src/character_gpu_state.cpp
   src/face_field.cpp
@@ -53,6 +56,10 @@ if(RENGINE_LSG_BUILD_TESTS AND NOT ANDROID)
   add_executable(lsg_fascia_tests tests/fascia_tests.cpp)
   target_link_libraries(lsg_fascia_tests PRIVATE rengine_lsg_core)
   add_test(NAME lsg_fascia_tests COMMAND lsg_fascia_tests)
+  add_executable(lsg_whole_body_tests tests/whole_body_tests.cpp)
+  target_link_libraries(lsg_whole_body_tests PRIVATE rengine_lsg_core)
+  target_compile_options(lsg_whole_body_tests PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+  add_test(NAME lsg_whole_body_tests COMMAND lsg_whole_body_tests ${CMAKE_CURRENT_SOURCE_DIR}/asg/ada.json ${CMAKE_CURRENT_SOURCE_DIR}/body/ada.bones)
   add_executable(lsg_garment_tests tests/garment_tests.cpp)
   target_link_libraries(lsg_garment_tests PRIVATE rengine_lsg_core)
   target_compile_options(lsg_garment_tests PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)

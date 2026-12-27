@@ -19,7 +19,11 @@ Body left_leg(std::span<const Bone> skeleton) {
   }
   // The buttock, the crease under it, the groin and the back of the knee bend the most.
   body.fine = {{{105, 900, -120}, 175, 11}, {{90, 890, 0}, 110, 12}, {{145, 515, -80}, 95, 11}};
-  body.hinges = {{0, 1, {103, 907, -92}, {0, -1, 0}, 130}, {1, 2, {145, 511, -59}, {0, -1, 0}, 80}};
+  body.hinges = {{0, 1, {103, 907, -92}, {0, -1, 0}, 160}, {1, 2, {145, 511, -59}, {0, -1, 0}, 125}};
+  // The groin, the crease between the buttocks and the front of the hip stay smooth.
+  body.calm = {{{0, 870, -20}, 90, 1}, {{0, 850, -90}, 100, 1}, {{0, 905, -175}, 70, 1}, {{62, 905, -5}, 75, .8f}, {{122, 965, -30}, 95, .65f}};
+  // Breasts have no muscle of their own; they hang on the chest and lag behind it.
+  body.soft = {{{85, 1230, 72}, 88, 55, .75f}, {{-85, 1230, 72}, 88, 55, .75f}};
   constexpr float cm3 = 1000;
   body.muscles = {
       {"rectus femoris", 170 * cm3, {{0, {98, 948, -45}}, {1, {126, 740, -8}}, {1, {152, 600, -14}}, {4, {158, 536, -20}}, {2, {164, 446, -28}}}, .06f, .30f, "quadriceps"},
