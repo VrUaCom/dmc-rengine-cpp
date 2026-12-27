@@ -42,13 +42,24 @@ Bone make(const char* name, const char* segment, int joint, Vec low, Vec high, f
   const auto cells = [&](float h) { return 2 * static_cast<int>(std::ceil(h / cell)) + 7; };
   b.size = {cells(half.x), cells(half.y), cells(half.z)};
   b.corner = Vec{static_cast<float>(b.size[0] - 1), static_cast<float>(b.size[1] - 1), static_cast<float>(b.size[2] - 1)} * (-.5f * cell);
+  write_numbers(b, field);
+  return b;
+}
+}  // namespace
+
+// Fills the box of a bone with the numbers of a cubic B-spline that meets the field.
+void write_numbers(Bone& b, const std::function<float(Vec)>& field) {
+  const auto at = [&](int i, int j, int k) {
+    const Vec v = b.corner + Vec{static_cast<float>(i), static_cast<float>(j), static_cast<float>(k)} * b.cell;
+    return b.middle + b.axes[0] * v.x + b.axes[1] * v.y + b.axes[2] * v.z;
+  };
   const int n = b.size[0] * b.size[1] * b.size[2];
   std::vector<float> want(z(n));
   double volume = 0;
   for (int i = 0; i < b.size[0]; ++i) for (int j = 0; j < b.size[1]; ++j) for (int k = 0; k < b.size[2]; ++k) {
-    const float d = field(b.middle + b.corner + Vec{static_cast<float>(i), static_cast<float>(j), static_cast<float>(k)} * cell);
+    const float d = field(at(i, j, k));
     want[z((i * b.size[1] + j) * b.size[2] + k)] = d / std::sqrt(1 + (d / b.band) * (d / b.band));
-    volume += std::clamp(.5 - static_cast<double>(d / cell), 0., 1.) * static_cast<double>(cell * cell * cell);
+    volume += std::clamp(.5 - static_cast<double>(d / b.cell), 0., 1.) * static_cast<double>(b.cell * b.cell * b.cell);
   }
   b.scanned_volume = static_cast<float>(volume);
   // A B-spline rounds off what it is given. A few steps back give coefficients whose spline meets the field.
@@ -71,9 +82,7 @@ Bone make(const char* name, const char* segment, int joint, Vec low, Vec high, f
   b.step = most / 126;
   b.numbers.resize(z(n));
   for (int i = 0; i < n; ++i) b.numbers[z(i)] = static_cast<std::int8_t>(std::lround(c[z(i)] / b.step));
-  return b;
 }
-}  // namespace
 
 std::vector<Bone> soft_skeleton() {
   std::vector<Bone> out;

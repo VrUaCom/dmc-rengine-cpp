@@ -1,6 +1,8 @@
 #pragma once
 #include "rengine/lsg/living_body.hpp"
 
+#include <functional>
+
 // Joints of the rig and places on the arm, shared by the tables of muscles.
 namespace rengine::lsg::living {
 constexpr int kSpine = 11, kChest = kSpine + 12, kHead = kSpine + 24, kUpper = 4, kFore = 5, kHand = kSpine + 25, kToes = kHand + 32;
@@ -14,5 +16,6 @@ inline Point fore(float t, float front, float out) {
 std::vector<Muscle> deep_muscles();                                // living_deep.cpp
 std::vector<Muscle> small_muscles();                               // living_small.cpp
 std::vector<Bone> soft_skeleton();                                 // soft_skeleton.cpp; left of a pair ends with L
+void write_numbers(Bone& box, const std::function<float(Vec)>& distance);  // soft_skeleton.cpp
 std::vector<Sheet> thick_fascia();
 }  // namespace rengine::lsg::living

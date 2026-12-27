@@ -21,7 +21,7 @@ add_library(rengine_lsg_core STATIC
   src/joint_skin.cpp
   src/living_body.cpp
   src/skin_contact.cpp
-  src/skin_layers.cpp src/muscle_fascia.cpp src/rib_cage.cpp src/living_deep.cpp src/living_small.cpp src/soft_skeleton.cpp
+  src/skin_layers.cpp src/muscle_fascia.cpp src/rib_cage.cpp src/living_deep.cpp src/living_small.cpp src/soft_skeleton.cpp src/bone_shape.cpp
   src/skin_refine.cpp
   src/living_leg.cpp
   src/living_table.cpp
@@ -65,6 +65,10 @@ if(RENGINE_LSG_BUILD_TESTS AND NOT ANDROID)
   target_link_libraries(lsg_real_pose_tests PRIVATE rengine_lsg_core)
   target_compile_options(lsg_real_pose_tests PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
   add_test(NAME lsg_real_pose_tests COMMAND lsg_real_pose_tests ${CMAKE_CURRENT_SOURCE_DIR}/asg/ada.json ${CMAKE_CURRENT_SOURCE_DIR}/body/ada.bones ${CMAKE_CURRENT_SOURCE_DIR}/body/ada.weights)
+  add_executable(lsg_bone_shape_tests tests/bone_shape_tests.cpp)
+  target_link_libraries(lsg_bone_shape_tests PRIVATE rengine_lsg_core)
+  target_compile_options(lsg_bone_shape_tests PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+  add_test(NAME lsg_bone_shape_tests COMMAND lsg_bone_shape_tests ${CMAKE_CURRENT_SOURCE_DIR}/asg/ada.json ${CMAKE_CURRENT_SOURCE_DIR}/body/ada.bones ${CMAKE_CURRENT_SOURCE_DIR}/body/ada.weights)
   add_executable(lsg_garment_tests tests/garment_tests.cpp)
   target_link_libraries(lsg_garment_tests PRIVATE rengine_lsg_core)
   target_compile_options(lsg_garment_tests PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)

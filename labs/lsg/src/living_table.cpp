@@ -276,6 +276,21 @@ Body whole_body(std::span<const Bone> skeleton) {
                  {{70, 1240, -130}, 110, 1}, {{85, 1300, 40}, 90, .9f}, {{230, 1310, -110}, 80, 1.1f}, {{390, 1130, -20}, 130, .5f}, {{145, 511, -59}, 80, .6f},
                  {{160, 330, -80}, 150, .55f}, {{180, 90, -60}, 110, .3f}, {{470, 1040, 90}, 90, .25f}, {{40, 1480, -80}, 80, .7f}, {{0, 1610, -40}, 130, .35f}};
 
+  // Muscles hold on to the thigh bone itself, not to a place near it: the end goes to the nearest point of its surface.
+  // Two do not reach the bone; they pull on the band of fascia along the outside of the thigh.
+  if (const auto femur = std::ranges::find(body.bones, std::string_view{"femL"}, &Bone::name); femur != body.bones.end())
+    for (auto& m : body.muscles) {
+      if (m.name == "tensor fasciae latae" || m.name == "gluteus maximus upper") continue;
+      for (Point* end : {&m.path.front(), &m.path.back()}) {
+        if (end->joint != femur->joint) continue;
+        for (int step = 0; step < 40; ++step) {
+          Vec out{}; const float off = femur->distance(end->rest, &out) - 1;
+          end->rest = end->rest - out * off;
+          if (std::abs(off) < .05f) break;
+        }
+      }
+    }
+
   // The mirror. A bundle of a fan must not join one of the other side.
   const auto flip = [](Vec v) { return Vec{-v.x, v.y, v.z}; };
   const std::size_t half = body.muscles.size();
@@ -297,7 +312,7 @@ Body whole_body(std::span<const Bone> skeleton) {
   return body;
 }
 
-JointSkin whole_body_skin(std::span<const float> rest, std::span<const int> tri, std::span<const std::uint8_t> index, std::span<const float> weight) {
+JointSkin whole_body_skin(std::span<const float> rest, std::span<const int> tri, std::span<const std::uint8_t> index, std::span<const float> weight, Vec knee) {
   constexpr int hand = kHand, toes = kToes;                       // sixteen joints for each hand, one for the toes of each foot
   std::vector<Hinge> hinges;
   std::vector<JointSkin::Limb> limbs;
@@ -307,7 +322,7 @@ JointSkin whole_body_skin(std::span<const float> rest, std::span<const int> tri,
     const int o = 5 * side; const float d = side ? -1.f : 1.f;
     hinges.push_back({0, 1 + o, {103 * d, 907, -92}, {0, -1, 0}, 160});
     limbs.push_back({{1 + o, 2 + o, 3 + o, toes + side}, arms, true});
-    hinges.push_back({1 + o, 2 + o, {145 * d, 511, -59}, {0, -1, 0}, 115});
+    hinges.push_back({1 + o, 2 + o, {knee.x * d, knee.y, knee.z}, {0, -1, 0}, 115});
     limbs.push_back({{2 + o, 3 + o, toes + side}, {}, false});
     hinges.push_back({kUpper + o, kFore + o, {332 * d, 1206, -85}, {.674f * d, -.738f, .012f}, 85});
     limbs.push_back({{kFore + o}, {}, false});
