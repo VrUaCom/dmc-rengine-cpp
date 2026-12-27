@@ -35,6 +35,17 @@ button:disabled{opacity:.6;cursor:default}
 :focus-visible{outline:3px solid var(--ice);outline-offset:2px}
 footer{position:fixed;left:0;right:0;bottom:0;padding:0 16px 14px;display:grid;gap:8px;justify-items:center;pointer-events:none}
 footer>*{pointer-events:auto}
+#tabs{display:flex;gap:4px;background:var(--deep);border-radius:13px;padding:3px}
+#tabs button{min-height:40px;background:none}
+#tabs button[aria-pressed=true]{background:var(--bone)}
+#shape,#move{display:grid;gap:4px;justify-items:center;width:100%}
+#shape[hidden],#move[hidden]{display:none}
+#pieces{display:flex;gap:6px;overflow-x:auto;max-width:100%;scrollbar-width:none;padding:3px}
+#pieces button{flex:none}
+.gene{min-height:38px;width:min(460px,100%);display:grid;grid-template-columns:74px 1fr 118px;gap:8px}
+.gene input{width:100%;height:32px;accent-color:var(--ice)}
+.gene output{font-size:15px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gene[hidden]{display:none}
 #poses{display:flex;gap:6px;overflow-x:auto;max-width:100%;scrollbar-width:none;padding:3px}
 #poses button{flex:none}
 #bend{min-height:36px;width:min(420px,100%)}
@@ -60,8 +71,14 @@ progress{width:min(320px,70vw);accent-color:var(--bone)}
 <label><input type="checkbox" id="tint">Показати, де формула</label>
 <label><input type="checkbox" id="soft" checked>Хрящі та очі</label>
 <button id="test">Заміряти швидкість</button><div id="speed"></div></details>
-<footer><div id="poses" role="group" aria-label="Поза"></div>
-<label id="bend"><span>Згин</span><input type="range" id="amount" min="0" max="1" step="0.005" value="0" aria-label="Наскільки глибока поза"></label>
+<footer><div id="tabs" role="group" aria-label="Що змінювати"><button id="t-move" aria-pressed="true">Поза</button><button id="t-shape" aria-pressed="false">Пропорції</button></div>
+<div id="shape" hidden><div id="pieces" role="group" aria-label="Частина кінцівки"></div>
+<label class="gene"><span>Довжина</span><input type="range" id="g-length" min="0.75" max="1.3" step="0.01" value="1"><output id="o-length"></output></label>
+<label class="gene"><span>Товщина</span><input type="range" id="g-shaft" min="0.6" max="1.6" step="0.01" value="1"><output id="o-shaft"></output></label>
+<label class="gene" id="l-knee"><span>Коліно</span><input type="range" id="g-knee" min="0.8" max="1.3" step="0.01" value="1"><output id="o-knee"></output></label>
+<button id="reset">Повернути як було</button></div>
+<div id="move"><div id="poses" role="group" aria-label="Поза"></div>
+<label id="bend"><span>Згин</span><input type="range" id="amount" min="0" max="1" step="0.005" value="0" aria-label="Наскільки глибока поза"></label></div>
 <p id="credit">Кістки: <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/">BodyParts3D</a>, © DBCLS, CC BY 4.0, змінено</p></footer>
 <div id="wait"><p id="stage">Завантажую формули…</p><progress id="bar" max="1" value="0"></progress></div>
 <script src="bones.js"></script>
@@ -74,14 +91,14 @@ const gl=canvas.getContext('webgl2',{antialias:true,alpha:false,powerPreference:
 if(!gl) fail('Цей браузер не має WebGL 2, без нього скелет не намалювати.');
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();$('wait').hidden=false;$('stage').textContent='Відеокарта скинула малюнок. Онови сторінку.';$('bar').hidden=true});
 const decode=s=>{const t=atob(s),a=new Uint8Array(t.length);for(let i=0;i<t.length;i++)a[i]=t.charCodeAt(i);return a.buffer};
-const N=new Int8Array(decode(D.numbers)), M=new Float32Array(decode(D.motion));
+const NUM=new Int8Array(decode(D.numbers)), M=new Float32Array(decode(D.motion));
 D.numbers=D.motion=null;
 
 /* ---- the formula: a cubic B-spline over a box, distance in mm; p in cells of the box ---- */
 const w=new Float64Array(12), s=new Float64Array(12), out=new Float64Array(4);
 // value (in units of step) and slope at p -> out
 function spline(g,x,y,z){
-  const [X,Y,Z,o]=g, p=[Math.min(Math.max(x,1),X-2.001),Math.min(Math.max(y,1),Y-2.001),Math.min(Math.max(z,1),Z-2.001)], k=[p[0]|0,p[1]|0,p[2]|0];
+  const [X,Y,Z]=g, o=g.own?0:g[3], N=g.own||NUM, p=[Math.min(Math.max(x,1),X-2.001),Math.min(Math.max(y,1),Y-2.001),Math.min(Math.max(z,1),Z-2.001)], k=[p[0]|0,p[1]|0,p[2]|0];
   for(let a=0;a<3;a++){const t=p[a]-k[a],u=1-t,i=4*a;
     w[i]=u*u*u/6;w[i+1]=2/3-t*t+t*t*t/2;w[i+2]=2/3-u*u+u*u*u/2;w[i+3]=t*t*t/6;
     s[i]=-u*u/2;s[i+1]=-2*t+1.5*t*t;s[i+2]=2*u-1.5*u*u;s[i+3]=t*t/2}
@@ -95,7 +112,7 @@ function spline(g,x,y,z){
 /* ---- a mesh out of the formula: one vertex in every cell the surface crosses, then pulled onto it ---- */
 const LIFT=.45;                                  // cells: the shell that rays start from lies this far outside
 function mesh(g,b,wide){                        // wide: every second number only, for bones far away
-  let [X,Y,Z,o]=g, n=X*Y*Z, yz=Y*Z;
+  let [X,Y,Z]=g, n=X*Y*Z, yz=Y*Z;const o=g.own?0:g[3], N=g.own||NUM;
   const thick=b.thick/b.step;                      // thin plates of the skull have pinholes: their surface is taken a hair further out
   let f=new Float32Array(n); for(let i=0;i<n;i++)f[i]=N[o+i]-thick;
   for(const [st,len] of [[yz,X],[Z,Y],[1,Z]]){const q=new Float32Array(n);
@@ -121,6 +138,50 @@ function mesh(g,b,wide){                        // wide: every second number onl
     let dark=0;for(const [mm,k] of [[2,.35],[5,.35],[11,.3]]){const h=mm/b.cell,d=Math.max(0,spline(g,x+nx*h,y+ny*h,z+nz*h)*scale)*b.cell;const free=mm/Math.sqrt(1+(mm/b.band)**2);dark+=k*Math.max(0,1-d/free)}
     F[4*i]=x;F[4*i+1]=y;F[4*i+2]=z;I[16*i+12]=nx*127;I[16*i+13]=ny*127;I[16*i+14]=nz*127;U[16*i+15]=255*(1-Math.min(.85,dark))}
   return {buf,tri:new Uint32Array(tri),v}}
+
+/* ---- proportions: the same map of space as src/bone_shape.cpp ---- */
+const fade=(a,b,x)=>{x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)}, FROM=.22, TO=.78, at3=[0,0,0];
+class Long{                                       // one bone: its axis, and the genes that change it
+  constructor(d,gene){this.a=d.axis;this.l=d.length;this.r=d.rings;this.g=gene;this.n=d.rings.length/3;this.extra=gene.length-1;this.shift=[0,1,2].map(i=>d.axis[3+i]*d.length*this.extra)}
+  ring(along){const x=Math.min(Math.max(along*this.n-.5,0),this.n-1.001),i=x|0;this.t=x-i;return 3*i}
+  // the middle of the bone at this height -> at3, and how thick it is there
+  centre(along){const i=this.ring(along),t=this.t,w=t*t*(3-2*t),r=this.r,a=this.a,x=r[i]+(r[i+3]-r[i])*w,y=r[i+1]+(r[i+4]-r[i+1])*w,d=this.l*along;
+    for(let k=0;k<3;k++)at3[k]=a[k]+a[3+k]*d+a[6+k]*x+a[9+k]*y;return Math.max(6,r[i+2]+(r[i+5]-r[i+2])*t)}
+  wider(s){return (this.g.shaft-1)*fade(.12,.30,s)*(1-fade(.72,.88,s))+(this.g.knee-1)*fade(.76,.92,s)*(1-fade(1,1.15,s))}
+  along(p){const a=this.a;return ((p[0]-a[0])*a[3]+(p[1]-a[1])*a[4]+(p[2]-a[2])*a[5])/this.l}
+  apply(p){const s=this.along(p),size=this.centre(s),v=[p[0]-at3[0],p[1]-at3[1],p[2]-at3[2]],r=Math.hypot(...v)/size,k=this.wider(s)/Math.sqrt(.5+.5*r*r),f=fade(FROM,TO,s);
+    for(let i=0;i<3;i++)p[i]+=v[i]*k+this.shift[i]*f}
+  undo(p){const seen=this.along(p);let s=seen;
+    if(this.extra){let a=Math.min(0,seen)-.1,b=seen+.5;for(let i=0;i<20;i++){const m=(a+b)/2;m+this.extra*fade(FROM,TO,m)<seen?a=m:b=m}s=(a+b)/2;const f=fade(FROM,TO,s);for(let i=0;i<3;i++)p[i]-=this.shift[i]*f}
+    const more=this.wider(s);if(!more)return;
+    const size=this.centre(s),x=p[0]-at3[0],y=p[1]-at3[1],z=p[2]-at3[2],far=Math.sqrt(x*x+y*y+z*z)/size;if(far<1e-5)return;let r=far;
+    for(let i=0;i<5;i++){const q=.5+.5*r*r,k=1/Math.sqrt(q);r=Math.max(0,r-(r*(1+more*k)-far)/Math.max(.2,1+more*.5*k/q))}
+    const t=r/far;p[0]=at3[0]+x*t;p[1]=at3[1]+y*t;p[2]=at3[2]+z*t}}
+const PIECES=[{name:'Стегно',bones:['femL'],joint:1,below:[2,3,68,70]},{name:'Гомілка',bones:['tibL','fibL'],joint:2,below:[3,68]},
+  {name:'Плече',bones:['hL'],joint:4,below:[5,...Array.from({length:16},(_,i)=>36+i)]},{name:'Передпліччя',bones:['ulL','radL'],joint:5,below:Array.from({length:16},(_,i)=>36+i)}];
+for(const p of PIECES)p.gene={length:1,shaft:1,knee:1};
+const twin=j=>j<=5?j+5:j<52?j+16:j+1;               // the same joint on the right
+const same=p=>p.gene.length===1&&p.gene.shaft===1&&p.gene.knee===1;
+// signed distance of the bone as it was, in mm
+function away(g,b,x,y,z){const X=g[0]-2.001,Y=g[1]-2.001,Z=g[2]-2.001,u=Math.min(Math.max(x,1),X),v=Math.min(Math.max(y,1),Y),w2=Math.min(Math.max(z,1),Z);
+  const q=Math.max(-.995*b.band,Math.min(.995*b.band,spline(g,u,v,w2)*b.step)),off=(x-u)**2+(y-v)**2+(z-w2)**2;return q/Math.sqrt(1-(q/b.band)**2)+(off?Math.sqrt(off)*b.cell:0)}
+// A new formula for one changed bone: walk over its box, ask the old formula where each point came from.
+function remake(b,maps,back){
+  const g=b.old,A=b.axes,rest=b.home,low=[1e9,1e9,1e9],high=[-1e9,-1e9,-1e9],p=[0,0,0];
+  for(let v=0;v<b.skin.length;v+=4){for(let i=0;i<3;i++){let s=rest.middle[i];for(let k=0;k<3;k++)s+=A[3*k+i]*(rest.corner[k]+b.cell*b.skin[v+k]);p[i]=s}
+    for(const m of maps)m.apply(p);for(let k=0;k<3;k++){let s=0;for(let i=0;i<3;i++)s+=A[3*k+i]*(p[i]-rest.middle[i]);low[k]=Math.min(low[k],s);high[k]=Math.max(high[k],s)}}
+  const size=low.map((l,k)=>2*Math.ceil((high[k]-l)/2/b.cell)+5),corner=size.map(n=>-.5*(n-1)*b.cell),mid=low.map((l,k)=>(l+high[k])/2);
+  const middle=[0,1,2].map(i=>rest.middle[i]+A[i]*mid[0]+A[3+i]*mid[1]+A[6+i]*mid[2]);
+  const [X,Y,Z]=size,n=X*Y*Z,want=new Float32Array(n);let vol=0,q=0;
+  for(let x=0;x<X;x++)for(let y=0;y<Y;y++)for(let z=0;z<Z;z++){const c=[corner[0]+x*b.cell,corner[1]+y*b.cell,corner[2]+z*b.cell];
+    for(let i=0;i<3;i++)p[i]=middle[i]+A[i]*c[0]+A[3+i]*c[1]+A[6+i]*c[2];for(const m of back)m.undo(p);
+    const r=[0,0,0];for(let k=0;k<3;k++){for(let i=0;i<3;i++)r[k]+=A[3*k+i]*(p[i]-rest.middle[i]);r[k]=(r[k]-rest.corner[k])/b.cell}
+    const d=away(g,rest,r[0],r[1],r[2]);want[q++]=d/Math.sqrt(1+(d/b.band)**2);vol+=Math.min(1,Math.max(0,.5-d/b.cell))}
+  // the numbers whose spline meets these values
+  let c=want.slice(),now=new Float32Array(n),was=new Float32Array(n);
+  for(let turn=0;turn<6;turn++){now.set(c);for(const [st,len] of [[Y*Z,X],[Z,Y],[1,Z]]){[now,was]=[was,now];for(let i=0;i<n;i++){const a=((i/st)|0)%len;now[i]=(was[a?i-st:i]+4*was[i]+was[a<len-1?i+st:i])/6}}for(let i=0;i<n;i++)c[i]+=want[i]-now[i]}
+  let most=b.band;for(let i=0;i<n;i++)most=Math.max(most,Math.abs(c[i]));const step=most/126,own=new Int8Array(n);for(let i=0;i<n;i++)own[i]=Math.round(c[i]/step);
+  return {size,corner,middle,step,own,vol:vol*b.cell**3}}
 
 /* ---- programs ---- */
 const VS=`#version 300 es
@@ -164,7 +225,7 @@ void main(){
   p=vG+d*at; vec4 f=spline(p); float slope=dot(f.xyz,d), a=1.;
   // Down to the surface; a ray that only brushes past goes on to the place where it is closest.
   for(int i=0;i<4;i++){ if(slope>-.02||abs(f.w)<fine)break; p+=d*clamp(f.w/max(-slope,.18),-.7,.7); f=spline(p); slope=dot(f.xyz,d); }
-  if(f.w>.02) a=clamp(.5-(f.w-.02)/px,0.,1.);
+  if(f.w>max(.02,1.05*fine)) a=clamp(.5-(f.w-.02)/px,0.,1.);
   if(a<.05) discard;
   o=vec4(shade(f.xyz,(uBone*vec4(p,1.)).xyz,vO),a); }`;
 const program=(fs)=>{const p=gl.createProgram();for(const [t,x] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,fs]]){const h=gl.createShader(t);gl.shaderSource(h,x);gl.compileShader(h);gl.attachShader(p,h)}
@@ -184,7 +245,12 @@ let mode='auto',tint=false,soft=true,pose=4,amount=0,picked=-1,only=false,dirty=
 const J=new Float32Array(12);
 function place(){
   const at=amount*(D.frames-1),k=Math.min(D.frames-2,at|0),t=at-k,low=[1e9,1e9,1e9],high=[-1e9,-1e9,-1e9];
+  // Whatever hangs below a longer bone starts from its new end: the shift turns with the joint above.
+  const moved=new Map(),J2=j=>{const o=((pose*D.frames+k)*D.joints+j)*12;return i=>M[o+i]*(1-t)+M[o+i+12*D.joints]*t};
+  for(const p of PIECES)if(p.shift&&p.gene.length!==1)for(const right of [false,true]){const m=J2(right?twin(p.joint):p.joint),d=[right?-p.shift[0]:p.shift[0],p.shift[1],p.shift[2]],v=[0,1,2].map(i=>m(4*i)*d[0]+m(4*i+1)*d[1]+m(4*i+2)*d[2]);
+    for(const j of p.below){const q=right?twin(j):j,w=moved.get(q)||[0,0,0];moved.set(q,w.map((x,i)=>x+v[i]))}}
   for(const b of bones){const o=((pose*D.frames+k)*D.joints+b.joint)*12;for(let i=0;i<12;i++)J[i]=M[o+i]*(1-t)+M[o+i+12*D.joints]*t;
+    const e=moved.get(b.joint);if(e)for(let i=0;i<3;i++)J[4*i+3]+=e[i];
     const m=b.m||(b.m=new Float32Array(16)),A=b.axes,C=b.corner,c=b.cell,r=[];
     // rest: middle + axes^T (corner + cell g)
     for(let i=0;i<3;i++)r.push([A[i]*c,A[3+i]*c,A[6+i]*c,b.middle[i]+A[i]*C[0]+A[3+i]*C[1]+A[6+i]*C[2]]);
@@ -193,7 +259,8 @@ function place(){
     const g=D.grids[b.grid],h=[g[0]/2,g[1]/2,g[2]/2];b.c=[0,1,2].map(i=>m[i]*h[0]+m[4+i]*h[1]+m[8+i]*h[2]+m[12+i]);b.r=c*Math.hypot(...h);
     for(let i=0;i<3;i++){low[i]=Math.min(low[i],b.c[i]);high[i]=Math.max(high[i],b.c[i])}}
   return {mid:low.map((v,i)=>(v+high[i])/2),size:Math.hypot(...low.map((v,i)=>high[i]-v))}}
-function eye(){const a=Math.cos(cam.pitch);return [cam.at[0]+cam.dist*a*Math.sin(cam.yaw),cam.at[1]+cam.dist*Math.sin(cam.pitch),cam.at[2]+cam.dist*a*Math.cos(cam.yaw)]}
+let lift=0;                                        // the panel below covers part of the picture: the middle of what is left free, as a share of half the height
+function eye(){const {up,back}=basis(),k=lift*Math.tan(FOV/2)*cam.dist/Math.min(1,canvas.width/canvas.height*1.05);return [0,1,2].map(i=>cam.at[i]+cam.dist*back[i]-k*up[i])}
 function basis(){const sy=Math.sin(cam.yaw),cy=Math.cos(cam.yaw),sp=Math.sin(cam.pitch),cp=Math.cos(cam.pitch);return {right:[cy,0,-sy],up:[-sp*sy,cp,-sp*cy],back:[cp*sy,sp,cp*cy]}}
 // into the frame of a bone, in cells
 const into=(b,v,point)=>{const m=b.m,q=b.cell*b.cell,x=v[0]-(point?m[12]:0),y=v[1]-(point?m[13]:0),z=v[2]-(point?m[14]:0);return [0,1,2].map(j=>(m[4*j]*x+m[4*j+1]*y+m[4*j+2]*z)/q)};
@@ -211,8 +278,8 @@ function draw(W,H){
     const sx=Math.abs(right[0]*x+right[1]*y+right[2]*z),sy=Math.abs(up[0]*x+up[1]*y+up[2]*z);
     if(deep<-b.r||sx*fx>deep+b.r*Math.hypot(1,fx)||sy*fy>deep+b.r*Math.hypot(1,fy)){shown.off++;return}
     const cell=b.cell/(pixel*Math.max(near,deep-b.r*.6));  // pixels in one cell of its formula
-    const r=mode==='ray'||(mode==='auto'&&cell>5.5);list[r?0:1].push([b,i,!r&&cell<2.2&&D.grids[b.grid].wide]);r?shown.ray++:shown.mesh++});
-  gl.bindVertexArray(vao);
+    const g=D.grids[b.grid],r=!g.quick&&(mode==='ray'||(mode==='auto'&&cell>5.5));list[r?0:1].push([b,i,!r&&!g.quick&&cell<2.2&&g.wide]);r?shown.ray++:shown.mesh++});
+  let bound=null;
   for(let q=0;q<2;q++){const P=q?plain:ray,u=P.u;if(!list[q].length)continue;
     gl.useProgram(P.p);gl.uniformMatrix4fv(u.uView,false,V);gl.uniform3fv(u.uEye,E);gl.uniform1f(u.uLift,q?0:LIFT);if(!q)gl.uniform1f(u.uPix,pixel);
     q?gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE):gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
@@ -220,11 +287,13 @@ function draw(W,H){
     for(const [b,i,wide] of list[q]){const g=D.grids[b.grid],m=b.m;
       gl.uniformMatrix4fv(u.uBone,false,m);gl.uniform3fv(u.uColor,tint?(q?[.93,.72,.42]:[.55,.88,.98]):b.color);gl.uniform1f(u.uPick,i===picked&&!only?.55:0);
       if(!q){gl.bindTexture(gl.TEXTURE_3D,g.tex);gl.uniform3f(u.uDim,g[2],g[1],g[0]);gl.uniform1f(u.uK,127*b.step/b.cell);gl.uniform1f(u.uThick,b.thick/b.cell);gl.uniform3fv(u.uCam,into(b,E,true))}
+      const own=g.vao||vao;if(own!==bound){gl.bindVertexArray(own);bound=own}
       gl.frontFace(b.flip?gl.CW:gl.CCW);const part=wide||g;shown.tri+=part.count/3;gl.drawElements(gl.TRIANGLES,part.count,gl.UNSIGNED_INT,part.first*4)}}}
 function say(){const all=shown.ray+shown.mesh;$('say').textContent=all+' '+(all%10===1&&all%100!==11?'частина':all%10>1&&all%10<5&&(all%100<10||all%100>20)?'частини':'частин')+' у кадрі: '+shown.ray+' з формули, '+shown.mesh+' сіткою'}
 let last=0,slow=0,testing=false;
 function resize(){const r=Math.min(devicePixelRatio||1,2.5)*scale,W=Math.max(1,Math.round(canvas.clientWidth*r)),H=Math.max(1,Math.round(canvas.clientHeight*r));if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}}
 function frame(now){requestAnimationFrame(frame);if(testing)return;
+  if(stale.size&&(eased||now-changed>220)){for(const p of stale)eased?stretch(p):reshape(p);if(!eased)stale.clear();eased=0;setBend(amount)}
   if(anim){const t=Math.min(1,(now-anim.t)/anim.ms),e=t*t*(3-2*t);setBend(anim.a+(anim.b-anim.a)*e);if(t===1){const n=anim.next;anim=null;n&&n()}}
   const busy=now-moving<180||anim;
   // While it moves, fewer pixels if the device cannot keep up; full detail as soon as it rests.
@@ -232,6 +301,42 @@ function frame(now){requestAnimationFrame(frame);if(testing)return;
   last=busy?now:0;if(!busy&&scale!==1&&!dirty&&!still){still=true;const k=scale;scale=1;resize();draw(canvas.width,canvas.height);say();scale=k;return}
   if(!dirty&&!anim)return;still=false;dirty=false;resize();draw(canvas.width,canvas.height);say()}
 let still=false,anim=null;
+/* a changed piece: new formulas for its bones, a texture and a mesh from each */
+const stale=new Set(),change=p=>{stale.add(p);eased=1;changed=performance.now()};let changed=0;let chosen=PIECES[0],cost=0,quick=0,eased=0;
+function fill(g,b,parts){if(!parts){parts=[mesh(g,b,false)];if(g.wide)parts.push(mesh(g,b,true))}
+  if(!g.vao){g.vao=gl.createVertexArray();g.vb=gl.createBuffer();g.ib=gl.createBuffer()}
+  gl.bindVertexArray(g.vao);gl.bindBuffer(gl.ARRAY_BUFFER,g.vb);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,g.ib);
+  gl.bufferData(gl.ARRAY_BUFFER,parts.reduce((s,m)=>s+16*m.v,0),gl.DYNAMIC_DRAW);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,parts.reduce((s,m)=>s+4*m.tri.length,0),gl.DYNAMIC_DRAW);
+  let v=0,n=0;parts.forEach((m,k)=>{gl.bufferSubData(gl.ARRAY_BUFFER,16*v,m.buf);for(let i=0;i<m.tri.length;i++)m.tri[i]+=v;gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,4*n,m.tri);const to=k?g.wide:g;to.first=n;to.count=m.tri.length;v+=m.v;n+=m.tri.length});layout();gl.bindVertexArray(null)}
+// While a finger is on the slider only the points of the mesh are moved; the formula itself follows when it rests.
+function stretch(p){const t0=performance.now(),maps=p.bones.map((id,i)=>new Long(D.limbs[id],i?{length:1,shaft:p.gene.shaft,knee:1}:p.gene)).reverse(),q=[0,0,0];p.shift=maps[maps.length-1].shift;
+  for(const id of p.bones){const left=bones.find(b=>b.id===id),g=D.grids[left.grid];keep(left,g);const h=left.home,A=left.axes,m=left.full,F=new Float32Array(m.buf.slice(0));
+    for(let v=0;v<F.length;v+=4){for(let i=0;i<3;i++){let s=h.middle[i];for(let k=0;k<3;k++)s+=A[3*k+i]*(h.corner[k]+h.cell*F[v+k]);q[i]=s}for(const m of maps)m.apply(q);
+      for(let k=0;k<3;k++){let s=0;for(let i=0;i<3;i++)s+=A[3*k+i]*(q[i]-h.middle[i]);F[v+k]=(s-h.corner[k])/h.cell}}
+    for(let i=0;i<3;i++)g[i]=left.old[i];for(const b of bones)if(b.grid===left.grid){b.middle=b.first;b.corner=h.corner;b.step=h.step}
+    g.quick=true;fill(g,left,[{buf:F.buffer,tri:m.tri.slice(),v:m.v}])}
+  quick=performance.now()-t0}
+function keep(left,g){if(left.home)return;left.home={middle:left.middle,corner:left.corner,step:left.step,band:left.band,cell:left.cell,volume:left.volume};left.old=[...g];
+  left.skin=new Float32Array(mesh(g,left,true).buf);left.full=mesh(g,left,false);left.vol=remake(left,[],[]).vol;for(const b of bones)if(b.grid===left.grid)b.first=b.middle}
+function reshape(p){const t0=performance.now(),maps=p.bones.map((id,i)=>new Long(D.limbs[id],i?{length:1,shaft:p.gene.shaft,knee:1}:p.gene)).reverse(),back=[...maps].reverse();p.shift=back[0].shift;
+  for(const id of p.bones){const left=bones.find(b=>b.id===id),g=D.grids[left.grid];
+    keep(left,g);g.quick=false;
+    const n=remake(left,maps,back);[g[0],g[1],g[2]]=n.size;g.own=n.own;
+    for(const b of bones.filter(b=>b.grid===left.grid)){const right=b!==left;const d=n.middle.map((v,i)=>v-left.home.middle[i]);if(right)d[0]=-d[0];
+      b.middle=b.first.map((v,i)=>v+d[i]);b.corner=n.corner;b.step=n.step;b.volume=left.home.volume*n.vol/left.vol}
+    gl.bindTexture(gl.TEXTURE_3D,g.tex);gl.texImage3D(gl.TEXTURE_3D,0,gl.R8_SNORM,g[2],g[1],g[0],0,gl.RED,gl.BYTE,g.own);fill(g,left)}
+  cost=performance.now()-t0}
+const percent=v=>Math.round(v*100)+'%';
+function genes(){for(const k of ['length','shaft','knee'])$('g-'+k).value=chosen.gene[k];$('l-knee').hidden=chosen!==PIECES[0];
+  $('o-length').textContent=percent(chosen.gene.length)+' · '+(D.limbs[chosen.bones[0]].length*chosen.gene.length/10).toFixed(1).replace('.',',')+' см';$('o-shaft').textContent=percent(chosen.gene.shaft);$('o-knee').textContent=percent(chosen.gene.knee);
+  [...$('pieces').children].forEach((b,i)=>b.setAttribute('aria-pressed',PIECES[i]===chosen));$('reset').disabled=PIECES.every(same)}
+$('pieces').innerHTML=PIECES.map(p=>`<button>${p.name}</button>`).join('');
+[...$('pieces').children].forEach((b,i)=>b.onclick=()=>{chosen=PIECES[i];genes()});
+for(const k of ['length','shaft','knee'])$('g-'+k).oninput=e=>{chosen.gene[k]=+e.target.value;change(chosen);genes();touch()};
+$('reset').onclick=()=>{for(const p of PIECES)if(!same(p)){p.gene={length:1,shaft:1,knee:1};change(p)}genes();touch()};
+const raise=()=>{lift=(document.querySelector('footer').offsetHeight-$('say').getBoundingClientRect().bottom)/canvas.clientHeight;touch()};new ResizeObserver(raise).observe(document.querySelector('footer'));addEventListener('resize',raise);
+function tab(shape){$('shape').hidden=!shape;$('move').hidden=shape;$('t-shape').setAttribute('aria-pressed',shape);$('t-move').setAttribute('aria-pressed',!shape)}
+$('t-move').onclick=()=>tab(false);$('t-shape').onclick=()=>tab(true);genes();
 const touch=()=>{dirty=true;moving=performance.now()};
 let centre=null;
 function setBend(v){amount=v;$('amount').value=v;const b=place();if(centre)cam.at=cam.at.map((x,i)=>x+b.mid[i]-centre[i]);centre=b.mid;touch()}
@@ -262,7 +367,7 @@ function hit(cx,cy){const W=canvas.clientWidth,H=canvas.clientHeight,k=Math.tan(
     for(let n=0;n<200&&t<end;n++){const p=[0,1,2].map(j=>a[j]+r[j]*t),c=p.map((v,j)=>Math.max(1,Math.min(g[j]-2,v))),away=Math.hypot(...p.map((v,j)=>v-c[j]));
       const v=spline(g,...c)*b.step/b.cell;if(away<.01&&v<.03){best=t*b.cell;who=i;where=E.map((q,j)=>q+d[j]*best);break}t+=Math.max(.05,away>.01?away:v*.9)}});
   return {who,where}}
-function pick(x,y){const {who}=hit(x,y);if(only){if(who<0)leave();return}picked=who;if(who>=0){const b=bones[who],g=D.grids[b.grid];
+function pick(x,y){const {who}=hit(x,y);if(only){if(who<0)leave();return}picked=who;if(who>=0){const b=bones[who],piece=PIECES.find(p=>p.bones.some(id=>id.slice(0,-1)===b.id.slice(0,-1)));if(piece){chosen=piece;genes()}const g=D.grids[b.grid];
     $('name').textContent=b.name;$('facts').textContent=(b.volume/1000).toFixed(b.volume<1000?2:1).replace('.',',')+' см³ · '+(g[0]*g[1]*g[2]).toLocaleString('uk')+' чисел у формулі'}
   $('card').hidden=who<0;touch()}
 let before=null;
@@ -292,12 +397,13 @@ $('test').onclick=async()=>{$('test').disabled=true;$('test').textContent='Мі�
 
 /* ---- start: formulas to the card, then a mesh from each, a slice of work at a time ---- */
 let vao;
+const layout=()=>{gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,16,0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.BYTE,true,16,12);gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,1,gl.UNSIGNED_BYTE,true,16,15)};
 (async()=>{const start=performance.now(),A=program(RAY),B=program(MESH);gl.linkProgram(A);gl.linkProgram(B);
   for(const b of bones)b.thick=b.seg==='skull'&&!/^t[ul]\d/.test(b.id)?.2:0;
   $('stage').textContent='Будую сітки з формул…';gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
   const parts=[];let v=0,n=0,t=performance.now(),work=0;
   for(let i=0;i<D.grids.length;i++){const g=D.grids[i],b=bones.find(b=>b.grid===i);
-    g.tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_3D,g.tex);gl.texImage3D(gl.TEXTURE_3D,0,gl.R8_SNORM,g[2],g[1],g[0],0,gl.RED,gl.BYTE,N.subarray(g[3],g[3]+g[0]*g[1]*g[2]));
+    g.tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_3D,g.tex);gl.texImage3D(gl.TEXTURE_3D,0,gl.R8_SNORM,g[2],g[1],g[0],0,gl.RED,gl.BYTE,NUM.subarray(g[3],g[3]+g[0]*g[1]*g[2]));
     for(const [k,q] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_R,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_3D,k,q);
     const t0=performance.now(),add=(m,to)=>{m.at=v;to.first=n;to.count=m.tri.length;v+=m.v;n+=m.tri.length;parts.push(m)};
     add(mesh(g,b,false),g);
@@ -308,12 +414,12 @@ let vao;
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,16*v,gl.STATIC_DRAW);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,4*n,gl.STATIC_DRAW);
   let at=0;for(const m of parts){gl.bufferSubData(gl.ARRAY_BUFFER,16*m.at,m.buf);for(let i=0;i<m.tri.length;i++)m.tri[i]+=m.at;gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,4*at,m.tri);at+=m.tri.length}
-  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,16,0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.BYTE,true,16,12);gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,1,gl.UNSIGNED_BYTE,true,16,15);
+  layout();
   ray=link(A);plain=link(B);
   for(const b of bones){const a=b.axes;b.color=colorOf(b);b.flip=a[0]*(a[4]*a[8]-a[5]*a[7])-a[1]*(a[3]*a[8]-a[5]*a[6])+a[2]*(a[3]*a[7]-a[4]*a[6])<0}
   gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.clearColor(0x7c/255,0x33/255,0x24/255,1);
-  const p=place();centre=p.mid;cam.at=[...p.mid];cam.at[1]-=70;
-  window.skeletonView={cam,shown:()=>shown,error:()=>gl.getError(),measure,setMode:m=>{mode=m;touch()},setBend,setPose:k=>{pose=k},touch,hit,bones,info:{bones:bones.length,formulas:D.grids.length,vertices:v,triangles:n/3,meshMs:Math.round(work),startMs:Math.round(performance.now()-start)}};
+  const p=place();centre=p.mid;cam.at=[...p.mid];
+  window.skeletonView={cam,draw,change:(i,gene)=>{Object.assign(PIECES[i].gene,gene);change(PIECES[i]);genes();touch()},cost:()=>[quick,cost],shown:()=>shown,error:()=>gl.getError(),measure,setMode:m=>{mode=m;touch()},setBend,setPose:k=>{pose=k},touch,hit,bones,info:{bones:bones.length,formulas:D.grids.length,vertices:v,triangles:n/3,meshMs:Math.round(work),startMs:Math.round(performance.now()-start)}};
   $('wait').hidden=true;requestAnimationFrame(frame)
 })().catch(e=>{$('stage').textContent='Не вийшло: '+e.message;$('bar').hidden=true;throw e})
 }

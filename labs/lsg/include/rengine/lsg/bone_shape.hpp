@@ -36,6 +36,8 @@ public:
   float brief(Vec rest) const noexcept;         // signed distance, near enough
   struct Ring { float x, y; std::array<float, 1 + 2 * kWaves> wave; };  // the middle, and how the radius goes around it
   const std::array<Ring, kRings>& rings() const noexcept { return ring_; }
+  // The straight axis: where it begins, along the bone, and the two ways across.
+  std::array<Vec, 4> axis() const noexcept { return {top_, down_, side_, front_}; }
 
 private:
   Vec top_{}, down_{}, side_{}, front_{};       // the straight axis

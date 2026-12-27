@@ -1,6 +1,7 @@
 // Writes the skeleton for bone_view/index.html: the formulas of the bones as they are, and a few poses of their joints.
 //   lsg_bone_view asg/ada.json body/ada.bones asg/skeleton.json > bone_view/bones.js
 #include "../../tests/real_poses.hpp"
+#include "rengine/lsg/bone_shape.hpp"
 
 #include <array>
 #include <cstdio>
@@ -88,6 +89,18 @@ int main(int argc, char** argv) {
     bones += line;
   }
 
+  // The axes of the long bones, for the page to change their length and thickness as LongBone does.
+  std::string limbs;
+  for (const auto& b : body.body().bones) {
+    if (b.name != "femL" && b.name != "tibL" && b.name != "fibL" && b.name != "hL" && b.name != "ulL" && b.name != "radL") continue;
+    const LongBone shape(b);
+    limbs += (limbs.empty() ? "\"" : ",\n\"") + b.name + "\":{\"axis\":[";
+    for (const Vec v : shape.axis()) { std::snprintf(line, sizeof line, "%s%.6f,%.6f,%.6f", limbs.back() == '[' ? "" : ",", static_cast<double>(v.x), static_cast<double>(v.y), static_cast<double>(v.z)); limbs += line; }
+    std::snprintf(line, sizeof line, "],\"length\":%.4f,\"rings\":[", static_cast<double>(shape.length())); limbs += line;
+    for (const auto& r : shape.rings()) { std::snprintf(line, sizeof line, "%s%.4f,%.4f,%.4f", limbs.back() == '[' ? "" : ",", static_cast<double>(r.x), static_cast<double>(r.y), static_cast<double>(r.wave[0])); limbs += line; }
+    limbs += "]}";
+  }
+
   // Every pose as a way from standing: kFrames steps, 12 numbers for each joint.
   constexpr int kFrames = 21;
   std::vector<float> frames;
@@ -107,7 +120,7 @@ int main(int argc, char** argv) {
     }
   }
   std::printf("// Made by tools/lsg_bone_view. Bones adapted from BodyParts3D, (c) The Database Center for Life Science, CC BY 4.0\n");
-  std::printf("window.SKELETON={\"joints\":%d,\"frames\":%d,\"poses\":[%s],\n\"grids\":[%s],\n\"bones\":[%s],\n\"motion\":\"%s\",\n\"numbers\":\"%s\"};\n", kBodyJoints, kFrames, poses.c_str(), grids.c_str(), bones.c_str(),
+  std::printf("window.SKELETON={\"joints\":%d,\"frames\":%d,\"poses\":[%s],\n\"grids\":[%s],\n\"bones\":[%s],\n\"limbs\":{%s},\n\"motion\":\"%s\",\n\"numbers\":\"%s\"};\n", kBodyJoints, kFrames, poses.c_str(), grids.c_str(), bones.c_str(), limbs.c_str(),
               base64(reinterpret_cast<const std::uint8_t*>(frames.data()), frames.size() * 4).c_str(), base64(bytes.data(), bytes.size()).c_str());
   std::fprintf(stderr, "%zu formulas, %zu numbers\n", known.size(), bytes.size());
 }

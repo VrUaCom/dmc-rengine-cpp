@@ -41,6 +41,36 @@ try {
     await page.click(`#poses button:text-is("${name}")`);
     await page.waitForFunction(() => { const n = document.getElementById('amount'); const same = window.lastBend === n.value; window.lastBend = n.value; return same && (n.value === '1' || n.value === '0'); }, null, {polling: 400, timeout: 30000});
   }
+  // A bone in the middle distance is whole: no pixel inside it lets the background through.
+  const holes = await page.evaluate(async () => {
+    const v = skeletonView, b = v.bones.find(b => b.id === 'tibL'), keep = {at: [...v.cam.at], dist: v.cam.dist};
+    v.cam.at = [...b.c]; v.cam.dist = 1000; v.draw(900, 900);
+    const c = document.querySelector('canvas'), gl = c.getContext('webgl2'), w = c.width, h = c.height, px = new Uint8Array(4 * w * h);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const bare = [...px.slice(0, 4)], dark = i => Math.abs(px[4 * i] - bare[0]) + Math.abs(px[4 * i + 1] - bare[1]) + Math.abs(px[4 * i + 2] - bare[2]) < 60;
+    let n = 0, all = 0;
+    for (let y = 2; y < h - 2; ++y) for (let x = 2; x < w - 2; ++x) { const i = y * w + x; if (!dark(i)) { ++all; continue; } if (!dark(i - 2) && !dark(i + 2) && !dark(i - 2 * w) && !dark(i + 2 * w)) ++n; }
+    Object.assign(v.cam, keep); v.touch(); return [n, all];
+  });
+  console.log('holes in the shank', holes[0], 'of', holes[1]);
+  assert(holes[1] > 5000 && holes[0] < 12);
+  // Proportions: the page must change a bone as the engine does (volumes from tests/bone_shape_tests.cpp), and quickly.
+  await page.click('#t-shape');
+  await page.click('#poses button:first-child', {force: true, timeout: 1000}).catch(() => {});
+  const volume = id => page.evaluate(id => skeletonView.bones.find(b => b.id === id).volume, id);
+  const first = await page.evaluate(() => Object.fromEntries(skeletonView.bones.map(b => [b.id, b.volume])));
+  for (const [piece, gene, id, want] of [[0, {length: 1.15}, 'femL', 441 / 406], [0, {length: 1, shaft: 1.4}, 'femL', 547 / 406], [1, {length: 1.15, shaft: 1.3}, 'fibL', 60 / 36], [1, {}, 'tibR', 307 / 224],
+                                         [2, {length: .85, shaft: .8}, 'hL', 88 / 111], [3, {length: 1.2, shaft: 1.2}, 'radL', 52 / 35]]) {
+    const usual = first[id];
+    await page.evaluate(([p, g]) => skeletonView.change(p, g), [piece, gene]);
+    await settle();
+    const now = await volume(id) / usual, cost = await page.evaluate(() => skeletonView.cost());
+    console.log(id, JSON.stringify(gene), 'volume', now.toFixed(3), 'engine', want.toFixed(3), `${cost[0].toFixed(0)} ms while moving, ${cost[1].toFixed(0)} ms at rest`);
+    assert(Math.abs(now / want - 1) < .03);
+  }
+  if (out) { await page.evaluate(() => { const v = skeletonView; v.cam.dist = 4950; v.touch(); }); await settle(); await page.screenshot({path: `${out}/shape.png`}); }
+  await page.click('#reset'); await settle();
+  assert(Math.abs(await volume('femL') / 405600 - 1) < .02);
   assert.equal(await page.evaluate(() => skeletonView.error()), 0);
   assert.deepEqual(errors, []);
   const {rows} = await page.evaluate(() => skeletonView.measure(400));
