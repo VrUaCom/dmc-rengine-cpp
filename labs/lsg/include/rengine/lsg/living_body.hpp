@@ -58,6 +58,9 @@ struct Muscle {
   float cover{1};                               // the fat over it, as a share of the whole body's: thin on hand and forearm, thick on the hip
   bool cord{false};                             // a ligament: stays as thick as the table says, and never tightens or swells
   float scalp{0};                               // over 0: a flat sheet of scalp or face, this far up from the bone (0) to the skin (1)
+  int row{0};                                   // bellies in the table with the same number (not 0) follow each other: the bands of tendon between
+                                                // them slide, so that all take the same share when the whole row shortens
+  float flat{0};                                // over 0: a sheet of the wall of the belly, never thicker than this at rest, mm
   bool outer{false};                            // the outermost layer: lies right under the fat, over everything deep
 };
 

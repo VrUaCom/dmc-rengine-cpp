@@ -30,5 +30,5 @@ private:
 };
 // Hips, knees and elbows of the joints that whole_body() uses.
 JointSkin whole_body_skin(std::span<const float> rest, std::span<const int> triangles, std::span<const std::uint8_t> index, std::span<const float> weight,
-                          Vec knee = {145, 511, -59});  // of the left leg at rest; it moves when the thigh bone changes
+                          Vec knee = {145, 511, -59}, Vec elbow = {332, 1206, -85});  // left, at rest; they move when bones change
 }  // namespace rengine::lsg::living

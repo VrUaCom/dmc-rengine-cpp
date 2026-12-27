@@ -156,6 +156,33 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
     return there;
   };
 
+  // Bellies in a row share one line. Where the bones put its inner points decides how the line runs, not how far along it
+  // each band of tendon stands: that is the same share of the way as at rest.
+  std::vector<std::vector<Vec>> row(shapes_.size());
+  for (std::size_t first = 0; first < shapes_.size(); ++first) {
+    if (body_.muscles[first].row == 0 || !row[first].empty()) continue;
+    std::vector<Vec> now, home;
+    std::vector<std::size_t> members;
+    for (std::size_t m = first; m < shapes_.size(); ++m) {
+      if (body_.muscles[m].row != body_.muscles[first].row) continue;
+      members.push_back(m);
+      for (int i = 0; i < static_cast<int>(body_.muscles[m].path.size()); ++i) { now.push_back(stand(body_.muscles[m], i)); home.push_back(body_.muscles[m].path[i].rest); }
+    }
+    const auto run = [](const std::vector<Vec>& p) { std::vector<float> out(p.size()); for (std::size_t i = 1; i < p.size(); ++i) out[i] = out[i - 1] + norm(p[i] - p[i - 1]); return out; };
+    const auto want = run(home);
+    for (int turn = 0; turn < 4; ++turn) {                         // every turn also cuts the corners of a zigzag
+      const auto have = run(now); const auto before = now;
+      for (std::size_t i = 1, k = 0; i + 1 < now.size(); ++i) {
+        const float s = want[i] / std::max(1e-3f, want.back()) * have.back();
+        while (k + 2 < have.size() && have[k + 1] < s) ++k;
+        const float step = have[k + 1] - have[k];
+        now[i] = before[k] + (before[k + 1] - before[k]) * (step > 1e-6f ? std::clamp((s - have[k]) / step, 0.f, 1.f) : 0.f);
+      }
+    }
+    auto from = now.begin();
+    for (const std::size_t m : members) { const auto to = from + static_cast<std::ptrdiff_t>(body_.muscles[m].path.size()); row[m].assign(from, to); from = to; }
+  }
+
   // Paths: a Catmull-Rom curve through points that move with the bones, resampled evenly.
   for (std::size_t m = 0; m < shapes_.size(); ++m) {
     const auto& muscle = body_.muscles[m];
@@ -163,7 +190,7 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
     if (still(m)) { ride(m, poses, d.sections, d.rays, shape); continue; }
     std::array<Vec, 12> p;
     const int n = static_cast<int>(std::min(muscle.path.size(), p.size()));
-    for (int i = 0; i < n; ++i) p[i] = stand(muscle, i);
+    for (int i = 0; i < n; ++i) p[i] = row[m].empty() ? stand(muscle, i) : row[m][static_cast<std::size_t>(i)];
     // Guides that ride on different bones may come to stand in a zigzag. A muscle under tone pulls itself straight: between
     // its guides it turns little more than at rest. Guides at a hinge stay, there it has to go around the joint.
     const auto turned_at = [](Vec a, Vec b, Vec c) { return std::acos(std::clamp(dot(unit(b - a), unit(c - b)), -1.f, 1.f)); };
@@ -853,7 +880,7 @@ void Solver::pack(std::span<const Pose> poses, std::span<const float> skin, std:
           const Vec d = point(static_cast<int>(i)) - s.centre;
           if (const float q = dot(d, d); q < best) { best = q; v = static_cast<int>(i); }
         }
-        const float inside = dot(point(v) - s.centre, outward[v]), need = .6f * fat * body_.muscles[m].cover + .6f * std::min(s.size, 20.f);
+        const float inside = dot(point(v) - s.centre, outward[v]), need = body_.muscles[m].flat > 0 ? fat * body_.muscles[m].cover + .5f * body_.muscles[m].flat : .6f * fat * body_.muscles[m].cover + .6f * std::min(s.size, 20.f);
         const bool rise = body_.muscles[m].outer && inside > need + 2;
         if (inside >= need && !rise) continue;
         std::size_t k = 0;
@@ -869,7 +896,9 @@ void Solver::pack(std::span<const Pose> poses, std::span<const float> skin, std:
         const Vec d = push[k] * .7f;
         const Vec from = drawn[m][k].rest, before = path[k].rest;
         Vec way = before + row[0] * d.x + row[1] * d.y + row[2] * d.z - from;
-        if (const float far = norm(way); far > body_.muscles[m].slack) way = way * (body_.muscles[m].slack / far);
+        // An end holds on to its bone: the belly gives way, the end only by the thickness of a tendon.
+        const float most = k == 0 || k + 1 == path.size() ? std::min(4.f, body_.muscles[m].slack) : body_.muscles[m].slack;
+        if (const float far = norm(way); far > most) way = way * (most / far);
         path[k].rest = from + way;
         moved = moved || norm(path[k].rest - before) > .1f;
       }
@@ -884,7 +913,7 @@ void Solver::pack(std::span<const Pose> poses, std::span<const float> skin, std:
       for (std::size_t k = 0; k < left.size(); ++k) {
         Vec &a = left[k].rest, &b = right[k].rest;
         const Vec mean{.5f * (a.x - b.x), .5f * (a.y + b.y), .5f * (a.z + b.z)};
-        if (norm(mean - a) > 3) continue;
+        if (norm(mean - a) > (k == 0 || k + 1 == left.size() ? 5.f : 3.f)) continue;
         a = mean; b = {-mean.x, mean.y, mean.z};
       }
     }
@@ -895,6 +924,13 @@ void Solver::pack(std::span<const Pose> poses, std::span<const float> skin, std:
     for (int i = 0; i < kRestSections; ++i) {
       const auto& s = shapes_[m].sections[i];
       float* out = &wall[(m * kRestSections + i) * kRestRays];
+      if (const float flat = body_.muscles[m].flat; flat > 0) {   // thin across the wall of the belly, which is an ellipse
+        const Vec through = unit(Vec{s.centre.x / (130 * 130.f), 0, (s.centre.z + 62) / (105 * 105.f)});
+        for (int j = 0; j < kRestRays; ++j) {
+          const float angle = 2 * kPi * f(j) / f(kRestRays);
+          out[j] = .5f * flat / std::max(.02f, std::abs(dot(s.side * std::cos(angle) + s.up * std::sin(angle), through)));
+        }
+      }
       for (std::size_t t3 = 0; t3 + 2 < tri.size(); t3 += 3) {
         const Vec a = point(tri[t3]) - s.centre, b = point(tri[t3 + 1]) - s.centre, c = point(tri[t3 + 2]) - s.centre;
         // Only triangles that cross the plane of the section can stop a ray in it.

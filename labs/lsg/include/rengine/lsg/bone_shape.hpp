@@ -2,6 +2,8 @@
 #include "rengine/lsg/living_body.hpp"
 
 #include <array>
+#include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -12,7 +14,7 @@ namespace rengine::lsg::living {
 struct BoneGene {
   float length{1};                              // of the whole bone; the ends keep their shape, the shaft gives the length
   float shaft{1};                               // how thick the shaft is
-  float knee{1};                                // how wide the lower end is
+  float knee{1};                                // how wide the lower end is, on the thigh bone
 };
 
 class LongBone {
@@ -28,7 +30,7 @@ public:
   Place place(Vec rest) const noexcept;
   Bone changed(const Bone&) const;              // the same bone as a new formula
 
-  // The bone in short: rings around the axis, a ball for the head and a cone for the neck.
+  // The thigh bone in short: rings around the axis, a ball for the head and a cone for the neck.
   static constexpr int kRings = 28, kWaves = 5;
   static constexpr int kNumbers = kRings * (2 + 1 + 2 * kWaves) + 10;
   float brief(Vec rest) const noexcept;         // signed distance, near enough
@@ -47,10 +49,38 @@ private:
   float wider(float along) const noexcept;
 };
 
-// The body, its skin and its poses after the change of both thighs.
-Body reshaped(Body body, const LongBone& thigh);
-std::vector<float> reshaped(std::span<const float> skin, const LongBone& thigh);
-void repose(std::vector<Pose>& poses, const LongBone& thigh);  // the output of whole_body_poses
+// One piece of a limb: a long bone and the one beside it, as on the shank and the forearm. Each swells around its own
+// axis, and both grow longer along the first.
+class Segment {
+public:
+  Segment(const Bone& bone, const Bone* beside, BoneGene gene);
+  Vec apply(Vec rest) const noexcept { return main_.apply(beside_ ? beside_->apply(rest) : rest); }
+  Vec undo(Vec changed) const noexcept { const Vec p = main_.undo(changed); return beside_ ? beside_->undo(p) : p; }
+  Vec shift() const noexcept { return main_.shift(); }
+  Bone changed(const Bone&) const;
+  const LongBone& main() const noexcept { return main_; }
+
+private:
+  LongBone main_;
+  std::optional<LongBone> beside_;
+};
+
+// The proportions of a body: its limbs, left and right alike. `knee` counts for the thigh only.
+struct Limbs { BoneGene thigh, shank, upper, fore; };
+class Figure {
+public:
+  Figure(const Body& usual, Limbs limbs);
+  Body body() const;                            // bones, muscles and places of the changed body
+  // index, weight: four per vertex, as for whole_body_skin().
+  std::vector<float> skin(std::span<const float> rest, std::span<const std::uint8_t> index, std::span<const float> weight) const;
+  void repose(std::vector<Pose>& poses) const;  // the output of whole_body_poses()
+  Vec knee() const noexcept { return part_[1].apply({145, 511, -59}); }      // for whole_body_skin()
+  Vec elbow() const noexcept { return part_[3].apply({332, 1206, -85}); }
+
+private:
+  const Body* usual_;                           // must outlive the figure
+  std::vector<Segment> part_;                   // shank, thigh, forearm, upper arm: the far one first
+};
 
 // The two ends of every muscle on the bones they hold on to.
 struct Grip { int muscle; bool end; int bone; float above; Vec rest; };  // above: mm from the surface

@@ -471,6 +471,18 @@ void Solver::enclose(const Skin& skin, std::span<float> x, Flow* flow) {
       for (int j = 0; j < rays_; ++j) a.radius[z(i * rays_ + j)] = std::min(a.radius[z(i * rays_ + j)], facing[z(j)] > 0 ? std::max(.1f, .9f * limit[z(j)] - .5f) : .1f);
     }
     // The last word: every point of the surface is asked, also in a crease where a ray can miss the skin.
+    // A crease may also cross the ray half way and leave its end inside, so the whole ray is asked.
+    const auto hold_in = [&](const Section& s, int i) {
+      bool any = false;
+      for (int j = 0; j < rays_; ++j) {
+        const float angle = 2 * std::numbers::pi_v<float> * static_cast<float>(j) / static_cast<float>(rays_);
+        const Vec ray = s.side * std::cos(angle) + s.up * std::sin(angle);
+        float& r = a.radius[z(i * rays_ + j)];
+        const auto held = [&] { for (const float part : {1.f, .9f, .7f, .4f}) if (!shell.inside(s.centre + ray * (part * r))) return false; return true; };
+        for (int turn = 0; turn < 7 && r > .1f && !held(); ++turn, any = true) r = std::max(.1f, turn < 6 ? .75f * r : .1f);
+      }
+      return any;
+    };
     for (int i = 0; i < sections; ++i) {
       auto& s = a.sections[z(i)];
       const auto sound = [&] {                                       // not in a crack of the crease either
@@ -481,12 +493,7 @@ void Solver::enclose(const Skin& skin, std::span<float> x, Flow* flow) {
         if (i - far >= 0) s.centre = a.sections[z(i - far)].centre, touched = true;                      // already sound
         else if (i + far < sections) s.centre = a.sections[z(i + far)].centre, touched = true;
       }
-      for (int j = 0; j < rays_; ++j) {
-        const float angle = 2 * std::numbers::pi_v<float> * static_cast<float>(j) / static_cast<float>(rays_);
-        const Vec ray = s.side * std::cos(angle) + s.up * std::sin(angle);
-        float& r = a.radius[z(i * rays_ + j)];
-        for (int turn = 0; turn < 7 && r > .1f && !shell.inside(s.centre + ray * r); ++turn, touched = true) r = std::max(.1f, turn < 6 ? .75f * r : .1f);
-      }
+      touched = hold_in(s, i) || touched;
     }
     if (!touched) return;
     // Where the skin holds it down in two places the flesh between them does not stand up as a ridge.
@@ -496,6 +503,7 @@ void Solver::enclose(const Skin& skin, std::span<float> x, Flow* flow) {
           float& r = a.radius[z(i * rays_ + j)];
           r = std::min(r, 1 + 1.15f * .5f * (a.radius[z((i - 1) * rays_ + j)] + a.radius[z((i + 1) * rays_ + j)]));
         }
+    for (int i = 0; i < sections; ++i) hold_in(a.sections[z(i)], i);
     float previous = 0; a.volume = 0;
     for (int i = 0; i < sections; ++i) {
       float now = 0;

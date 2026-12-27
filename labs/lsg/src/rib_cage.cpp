@@ -1,4 +1,4 @@
-#include "rengine/lsg/living_body.hpp"
+#include "living_places.hpp"
 
 #include <algorithm>
 #include <array>
@@ -108,6 +108,51 @@ std::vector<Bone> rib_cage(std::span<const Bone> skeleton) {
       b.numbers[z((i * b.size[1] + j) * b.size[2] + k)] = static_cast<std::int8_t>(std::lround(126 * std::clamp(d / std::hypot(d, b.band), -1.f, 1.f)));
     }
     out.push_back(std::move(b));
+  }
+  return out;
+}
+
+// Two layers close every gap between two ribs of the left side: the outer one from the spine to where the rib turns into
+// cartilage, the inner one from the bend of the rib to the breastbone. Each lies along its gap, half way between the ribs.
+std::vector<Muscle> between_ribs(std::span<const Bone> skeleton) {
+  constexpr int bins = 18;                                         // ten degrees each, from the front to the spine
+  struct Middle { float angle{}, height{}, far{}; int n{}; };
+  std::array<std::array<Middle, bins>, 12> line{};
+  for (const auto& b : skeleton) {
+    const bool rib = b.name.starts_with("rib"), cost = b.name.starts_with("cost");
+    if ((!rib && !cost) || b.name.back() != 'L') continue;
+    const int which = std::atoi(b.name.c_str() + (rib ? 3 : 4));
+    if (which < 0 || which > 11) continue;
+    for (int i = 0; i < 2 * b.size[0]; ++i) for (int j = 0; j < 2 * b.size[1]; ++j) for (int k = 0; k < 2 * b.size[2]; ++k) {
+      const float u = b.corner.x + .5f * b.cell * static_cast<float>(i), v = b.corner.y + .5f * b.cell * static_cast<float>(j), w = b.corner.z + .5f * b.cell * static_cast<float>(k);
+      const Vec p{b.middle.x + b.axes[0].x * u + b.axes[1].x * v + b.axes[2].x * w, b.middle.y + b.axes[0].y * u + b.axes[1].y * v + b.axes[2].y * w,
+                  b.middle.z + b.axes[0].z * u + b.axes[1].z * v + b.axes[2].z * w};
+      if (b.distance(p) > 0) continue;
+      const float angle = std::atan2(p.x, p.z - kBack) * 180 / std::numbers::pi_v<float>;
+      if (angle < 0 || angle >= 180) continue;
+      auto& m = line[z(which)][z(static_cast<int>(angle / 10))];
+      m.angle += angle; m.height += p.y; m.far += std::hypot(p.x, p.z - kBack); ++m.n;
+    }
+  }
+  std::vector<Muscle> out;
+  for (int rib = 0; rib < 11; ++rib) for (const bool inside : {false, true}) {
+    Muscle m;
+    m.name = std::string(inside ? "intercostal inner " : "intercostal outer ") + std::to_string(rib + 1);
+    m.group = "breath"; m.inner = true; m.tendon_start = m.tendon_end = .02f;
+    float size = 0; Vec last{};
+    for (int a = inside ? 13 : 15; a >= (inside ? 1 : 4); --a) {   // from the back to the front
+      const auto &up = line[z(rib)][z(a)], &low = line[z(rib + 1)][z(a)];
+      if (up.n < 4 || low.n < 4) continue;
+      const auto n = static_cast<float>(up.n), k = static_cast<float>(low.n);
+      const float gap = up.height / n - low.height / k, turn = .5f * (up.angle / n + low.angle / k) * std::numbers::pi_v<float> / 180;
+      if (gap < 12) continue;                                      // here the ribs already touch
+      const float far = .5f * (up.far / n + low.far / k) + (inside ? -3.f : 2.f);
+      const Vec p{far * std::sin(turn), .5f * (up.height / n + low.height / k), kBack + far * std::cos(turn)};
+      if (!m.path.empty()) size += .55f * gap * 6 * std::hypot(p.x - last.x, p.y - last.y, p.z - last.z);
+      m.path.push_back({kSpine + 16 - rib, p}); last = p;
+    }
+    m.volume = size;
+    if (m.path.size() > 2) out.push_back(std::move(m));
   }
   return out;
 }

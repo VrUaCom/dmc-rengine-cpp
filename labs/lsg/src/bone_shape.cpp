@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <stdexcept>
+#include <string>
 #include <string_view>
 
 namespace rengine::lsg::living {
@@ -20,7 +22,7 @@ std::size_t z(int i) { return static_cast<std::size_t>(i); }
 float fade(float from, float to, float x) { x = std::clamp((x - from) / (to - from), 0.f, 1.f); return x * x * (3 - 2 * x); }
 Vec flip(Vec v) { return {-v.x, v.y, v.z}; }
 // Flesh and skin on either side. The two thighs meet at the middle of the body: what swells inwards stops before it.
-Vec follow(const LongBone& thigh, Vec p) {
+Vec follow(const Segment& thigh, Vec p) {
   const float side = p.x >= 0 ? 1.f : -1.f, x = std::abs(p.x);
   Vec q = thigh.apply({x, p.y, p.z});
   if (q.x < x) q.x = x + (q.x - x) * fade(0, 55, x);
@@ -40,6 +42,21 @@ std::vector<Vec> surface(const Bone& b) {
     if (std::abs(d) < .1f) out.push_back(p);
   }
   return out;
+}
+template <class Map> Bone remade(const Bone& bone, const Map& map) {
+  Bone b = bone;
+  Vec low{1e9f, 1e9f, 1e9f}, high{-1e9f, -1e9f, -1e9f};
+  for (const Vec p : surface(bone)) {
+    const Vec v = map.apply(p) - bone.middle, q{dot(v, b.axes[0]), dot(v, b.axes[1]), dot(v, b.axes[2])};
+    low = {std::min(low.x, q.x), std::min(low.y, q.y), std::min(low.z, q.z)}; high = {std::max(high.x, q.x), std::max(high.y, q.y), std::max(high.z, q.z)};
+  }
+  const Vec half = (high - low) * .5f, m = (low + high) * .5f;
+  b.middle = bone.middle + b.axes[0] * m.x + b.axes[1] * m.y + b.axes[2] * m.z;
+  const auto cells = [&](float h) { return 2 * static_cast<int>(std::ceil(h / b.cell)) + 5; };
+  b.size = {cells(half.x), cells(half.y), cells(half.z)};
+  b.corner = Vec{static_cast<float>(b.size[0] - 1), static_cast<float>(b.size[1] - 1), static_cast<float>(b.size[2] - 1)} * (-.5f * b.cell);
+  write_numbers(b, [&](Vec p) { return bone.distance(map.undo(p)); });
+  return b;
 }
 constexpr float kFrom = .22f, kTo = .78f;                          // the part of the shaft that gives the length
 }  // namespace
@@ -61,12 +78,14 @@ LongBone::LongBone(const Bone& bone, BoneGene gene) : gene_{gene} {
       if (bone.distance(top_ + down_ * (long_ * at(i)) + side_ * a + front_ * b) < 0) { ++n; x += a; y += b; }
     if (n > 0) { ring_[z(i)].x = x / n; ring_[z(i)].y = y / n; }
   }
+  const bool thigh = bone.name == "femL";
   constexpr int a = 6, b = 10;
-  for (int i = 0; i < a; ++i) {
+  for (int i = 0; thigh && i < a; ++i) {
     const float t = static_cast<float>(i - a) / (b - a);
     ring_[z(i)].x = std::lerp(ring_[a].x, ring_[b].x, t); ring_[z(i)].y = std::lerp(ring_[a].y, ring_[b].y, t);
   }
   // The head of the bone is a ball. The scan says where: its surface looks away from one point.
+  if (thigh) {
   Vec guess{}; float most = 1e9f;
   for (const Vec p : points) if (p.x < most) { most = p.x; guess = p; }
   head_ = guess + Vec{20, 0, 0}; head_radius_ = 22;
@@ -81,6 +100,7 @@ LongBone::LongBone(const Bone& bone, BoneGene gene) : gene_{gene} {
     head_ = head_ + pull * (1.6f / n); head_radius_ = size / n;
   }
   neck_ = centre(.13f);
+  }
   // Rays from the axis to the first way out give the rings; towards the neck they stop where the shaft would end.
   constexpr int rays = 48;
   for (int i = 0; i < kRings; ++i) {
@@ -90,7 +110,7 @@ LongBone::LongBone(const Bone& bone, BoneGene gene) : gene_{gene} {
     for (int j = 0; j < rays; ++j) {
       const float angle = 2 * std::numbers::pi_v<float> * static_cast<float>(j) / rays;
       const Vec way = side_ * std::cos(angle) + front_ * std::sin(angle);
-      const float limit = at(i) < .2f && dot(way, head_ - middle) > 0 ? 17.f : 48.f;
+      const float limit = thigh && at(i) < .2f && dot(way, head_ - middle) > 0 ? 17.f : 48.f;
       float t = 0;
       while (t < limit) { const float d = bone.distance(middle + way * t); if (d > -.05f) break; t += std::max(.1f, -.9f * d); }
       r[z(j)] = std::min(t, limit);
@@ -102,6 +122,8 @@ LongBone::LongBone(const Bone& bone, BoneGene gene) : gene_{gene} {
       if (k == 0) ring.wave[0] = c * scale; else { ring.wave[z(2 * k - 1)] = c * scale; ring.wave[z(2 * k)] = s * scale; }
     }
   }
+  shift_ = down_ * (long_ * (gene_.length - 1));
+  if (!thigh) return;
   // How thick the neck is, measured across it in two places.
   const Vec way = unit(neck_ - head_), up = unit(cross(way, front_)), out = cross(way, up);
   const auto across = [&](float t) {
@@ -115,7 +137,6 @@ LongBone::LongBone(const Bone& bone, BoneGene gene) : gene_{gene} {
     return sum / 16;
   };
   neck_from_ = across(.55f); neck_to_ = across(.85f);
-  shift_ = down_ * (long_ * (gene_.length - 1));
 }
 
 Vec LongBone::centre(float along) const noexcept {
@@ -161,21 +182,8 @@ LongBone::Place LongBone::place(Vec p) const noexcept {
   return {along, std::atan2(dot(v, front_), dot(v, side_)), norm(v)};
 }
 
-Bone LongBone::changed(const Bone& bone) const {
-  Bone b = bone;
-  Vec low{1e9f, 1e9f, 1e9f}, high{-1e9f, -1e9f, -1e9f};
-  for (const Vec p : surface(bone)) {
-    const Vec v = apply(p) - bone.middle, q{dot(v, b.axes[0]), dot(v, b.axes[1]), dot(v, b.axes[2])};
-    low = {std::min(low.x, q.x), std::min(low.y, q.y), std::min(low.z, q.z)}; high = {std::max(high.x, q.x), std::max(high.y, q.y), std::max(high.z, q.z)};
-  }
-  const Vec half = (high - low) * .5f, m = (low + high) * .5f;
-  b.middle = bone.middle + b.axes[0] * m.x + b.axes[1] * m.y + b.axes[2] * m.z;
-  const auto cells = [&](float h) { return 2 * static_cast<int>(std::ceil(h / b.cell)) + 5; };
-  b.size = {cells(half.x), cells(half.y), cells(half.z)};
-  b.corner = Vec{static_cast<float>(b.size[0] - 1), static_cast<float>(b.size[1] - 1), static_cast<float>(b.size[2] - 1)} * (-.5f * b.cell);
-  write_numbers(b, [&](Vec p) { return bone.distance(undo(p)); });
-  return b;
-}
+Bone LongBone::changed(const Bone& bone) const { return remade(bone, *this); }
+Bone Segment::changed(const Bone& bone) const { return remade(bone, *this); }
 
 float LongBone::brief(Vec p) const noexcept {
   const float along = dot(p - top_, down_) / long_, x = std::clamp(along * kRings - .5f, 0.f, kRings - 1.001f);
@@ -199,55 +207,141 @@ float LongBone::brief(Vec p) const noexcept {
   return blend(blend(tube, neck, 9), ball, 4);
 }
 
-Body reshaped(Body body, const LongBone& thigh) {
-  const auto map = [&](Vec p) { return follow(thigh, p); };
-  const auto whole = [&](Vec p) { return p + (p.x >= 0 ? thigh.shift() : flip(thigh.shift())); };
-  const auto under = [](int j) { return j == 2 || j == 3 || j == 7 || j == 8 || j == kToes || j == kToes + 1; };
-  for (auto& b : body.bones) {
-    if (b.name == "femL") b = thigh.changed(b);
-    else if (b.name == "femR") {                                   // the mirror of the left one, number for number
-      const auto left = std::ranges::find(body.bones, std::string_view{"femL"}, &Bone::name);
-      const int joint = b.joint;
-      b = *left; b.name = "femR"; b.joint = joint; b.middle = flip(b.middle);
-      for (auto& a : b.axes) a = flip(a);
-    }
-    else if (b.joint == kKneecapLeft || b.joint == kKneecapRight) b.middle = map(b.middle);
-    else if (under(b.joint)) b.middle = whole(b.middle);
+Segment::Segment(const Bone& bone, const Bone* beside, BoneGene gene) : main_{bone, gene} {
+  if (beside) beside_.emplace(*beside, BoneGene{1, gene.shaft, 1});
+}
+
+namespace {
+// The pieces in the order of Figure::part_: the joint of each on the left, the first joint below it, and its two bones.
+struct Piece { int joint; const char *main, *beside; };
+constexpr std::array<Piece, 4> kPieces{{{2, "tibL", "fibL"}, {1, "femL", nullptr}, {kFore, "ulL", "radL"}, {kUpper, "hL", nullptr}}};
+int left_of(int j) {                                               // the twin on the left of a joint of a limb
+  if (j >= 6 && j <= 10) return j - 5;
+  if (j >= kHand + 16 && j < kToes) return j - 16;
+  if (j == kToes + 1 || j == kKneecapRight) return j - 1;
+  return j;
+}
+bool on_right(int j) { return left_of(j) != j; }
+bool hand(int left) { return left >= kHand && left < kHand + 16; }
+// 0: not part of it, 1: on this piece, 2: hangs below it.
+int belongs(std::size_t piece, int joint) {
+  const int j = left_of(joint);
+  switch (piece) {
+    case 0: return j == 2 ? 1 : j == 3 || j == kToes ? 2 : 0;
+    case 1: return j == 1 || j == kKneecapLeft ? 1 : j == 2 || j == 3 || j == kToes ? 2 : 0;
+    case 2: return j == kFore ? 1 : hand(j) ? 2 : 0;
+    default: return j == kUpper ? 1 : j == kFore || hand(j) ? 2 : 0;
   }
+}
+}  // namespace
+
+Figure::Figure(const Body& usual, Limbs limbs) : usual_{&usual} {
+  const std::array<BoneGene, 4> gene{limbs.shank, limbs.thigh, limbs.fore, limbs.upper};
+  const auto find = [&](const char* name) -> const Bone* {
+    const auto b = std::ranges::find(usual.bones, std::string_view{name}, &Bone::name);
+    if (b == usual.bones.end()) throw std::invalid_argument(std::string("figure: no bone ") + name);
+    return &*b;
+  };
+  for (std::size_t i = 0; i < kPieces.size(); ++i) {
+    BoneGene g = gene[i];
+    if (i != 1) g.knee = 1;
+    part_.emplace_back(*find(kPieces[i].main), kPieces[i].beside ? find(kPieces[i].beside) : nullptr, g);
+  }
+}
+
+Body Figure::body() const {
+  Body body = *usual_;
+  // A point that goes with a joint, through every piece that carries it.
+  const auto moved = [&](int joint, Vec p) {
+    const bool right = on_right(joint);
+    for (std::size_t i = 0; i < part_.size(); ++i) {
+      const int how = belongs(i, joint);
+      if (how == 0) continue;
+      if (i == 1 && how == 1) { p = follow(part_[i], p); continue; }
+      const Vec q = right ? flip(p) : p, to = how == 1 ? part_[i].apply(q) : q + part_[i].shift();
+      p = right ? flip(to) : to;
+    }
+    return p;
+  };
+  // A free place, such as a depot of fat, belongs to the piece it lies on.
+  const auto place = [&](Vec p) {
+    const bool right = p.x < 0;
+    if (right) p = flip(p);
+    const auto near = [&](std::size_t i) { const auto at = part_[i].main().place(p); return at.along > 0 && at.along < 1.8f && at.away < 110; };
+    int joint = 0;
+    if (p.y > 960) joint = near(2) && part_[2].main().place(p).along < 1 ? kFore : near(2) && !near(3) ? kHand : near(3) ? kUpper : 0;
+    else joint = p.y < 60 ? 3 : p.y < 500 ? 2 : 1;
+    p = moved(joint, p);
+    return right ? flip(p) : p;
+  };
   const auto way = [](const Muscle& m) { float sum = 0; for (std::size_t i = 1; i < m.path.size(); ++i) sum += norm(m.path[i].rest - m.path[i - 1].rest); return sum; };
+  for (auto& b : body.bones) {
+    if (left_of(b.joint) != b.joint) continue;                     // twins are copied below
+    bool made = false;
+    for (std::size_t i = 0; i < kPieces.size(); ++i)
+      if (b.name == kPieces[i].main || (kPieces[i].beside && b.name == kPieces[i].beside)) {
+        b = part_[i].changed(b); made = true;
+        // The piece above moves the whole bone.
+        for (std::size_t k = 0; k < kPieces.size(); ++k) if (belongs(k, b.joint) == 2) b.middle = b.middle + part_[k].shift();
+      }
+    if (!made) b.middle = moved(b.joint, b.middle);
+  }
+  for (auto& b : body.bones) {
+    if (left_of(b.joint) == b.joint) continue;
+    std::string twin = b.name; twin.back() = 'L';
+    const auto left = std::ranges::find(body.bones, twin, &Bone::name);
+    if (left == body.bones.end()) { b.middle = moved(b.joint, b.middle); continue; }
+    const int joint = b.joint; const auto name = b.name;
+    b = *left; b.name = name; b.joint = joint; b.middle = flip(b.middle);  // the mirror, number for number
+    for (auto& a : b.axes) a = flip(a);
+  }
   for (auto& m : body.muscles) {
     const float before = way(m);
-    for (auto& p : m.path) {
-      if (under(p.joint)) p.rest = whole(p.rest);
-      else if (p.joint == 1 || p.joint == 6 || p.joint == kKneecapLeft || p.joint == kKneecapRight) p.rest = map(p.rest);
-    }
+    for (auto& p : m.path) p.rest = moved(p.joint, p.rest);
     m.volume *= way(m) / std::max(before, 1.f);                    // a longer muscle is as thick as before
   }
-  for (auto& h : body.hinges) h.centre = map(h.centre);
-  for (auto& f : body.fine) f.centre = map(f.centre);
-  for (auto& s : body.soft) s.centre = map(s.centre);
-  for (auto& c : body.calm) c.centre = map(c.centre);
-  for (auto& d : body.depots) d.centre = map(d.centre);
-  for (auto& s : body.sheets) { s.from = map(s.from); s.to = map(s.to); }
+  // A hinge stands at the end of the piece above it.
+  for (auto& h : body.hinges) if (const int above = h.above; belongs(0, above) || belongs(1, above) || belongs(2, above) || belongs(3, above)) h.centre = moved(above, h.centre);
+  for (auto& f : body.fine) f.centre = place(f.centre);
+  for (auto& s : body.soft) s.centre = place(s.centre);
+  for (auto& c : body.calm) c.centre = place(c.centre);
+  for (auto& d : body.depots) d.centre = place(d.centre);
+  for (auto& s : body.sheets) { s.from = place(s.from); s.to = place(s.to); }
   return body;
 }
 
-std::vector<float> reshaped(std::span<const float> skin, const LongBone& thigh) {
-  std::vector<float> out(skin.begin(), skin.end());
-  for (std::size_t v = 0; v + 2 < out.size(); v += 3) {
-    const Vec p = follow(thigh, {out[v], out[v + 1], out[v + 2]});
-    out[v] = p.x; out[v + 1] = p.y; out[v + 2] = p.z;
+std::vector<float> Figure::skin(std::span<const float> rest, std::span<const std::uint8_t> index, std::span<const float> weight) const {
+  std::vector<float> out(rest.begin(), rest.end());
+  for (std::size_t v = 0; 3 * v + 2 < out.size() && 4 * v + 3 < index.size(); ++v) {
+    Vec p{out[3 * v], out[3 * v + 1], out[3 * v + 2]};
+    for (std::size_t i = 0; i < part_.size(); ++i) {
+      // The thigh is known by its place, as buttock and groin go over into it; the others by the joints of the skin.
+      float mine = 0, arm = 0, right = 0;
+      for (std::size_t k = 4 * v; k < 4 * v + 4; ++k) {
+        if (belongs(i, index[k])) { mine += weight[k]; if (on_right(index[k])) right += weight[k]; }
+        if (belongs(3, index[k])) arm += weight[k];
+      }
+      if (i == 1) mine = 1 - arm;
+      if (mine <= .001f) continue;
+      const bool turned = i == 1 ? false : right > .5f * mine;
+      const Vec q = turned ? flip(p) : p; Vec to = i == 1 ? follow(part_[i], q) : part_[i].apply(q);
+      to = q + (to - q) * std::min(1.f, mine);
+      p = turned ? flip(to) : to;
+    }
+    out[3 * v] = p.x; out[3 * v + 1] = p.y; out[3 * v + 2] = p.z;
   }
   return out;
 }
 
-// What hangs below the thigh keeps its turn and starts from the new end of the bone.
-void repose(std::vector<Pose>& poses, const LongBone& thigh) {
+// What hangs below a changed bone keeps its turn and starts from the new end of the bone.
+void Figure::repose(std::vector<Pose>& poses) const {
   const auto turned = [](const Pose& p, Vec v) { return Vec{dot(p.row[0], v), dot(p.row[1], v), dot(p.row[2], v)}; };
-  for (const int side : {0, 1}) {
-    const Vec d = side ? flip(thigh.shift()) : thigh.shift();
-    const Vec from = turned(poses[z(1 + 5 * side)], d);
-    for (const int j : {2 + 5 * side, 3 + 5 * side, kToes + side, kKneecapLeft + side}) if (z(j) < poses.size()) poses[z(j)].move = poses[z(j)].move + from - turned(poses[z(j)], d);
+  for (std::size_t i = 0; i < part_.size(); ++i) for (int j = 0; j < static_cast<int>(poses.size()); ++j) {
+    if (belongs(i, j) != 2 && left_of(j) != (i == 1 ? kKneecapLeft : -1)) continue;
+    const bool right = on_right(j);
+    const Vec d = right ? flip(part_[i].shift()) : part_[i].shift();
+    const Pose& above = poses[z(kPieces[i].joint + (right ? 5 : 0))];
+    poses[z(j)].move = poses[z(j)].move + turned(above, d) - turned(poses[z(j)], d);
   }
 }
 

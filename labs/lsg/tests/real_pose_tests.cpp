@@ -123,6 +123,21 @@ int main(int argc, char** argv) {
     assert(held > .82f * target && held < 1.05f * target);
   }
 
+  // A sit-up: the straight muscle of the belly shortens as one, and its four bellies take the same share of it.
+  {
+    const real::Act up{"sit-up", -30, 40, 30, 20, {50, 5, 90, 0, 0}, {50, 5, 90, 0, 0}, {{.25f, .25f, .93f}, {-.1f, .3f, .93f}}};
+    const auto x = dress(up, nullptr);
+    float least = 9, most = 0, sum = 0; int count = 0;
+    for (std::size_t m = 0; m < body.shapes().size(); ++m) {
+      if (!body.body().muscles[m].name.starts_with("rectus abdominis")) continue;
+      const auto& a = body.shapes()[m]; const float part = a.length / a.rest_length;
+      least = std::min(least, part); most = std::max(most, part); sum += part; ++count;
+      assert(a.volume > .85f * a.target && a.volume < 1.2f * a.target);
+    }
+    std::printf("sit-up: %d bellies are %.2f to %.2f of their length, outside the skin %d\n", count, static_cast<double>(least), static_cast<double>(most), muscle_outside(body, x, tri));
+    assert(count == 16 && sum < .9f * 16 && most - least < .2f && muscle_outside(body, x, tri) == 0);
+  }
+
   // Stepping into the lunge, 60 frames a second: what the skin does beyond its joints must not flicker.
   const auto lunge = real::acts().back();
   const auto part = [&](float t) {

@@ -94,17 +94,31 @@ Body whole_body(std::span<const Bone> skeleton) {
   constexpr float cm3 = 1000;
   constexpr int c = kChest, h = kHead, b = kBladeLeft, k = kCollarLeft;
   const std::vector<Muscle> top{
-      {"rectus abdominis", 110 * cm3, {{0, {18, 900, -20}}, {kSpine, {30, 985, 10}}, {kSpine + 3, {36, 1090, 22}}, {c, {42, 1225, 26}}}, .04f, .04f, "belly"},
+      // The straight muscle is four bellies in a row: three bands of tendon cross it, and between them it swells.
+      {"rectus abdominis 1a", 22 * cm3, {{0, {12, 902, -17}}, {kSpine, {14, 968, 11}}, {kSpine + 1, {15, 1046, 26}}}, .05f, .05f, "belly", 40},
+      {"rectus abdominis 1b", 22 * cm3, {{0, {26, 902, -20}}, {kSpine, {38, 968, 9}}, {kSpine + 1, {44, 1046, 24}}}, .05f, .05f, "belly", 40},
+      {"rectus abdominis 2a", 11 * cm3, {{kSpine + 1, {15, 1050, 26}}, {kSpine + 3, {15, 1078, 20}}, {kSpine + 4, {15, 1106, 23}}}, .05f, .05f, "belly", 41},
+      {"rectus abdominis 2b", 11 * cm3, {{kSpine + 1, {44, 1050, 23}}, {kSpine + 3, {44, 1078, 17}}, {kSpine + 4, {45, 1106, 19}}}, .05f, .05f, "belly", 41},
+      {"rectus abdominis 3a", 11 * cm3, {{kSpine + 4, {15, 1110, 23}}, {kSpine + 5, {15, 1136, 26}}, {kSpine + 6, {16, 1162, 27}}}, .05f, .05f, "belly", 42},
+      {"rectus abdominis 3b", 11 * cm3, {{kSpine + 4, {45, 1110, 19}}, {kSpine + 5, {46, 1136, 22}}, {kSpine + 6, {46, 1162, 26}}}, .05f, .05f, "belly", 42},
+      {"rectus abdominis 4a", 12 * cm3, {{kSpine + 6, {16, 1166, 28}}, {kSpine + 7, {15, 1196, 29}}, {c, {15, 1228, 32}}}, .05f, .05f, "belly", 43},
+      {"rectus abdominis 4b", 12 * cm3, {{kSpine + 6, {46, 1166, 30}}, {kSpine + 7, {46, 1183, 38}}, {kSpine + 8, {46, 1206, 47}}, {c, {46, 1236, 49}}}, .05f, .05f, "belly", 43},
       // The flank is one sheet: from the lower ribs slantwise down and forward, to the sheath of the belly and the crest.
-      {"external oblique 1", 34 * cm3, {{c, {122, 1238, -14}}, {kSpine + 5, {100, 1145, 12}}, {kSpine + 1, {54, 1030, 22}}}, .02f, .14f, "belly", 6},
-      {"external oblique 2", 42 * cm3, {{c, {139, 1205, -42}}, {kSpine + 4, {118, 1115, -10}}, {0, {68, 992, 10}}}, .02f, .12f, "belly", 6},
-      {"external oblique 3", 48 * cm3, {{c, {141, 1178, -70}}, {kSpine + 3, {126, 1092, -38}}, {0, {98, 990, -6}}}, .02f, .08f, "belly", 6},
-      {"external oblique 4", 48 * cm3, {{c, {131, 1148, -94}}, {kSpine + 2, {127, 1082, -66}}, {0, {122, 1008, -26}}}, .02f, .04f, "belly", 6},
-      {"external oblique 5", 40 * cm3, {{c, {112, 1126, -108}}, {kSpine + 2, {122, 1076, -92}}, {0, {134, 1024, -54}}}, .02f, .04f, "belly", 6},
+      {"external oblique 1", 26 * cm3, {{kSpine + 11, {110, 1234, -4}}, {kSpine + 6, {80, 1150, 10}}, {kSpine + 2, {55, 1066, 20}}}, .03f, .10f, "belly", 6},
+      {"external oblique 2", 32 * cm3, {{kSpine + 10, {120, 1212, -23}}, {kSpine + 4, {84, 1112, 1}}, {kSpine, {56, 1012, 21}}}, .03f, .10f, "belly", 6},
+      {"external oblique 3", 34 * cm3, {{kSpine + 9, {119, 1186, -41}}, {kSpine + 3, {96, 1082, -9}}, {kSpine, {67, 978, 12}}}, .03f, .10f, "belly", 6},
+      {"external oblique 4", 34 * cm3, {{kSpine + 8, {116, 1158, -54}}, {kSpine + 2, {107, 1066, -19}}, {kSpine, {82, 974, 6}}}, .03f, .10f, "belly", 6},
+      {"external oblique 5", 32 * cm3, {{kSpine + 7, {114, 1132, -68}}, {kSpine + 2, {118, 1059, -34}}, {0, {105, 986, -2}}}, .03f, .04f, "belly", 6},
+      {"external oblique 6", 28 * cm3, {{kSpine + 6, {107, 1110, -81}}, {kSpine + 2, {126, 1056, -52}}, {kSpine, {121, 1003, -20}}}, .03f, .04f, "belly", 6},
+      {"external oblique 7", 26 * cm3, {{kSpine + 5, {96, 1097, -93}}, {kSpine + 2, {130, 1058, -74}}, {kSpine + 1, {135, 1020, -45}}}, .03f, .04f, "belly", 6},
       // Under it the inner sheet runs the other way, and the deepest one around the belly like a belt.
-      {"internal oblique 1", 38 * cm3, {{0, {120, 1012, -66}}, {kSpine + 2, {110, 1070, -44}}, {kSpine + 5, {88, 1138, -8}}}, .02f, .06f, "belly", 9},
-      {"internal oblique 2", 38 * cm3, {{0, {116, 1000, -34}}, {kSpine + 2, {90, 1050, -8}}, {kSpine + 4, {52, 1108, 8}}}, .02f, .10f, "belly", 9},
-      {"transversus abdominis", 40 * cm3, {{kSpine + 2, {62, 1076, -86}}, {kSpine + 2, {100, 1060, -58}}, {kSpine + 2, {84, 1046, -14}}, {kSpine + 2, {40, 1040, 6}}}, .06f, .10f, "belly"},
+      {"internal oblique 1", 20 * cm3, {{kSpine + 1, {127, 1022, -94}}, {kSpine + 2, {117, 1070, -76}}, {kSpine + 4, {104, 1112, -62}}}, .02f, .08f, "belly", 9},
+      {"internal oblique 2", 22 * cm3, {{kSpine, {132, 1018, -62}}, {kSpine + 2, {107, 1068, -35}}, {kSpine + 4, {87, 1118, -16}}}, .02f, .08f, "belly", 9},
+      {"internal oblique 3", 20 * cm3, {{kSpine, {120, 1006, -32}}, {kSpine + 2, {91, 1050, -9}}, {kSpine + 3, {65, 1094, 3}}}, .02f, .08f, "belly", 9},
+      {"internal oblique 4", 14 * cm3, {{0, {100, 986, -9}}, {kSpine, {76, 1006, 4}}, {kSpine + 1, {56, 1030, 13}}}, .02f, .08f, "belly", 9},
+      {"transversus abdominis 1", 12 * cm3, {{kSpine + 4, {84, 1112, -96}}, {kSpine + 4, {93, 1112, -49}}, {kSpine + 4, {69, 1112, -8}}}, .06f, .10f, "belly", 44},
+      {"transversus abdominis 2", 16 * cm3, {{kSpine + 2, {74, 1068, -112}}, {kSpine + 2, {108, 1068, -71}}, {kSpine + 2, {88, 1068, -23}}, {kSpine + 2, {53, 1068, 2}}}, .06f, .10f, "belly", 44},
+      {"transversus abdominis 3", 12 * cm3, {{kSpine, {124, 1014, -71}}, {kSpine, {98, 1014, -22}}, {kSpine, {58, 1014, 2}}}, .06f, .10f, "belly", 44},
       {"multifidus", 60 * cm3, {{0, {14, 985, -156}}, {kSpine + 2, {14, 1080, -122}}, {kSpine + 6, {12, 1185, -124}}}, .04f, .06f, "back"},
       {"quadratus lumborum", 40 * cm3, {{0, {62, 1035, -108}}, {kSpine + 2, {52, 1080, -98}}, {c, {48, 1125, -92}}}, .02f, .02f, "back"},
       {"longissimus", 230 * cm3, {{0, {30, 965, -168}}, {kSpine + 2, {34, 1080, -112}}, {kSpine + 6, {34, 1200, -110}}, {kSpine + 11, {32, 1330, -146}}, {kSpine + 16, {26, 1425, -140}}}, .08f, .06f, "back"},
@@ -235,7 +249,7 @@ Body whole_body(std::span<const Bone> skeleton) {
   auto wall = rib_cage(skeleton);
   for (auto& m : body.muscles)
     for (auto& p : m.path) {
-      if (m.inner || (p.joint != 0 && p.joint < kSpine)) continue;
+      if (m.inner || m.name.starts_with("rectus abdominis") || (p.joint != 0 && p.joint < kSpine)) continue;
       if (p.joint >= kHead && p.joint != b) continue;
       for (int turn = 0; turn < 8; ++turn) {
         float deepest = 5; Vec out{}, away{};
@@ -244,12 +258,19 @@ Body whole_body(std::span<const Bone> skeleton) {
         p.rest = p.rest + out * std::min(5 - deepest, 12.f);
       }
     }
+  for (auto& m : between_ribs(skeleton)) body.muscles.push_back(std::move(m));
   for (auto& w : wall) { w.joint = kSpine + 16 - w.joint; body.bones.push_back(std::move(w)); }
-  for (auto& m : body.muscles) { const std::string_view group = m.group; m.thin = group == "head" || group == "eyes" || group == "throat" || group == "hands" || group == "feet"; }
+  for (auto& m : body.muscles) { const std::string_view group = m.group; m.thin = group == "head" || group == "eyes" || group == "throat" || group == "hands" || group == "feet" || m.name.starts_with("intercostal"); }
   for (auto& m : body.muscles) {
     const std::string_view group = m.group;
-    if (group == "eyes") m.slack = -1; else if (group == "throat") m.slack = 0; else if (group == "head") m.slack = 4;
+    if (group == "eyes" || m.name.starts_with("intercostal")) m.slack = -1; else if (group == "throat") m.slack = 0; else if (group == "head") m.slack = 4;
+    if (m.name.starts_with("longus c")) m.slack = 4;             // right on the front of the neck bones
     m.cord = group == "ligaments";
+    for (const auto& [name, thick] : {std::pair{"rectus abdominis", 11.f}, {"external oblique", 7.f}, {"internal oblique", 8.f}, {"transversus abdominis", 5.f}}) if (m.name.starts_with(name)) m.flat = thick;
+    if (m.name.starts_with("rectus abdominis")) {
+      m.inner = true;                                              // it lies in front of the arch of the ribs
+      m.row = m.name.back() == 'a' ? 1 : 2;
+    }
     // Fat is not one even coat: a slim body carries about 12 mm on hip and belly and 3 to 5 mm on forearm, shin and hand.
     struct Coat { std::string_view group; float share; };
     static constexpr Coat coats[]{{"head", .4f}, {"neck", .5f}, {"forearms", .35f}, {"hands", .25f}, {"feet", .3f}, {"shin", .4f}, {"calf", .55f},
@@ -276,20 +297,32 @@ Body whole_body(std::span<const Bone> skeleton) {
                  {{70, 1240, -130}, 110, 1}, {{85, 1300, 40}, 90, .9f}, {{230, 1310, -110}, 80, 1.1f}, {{390, 1130, -20}, 130, .5f}, {{145, 511, -59}, 80, .6f},
                  {{160, 330, -80}, 150, .55f}, {{180, 90, -60}, 110, .3f}, {{470, 1040, 90}, 90, .25f}, {{40, 1480, -80}, 80, .7f}, {{0, 1610, -40}, 130, .35f}};
 
-  // Muscles hold on to the thigh bone itself, not to a place near it: the end goes to the nearest point of its surface.
-  // Two do not reach the bone; they pull on the band of fascia along the outside of the thigh.
-  if (const auto femur = std::ranges::find(body.bones, std::string_view{"femL"}, &Bone::name); femur != body.bones.end())
-    for (auto& m : body.muscles) {
-      if (m.name == "tensor fasciae latae" || m.name == "gluteus maximus upper") continue;
-      for (Point* end : {&m.path.front(), &m.path.back()}) {
-        if (end->joint != femur->joint) continue;
-        for (int step = 0; step < 40; ++step) {
-          Vec out{}; const float off = femur->distance(end->rest, &out) - 1;
-          end->rest = end->rest - out * off;
-          if (std::abs(off) < .05f) break;
-        }
-      }
+  // Muscles hold on to the bone itself, not to a place near it: the end goes to the nearest point of its surface.
+  const auto settle = [&](Point& end, std::string_view name) {
+    const auto bone = std::ranges::find(body.bones, name, &Bone::name);
+    if (bone == body.bones.end() || bone->joint != end.joint) return;
+    for (int step = 0; step < 40; ++step) {
+      Vec out{}; const float off = bone->distance(end.rest, &out) - 1;
+      end.rest = end.rest - out * off;
+      if (std::abs(off) < .05f) break;
     }
+  };
+  // Two do not reach the thigh bone; they pull on the band of fascia along the outside of the thigh.
+  for (auto& m : body.muscles) if (m.name != "tensor fasciae latae" && m.name != "gluteus maximus upper") { settle(m.path.front(), "femL"); settle(m.path.back(), "femL"); }
+  // On shank and arm two bones lie side by side, and tendons to hand and foot pass over them: here each end is named.
+  struct Hold { std::string_view muscle, start, end; };
+  static constexpr Hold holds[]{
+      {"rectus femoris", "", "tibL"}, {"sartorius", "", "tibL"}, {"gracilis", "", "tibL"}, {"semimembranosus", "", "tibL"}, {"semitendinosus", "", "tibL"}, {"popliteus", "", "tibL"},
+      {"biceps femoris", "", "fibL"}, {"soleus", "fibL", ""}, {"tibialis anterior", "tibL", ""}, {"tibialis posterior", "fibL", ""}, {"peroneus", "fibL", ""}, {"extensor digitorum longus", "fibL", ""},
+      {"extensor hallucis longus", "fibL", ""}, {"flexor hallucis longus", "fibL", ""}, {"flexor digitorum longus", "tibL", ""},
+      {"collateral ligament inside", "", "tibL"}, {"collateral ligament outside", "", "fibL"}, {"cruciate ligament", "", "tibL"},
+      {"latissimus", "", "hL"}, {"pectoralis upper", "", "hL"}, {"pectoralis middle", "", "hL"}, {"pectoralis lower", "", "hL"}, {"infraspinatus", "", "hL"}, {"supraspinatus", "", "hL"},
+      {"subscapularis", "", "hL"}, {"teres", "", "hL"}, {"deltoid", "", "hL"}, {"coracobrachialis", "", "hL"}, {"brachialis", "hL", "ulL"}, {"triceps long", "", "ulL"}, {"triceps", "hL", "ulL"},
+      {"biceps short", "", "radL"}, {"biceps long", "", "radL"}, {"brachioradialis", "hL", "radL"}, {"extensor carpi", "hL", ""}, {"extensor digitorum", "hL", ""}, {"extensor digiti minimi", "hL", ""},
+      {"flexor carpi", "hL", ""}, {"flexor digitorum profundus", "ulL", ""}, {"flexor digitorum", "hL", ""}, {"palmaris longus", "hL", ""}, {"anconeus", "hL", "ulL"}, {"supinator", "ulL", "radL"},
+      {"pronator teres", "hL", "radL"}, {"pronator quadratus", "ulL", "radL"}, {"abductor pollicis longus", "ulL", ""}, {"extensor pollicis longus", "ulL", ""}, {"extensor pollicis brevis", "radL", ""},
+      {"extensor indicis", "ulL", ""}, {"flexor pollicis longus", "radL", ""}, {"articularis cubiti", "hL", "hL"}};
+  for (auto& m : body.muscles) for (const auto& hold : holds) if (m.name.starts_with(hold.muscle)) { settle(m.path.front(), hold.start); settle(m.path.back(), hold.end); break; }
 
   // The mirror. A bundle of a fan must not join one of the other side.
   const auto flip = [](Vec v) { return Vec{-v.x, v.y, v.z}; };
@@ -297,6 +330,7 @@ Body whole_body(std::span<const Bone> skeleton) {
   for (std::size_t i = 0; i < half; ++i) {
     Muscle m = body.muscles[i];
     if (m.fan) m.fan += 16;
+    if (m.row) m.row += 16;
     for (auto& p : m.path) p = {mirrored(p.joint), flip(p.rest)};
     m.name += " R";
     body.muscles.push_back(std::move(m));
@@ -312,7 +346,7 @@ Body whole_body(std::span<const Bone> skeleton) {
   return body;
 }
 
-JointSkin whole_body_skin(std::span<const float> rest, std::span<const int> tri, std::span<const std::uint8_t> index, std::span<const float> weight, Vec knee) {
+JointSkin whole_body_skin(std::span<const float> rest, std::span<const int> tri, std::span<const std::uint8_t> index, std::span<const float> weight, Vec knee, Vec elbow) {
   constexpr int hand = kHand, toes = kToes;                       // sixteen joints for each hand, one for the toes of each foot
   std::vector<Hinge> hinges;
   std::vector<JointSkin::Limb> limbs;
@@ -324,7 +358,7 @@ JointSkin whole_body_skin(std::span<const float> rest, std::span<const int> tri,
     limbs.push_back({{1 + o, 2 + o, 3 + o, toes + side}, arms, true});
     hinges.push_back({1 + o, 2 + o, {knee.x * d, knee.y, knee.z}, {0, -1, 0}, 115});
     limbs.push_back({{2 + o, 3 + o, toes + side}, {}, false});
-    hinges.push_back({kUpper + o, kFore + o, {332 * d, 1206, -85}, {.674f * d, -.738f, .012f}, 85});
+    hinges.push_back({kUpper + o, kFore + o, {elbow.x * d, elbow.y, elbow.z}, {.674f * d, -.738f, .012f}, 85});
     limbs.push_back({{kFore + o}, {}, false});
     for (int i = 0; i < 16; ++i) limbs.back().joints.push_back(hand + 16 * side + i);
     hinges.push_back({kBladeLeft + side, kUpper + o, {164 * d, 1390, -88}, {.674f * d, -.738f, .012f}, 75});
