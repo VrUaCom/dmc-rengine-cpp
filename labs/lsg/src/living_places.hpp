@@ -13,5 +13,6 @@ inline Point fore(float t, float front, float out) {
 }
 std::vector<Muscle> deep_muscles();                                // living_deep.cpp
 std::vector<Muscle> small_muscles();                               // living_small.cpp
+std::vector<Bone> soft_skeleton();                                 // soft_skeleton.cpp; left of a pair ends with L
 std::vector<Sheet> thick_fascia();
 }  // namespace rengine::lsg::living

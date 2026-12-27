@@ -105,7 +105,7 @@ void Solver::fit(std::span<const float> skin, std::span<const int> tri) {
   const auto normal = skin_normals(skin, tri);
   const Cells cells(skin, 20);
   std::vector<std::vector<Bone*>> groups(1);
-  for (auto& b : body_.bones) if (b.segment == "skull") groups[0].push_back(&b); else groups.push_back({&b});
+  for (auto& b : body_.bones) if (b.deep) continue; else if (b.segment == "skull") groups[0].push_back(&b); else groups.push_back({&b});
   for (auto& group : groups) {
     if (group.empty()) continue;
     std::vector<std::pair<Vec, Vec>> points;
@@ -166,6 +166,7 @@ void Solver::attach(Skin& skin) const {
   const int count = static_cast<int>(body_.bones.size());
   for (int b = 0; b < count; ++b) {
     const Bone& bone = body_.bones[z(b)];
+    if (bone.deep) continue;
     const float size = bone.cell * static_cast<float>(*std::max_element(bone.size.begin(), bone.size.end()));
     for (const auto& [p, out] : crust(bone, size < 40 ? 2.f : size < 70 ? 2.5f : 5.f)) {
       const int v = cells.near(p, 1);

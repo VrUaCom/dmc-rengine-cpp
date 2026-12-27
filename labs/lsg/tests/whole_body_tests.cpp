@@ -162,7 +162,7 @@ int main(int count, char** arguments) {
 
   Solver body(whole_body(read_bones(bytes)));
   const int muscles = static_cast<int>(body.body().muscles.size());
-  assert(muscles == 644 && body.body().bones.size() > 170);
+  assert(muscles == 652 && body.body().bones.size() > 170);
   body.pack(std::vector<Pose>(kBodyJoints), skin, tri, 12);
   // Left and right are alike; the smallest muscles of the face, 1 to 3 cm3, are as fine as the 24 rays and get 1 cm3.
   for (int m = 0; m < muscles / 2; ++m) {
@@ -191,6 +191,34 @@ int main(int count, char** arguments) {
     }
     if (name.starts_with("tongue")) for (const auto& s : a.sections) assert(std::abs(s.centre.x) < 20 && s.centre.z < 20);
   }
+  // The written bones have their place: cartilage and ligament under the skin, and no deeper in a scanned bone than its cover.
+  int written = 0, cords = 0;
+  const Around rest_skin(skin, tri);
+  const auto& bones = body.body().bones;
+  for (std::size_t b = 0; b < bones.size(); ++b) {
+    const auto& bone = bones[b];
+    if (!bone.deep) continue;
+    ++written;
+    assert(bone.scanned_volume > 0);
+    int inside = 0; float deepest = 0;
+    for (int i = 0; i < bone.size[0]; ++i) for (int j = 0; j < bone.size[1]; ++j) for (int k = 0; k < bone.size[2]; ++k) {
+      const Vec p{bone.middle.x + bone.corner.x + bone.cell * static_cast<float>(i), bone.middle.y + bone.corner.y + bone.cell * static_cast<float>(j), bone.middle.z + bone.corner.z + bone.cell * static_cast<float>(k)};
+      if (bone.distance(p) > 0) continue;
+      ++inside;
+      if (bone.segment == "eye" || bone.segment == "ear") continue;     // the eye looks out, the ear bones lie in the temporal bone
+      assert(rest_skin.count(p) >= 1);
+      for (std::size_t o = 0; o < bones.size(); ++o) if (o != b && !bones[o].deep && bones[o].segment != "wall") deepest = std::max(deepest, -body.bone_distance(static_cast<int>(o), p));
+    }
+    std::printf("%s: %.2f cm3, %.1f mm in bone\n", bone.name.c_str(), static_cast<double>(bone.scanned_volume) / 1000, static_cast<double>(deepest));
+    assert(inside > 0 && deepest < 2.5f);
+  }
+  for (int m = 0; m < muscles; ++m) if (const auto& muscle = body.body().muscles[m]; muscle.cord) {
+    ++cords;
+    const float ratio = body.shapes()[m].volume / muscle.volume;
+    std::printf("%s: %.2f of its volume\n", muscle.name.c_str(), static_cast<double>(ratio));
+    assert(ratio > .6f && ratio < 1.3f);
+  }
+  assert(written == 17 && cords == 8);
   const auto link = body.bind(skin, tri);
 
   const auto poses = seated(1.45f);

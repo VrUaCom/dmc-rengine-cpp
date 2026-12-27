@@ -76,19 +76,19 @@ void spread(std::vector<Muscle>& all, std::string_view name, int count) {
 Body whole_body(std::span<const Bone> skeleton) {
   Body body = left_leg(skeleton);
   body.bones.clear();
-  for (const auto& b : skeleton) {
-    const int joint = carrier(b);
-    if (joint < 0) continue;
+  const auto add = [&](const Bone& b, int joint, bool thin) {
     body.bones.push_back(b); body.bones.back().joint = joint;
-    body.bones.back().thin = b.segment == "skull" || b.segment == "hand" || b.segment == "foot";
+    body.bones.back().thin = thin;
     // Paired bones are stored once, for the left side.
-    if (b.name.back() != 'L') continue;
+    if (b.name.back() != 'L') return;
     Bone twin = b;
     twin.name.back() = 'R'; twin.middle.x = -twin.middle.x;
     for (auto& a : twin.axes) a.x = -a.x;
-    twin.joint = mirrored(joint); twin.thin = body.bones.back().thin;
+    twin.joint = mirrored(joint); twin.thin = thin;
     body.bones.push_back(std::move(twin));
-  }
+  };
+  for (const auto& b : skeleton) if (const int joint = carrier(b); joint >= 0) add(b, joint, b.segment == "skull" || b.segment == "hand" || b.segment == "foot");
+  for (const auto& b : soft_skeleton()) add(b, b.joint, true);
   for (auto& m : body.muscles) for (auto& p : m.path) if (p.joint == 4) p.joint = kKneecapLeft;
 
   constexpr float cm3 = 1000;
@@ -249,6 +249,7 @@ Body whole_body(std::span<const Bone> skeleton) {
   for (auto& m : body.muscles) {
     const std::string_view group = m.group;
     if (group == "eyes") m.slack = -1; else if (group == "throat") m.slack = 0; else if (group == "head") m.slack = 4;
+    m.cord = group == "ligaments";
   }
   // The layers of scalp and face: how far up between the bone, or the mouth, and the skin.
   constexpr std::pair<std::string_view, float> layers[] = {

@@ -34,6 +34,7 @@ struct Bone {
   std::array<int, 3> size{};
   std::vector<std::int8_t> numbers;
   bool thin{false};                            // skin is only a film here, as on fingers and face: it follows the joints alone
+  bool deep{false};                            // lies where it is written: not moved to fit the skin, and never presses on it
   // p in the rest pose. Negative inside. outward receives the direction away from the surface.
   float distance(Vec p, Vec* outward = nullptr) const noexcept;
 };
@@ -54,6 +55,7 @@ struct Muscle {
   bool inner{false};                            // inside the chest, as the diaphragm: the wall of the ribs does not push it out
   bool rides{false};                            // so small that it only follows its two bones, and never pushes back
   float slack{1e9f};                            // mm that packing may shift a guide to give the muscle room; 0 in mouth and throat; below 0 nothing moves it, as around the eye
+  bool cord{false};                             // a ligament: stays as thick as the table says, and never tightens or swells
   float scalp{0};                               // over 0: a flat sheet of scalp or face, this far up from the bone (0) to the skin (1)
   bool outer{false};                            // the outermost layer: lies right under the fat, over everything deep
 };

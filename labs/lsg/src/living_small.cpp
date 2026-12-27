@@ -56,13 +56,13 @@ std::vector<Muscle> small_muscles() {
   for (auto& m : inner) m.inner = true;
   std::vector<Muscle> out{
       // The eye: four straight, two slanting, and the one that lifts the lid.
-      {"rectus superior of the eye", .22f * cm3, {{h, {21, 1634, -22}}, {h, {28, 1642, -4}}, {h, {32, 1641, 11}}}, .06f, .20f, "eyes"},
-      {"rectus inferior of the eye", .22f * cm3, {{h, {21, 1628, -22}}, {h, {28, 1616, -5}}, {h, {32, 1615, 10}}}, .06f, .20f, "eyes"},
-      {"rectus medialis of the eye", .22f * cm3, {{h, {19, 1631, -22}}, {h, {17, 1630, -5}}, {h, {18, 1629, 10}}}, .06f, .14f, "eyes"},
-      {"rectus lateralis of the eye", .22f * cm3, {{h, {24, 1631, -22}}, {h, {42, 1630, -6}}, {h, {46, 1629, 8}}}, .06f, .24f, "eyes"},
-      {"obliquus superior of the eye", .2f * cm3, {{h, {18, 1635, -21}}, {h, {16, 1641, -4}}, {h, {18, 1643, 12}}, {h, {31, 1643, 7}}}, .06f, .40f, "eyes"},
-      {"obliquus inferior of the eye", .22f * cm3, {{h, {22, 1619, 18}}, {h, {31, 1616, 15}}, {h, {40, 1622, 8}}}, .04f, .06f, "eyes"},
-      {"levator palpebrae", .4f * cm3, {{h, {21, 1637, -21}}, {h, {29, 1646, -3}}, {h, {33, 1642, 16}}}, .06f, .24f, "eyes"},
+      {"rectus superior of the eye", .22f * cm3, {{h, {21, 1634, -22}}, {h, {29, 1646, -4}}, {h, {30, 1649, 9}}}, .06f, .20f, "eyes"},
+      {"rectus inferior of the eye", .22f * cm3, {{h, {21, 1628, -22}}, {h, {29, 1617, -4}}, {h, {30, 1614, 9}}}, .06f, .20f, "eyes"},
+      {"rectus medialis of the eye", .22f * cm3, {{h, {18, 1631, -22}}, {h, {16, 1631, -5}}, {h, {13, 1631, 6}}}, .06f, .14f, "eyes"},
+      {"rectus lateralis of the eye", .22f * cm3, {{h, {24, 1631, -22}}, {h, {44, 1631, -5}}, {h, {48, 1631, 7}}}, .06f, .24f, "eyes"},
+      {"obliquus superior of the eye", .2f * cm3, {{h, {17, 1637, -21}}, {h, {16, 1643, -3}}, {h, {18, 1646, 9}}, {h, {29, 1650, 5}}}, .06f, .40f, "eyes"},
+      {"obliquus inferior of the eye", .22f * cm3, {{h, {19, 1618, 17}}, {h, {31, 1614, 13}}, {h, {43, 1620, 9}}}, .04f, .06f, "eyes"},
+      {"levator palpebrae", .4f * cm3, {{h, {21, 1637, -21}}, {h, {29, 1649, -4}}, {h, {31, 1652, 9}}, {h, {31, 1648, 18}}}, .06f, .24f, "eyes"},
       // The ear, outside and inside.
       {"auricularis anterior", .3f * cm3, {{h, {70, 1640, -44}}, {h, {71, 1636, -54}}, {h, {72, 1632, -64}}}, .06f, .10f, "head"},
       {"auricularis superior", .5f * cm3, {{h, {71, 1674, -68}}, {h, {73, 1660, -70}}, {h, {74, 1646, -72}}}, .06f, .10f, "head"},
@@ -90,11 +90,11 @@ std::vector<Muscle> small_muscles() {
       {"constrictor middle", 2 * cm3, {{h, {16, 1547, -48}}, {h, {18, 1556, -54}}, {s + 21, {3, 1564, -57}}}, .06f, .06f, "throat"},
       {"constrictor inferior", 3 * cm3, {{s + 20, {17, 1508, -40}}, {s + 20, {18, 1518, -51}}, {s + 20, {3, 1528, -56}}}, .06f, .06f, "throat"},
       // The voice.
-      {"cricothyroid", .6f * cm3, {{s + 19, {5, 1488, -36}}, {s + 19, {9, 1493, -38}}, {s + 19, {13, 1498, -42}}}, .04f, .04f, "throat"},
-      {"cricoarytenoid posterior", .4f * cm3, {{s + 19, {4, 1487, -54}}, {s + 19, {6, 1493, -55}}, {s + 19, {8, 1499, -53}}}, .04f, .06f, "throat"},
-      {"cricoarytenoid lateral", .2f * cm3, {{s + 19, {12, 1491, -43}}, {s + 19, {11, 1495, -47}}, {s + 19, {9, 1499, -50}}}, .04f, .06f, "throat"},
-      {"thyroarytenoid", .5f * cm3, {{s + 19, {3, 1504, -36}}, {s + 19, {4, 1503, -43}}, {s + 19, {7, 1501, -49}}}, .04f, .04f, "throat"},
-      {"arytenoid", .2f * cm3, {{s + 19, {2, 1503, -53}}, {s + 19, {5, 1503, -53}}, {s + 19, {8, 1504, -52}}}, .04f, .04f, "throat"},
+      {"cricothyroid", .6f * cm3, {{s + 19, {5, 1488, -40}}, {s + 19, {9, 1493, -42}}, {s + 19, {13, 1498, -46}}}, .04f, .04f, "throat"},
+      {"cricoarytenoid posterior", .4f * cm3, {{s + 19, {4, 1487, -57}}, {s + 19, {6, 1493, -58}}, {s + 19, {8, 1499, -56}}}, .04f, .06f, "throat"},
+      {"cricoarytenoid lateral", .2f * cm3, {{s + 19, {12, 1491, -47}}, {s + 19, {11, 1495, -51}}, {s + 19, {9, 1499, -54}}}, .04f, .06f, "throat"},
+      {"thyroarytenoid", .5f * cm3, {{s + 19, {3, 1504, -40}}, {s + 19, {4, 1503, -47}}, {s + 19, {7, 1501, -53}}}, .04f, .04f, "throat"},
+      {"arytenoid", .2f * cm3, {{s + 19, {2, 1503, -56}}, {s + 19, {5, 1503, -56}}, {s + 19, {8, 1504, -55}}}, .04f, .04f, "throat"},
       // Under the skull.
       {"rectus capitis posterior major", 2 * cm3, {{s + 22, {5, 1552, -103}}, {s + 23, {14, 1576, -107}}, {h, {25, 1600, -109}}}, .06f, .06f, "neck"},
       {"rectus capitis posterior minor", 1 * cm3, {{s + 23, {4, 1586, -98}}, {s + 23, {7, 1594, -104}}, {h, {10, 1602, -109}}}, .06f, .06f, "neck"},
@@ -125,6 +125,11 @@ std::vector<Muscle> small_muscles() {
       {"palmar interosseus 1", 1.5f * cm3, {{w, {466, 1053, 98}}, {w, {473, 1040, 114}}, {w + 4, {477, 1028, 138}}}, .04f, .14f, "hands"},
       {"palmar interosseus 2", 1.5f * cm3, {{w, {471, 1048, 86}}, {w, {480, 1034, 100}}, {w + 10, {490, 1018, 113}}}, .04f, .14f, "hands"},
       {"palmar interosseus 3", 1.5f * cm3, {{w, {473, 1042, 76}}, {w, {483, 1027, 87}}, {w + 13, {493, 1012, 98}}}, .04f, .14f, "hands"},
+      // The ligaments of the knee: almost all tendon, they hold and do not pull. The one under the kneecap is the end of the rectus femoris.
+      {"collateral ligament inside", .8f * cm3, {{1, {106, 527, -61}}, {1, {106, 508, -60}}, {2, {113, 474, -58}}}, .10f, .10f, "ligaments"},
+      {"collateral ligament outside", .6f * cm3, {{1, {180, 528, -62}}, {1, {186, 511, -70}}, {2, {183, 494, -80}}}, .10f, .10f, "ligaments"},
+      {"cruciate ligament front", .8f * cm3, {{1, {154, 516, -72}}, {1, {150, 511, -63}}, {2, {144, 505, -50}}}, .10f, .10f, "ligaments"},
+      {"cruciate ligament back", .8f * cm3, {{1, {139, 514, -61}}, {1, {142, 509, -70}}, {2, {147, 501, -82}}}, .10f, .10f, "ligaments"},
       // Foot.
       {"extensor hallucis brevis", 4 * cm3, {{3, {190, 86, -70}}, {3, {180, 92, -35}}, {kToes, {164, 72, 24}}}, .04f, .30f, "feet"},
       {"adductor hallucis transverse", 2 * cm3, {{3, {208, 50, 12}}, {3, {190, 50, 18}}, {3, {169, 50, 20}}}, .04f, .06f, "feet"},

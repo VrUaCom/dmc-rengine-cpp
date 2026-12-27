@@ -217,7 +217,7 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
       shape.sections[i].centre = line[k] + (line[k + 1] - line[k]) * (step > 0 ? (s - run[k]) / step : 0);
     }
     // Constant volume: a shorter muscle is thicker. Tension gathers the belly towards its middle.
-    const float tight = m < tension.size() ? 2 * std::clamp(tension[m], 0.f, 1.f) - 1 : 0.f;
+    const float tight = m < tension.size() && !body_.muscles[m].cord ? 2 * std::clamp(tension[m], 0.f, 1.f) - 1 : 0.f;
     const float pull = tight > 0 ? tight : .35f * tight;
     float sum = 0, packed = 0;
     for (int i = 0; i < d.sections; ++i) {
@@ -935,6 +935,13 @@ void Solver::pack(std::span<const Pose> poses, std::span<const float> skin, std:
       for (int j = 0; j < kRestRays; ++j)
         r.radius[i * kRestRays + j] = .25f * a.radius[(i - 1) * kRestRays + j] + .5f * a.radius[i * kRestRays + j] + .25f * a.radius[(i + 1) * kRestRays + j];
     weigh(r);
+    // Muscles fill the room they find. A ligament does not, and neither do the thin straps around the eye.
+    const auto& muscle = body_.muscles[m];
+    if ((muscle.cord || muscle.slack < 0) && r.volume > muscle.volume) {
+      const float thinner = std::sqrt(muscle.volume / r.volume);
+      for (auto& q : r.radius) q *= thinner;
+      weigh(r);
+    }
   }
   solve(poses, Level::full);
   // Between two rays or two sections a small muscle may still touch a hollow of the skin: it gets thinner there.
