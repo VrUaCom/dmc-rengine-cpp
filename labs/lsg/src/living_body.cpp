@@ -21,34 +21,6 @@ Vec unit(Vec a) { const float n = norm(a); return n > 1e-6f ? a * (1 / n) : Vec{
 Vec apply(const Pose& p, Vec v) { return Vec{dot(p.row[0], v), dot(p.row[1], v), dot(p.row[2], v)} + p.move; }
 Vec undo(const Pose& p, Vec v) { v = v - p.move; return p.row[0] * v.x + p.row[1] * v.y + p.row[2] * v.z; }
 
-// Clamped cubic B-spline weights with kKnots control values.
-void spline(float t, int& first, float (&w)[4]) {
-  static constexpr int spans = kKnots - 3;
-  t = std::clamp(t, 0.f, .999999f) * spans;
-  first = static_cast<int>(t);
-  const auto knot = [](int i) { return static_cast<float>(std::clamp(i, 0, spans)); };
-  float left[4]{}, right[4]{};
-  w[0] = 1;
-  for (int j = 1; j < 4; ++j) {
-    left[j] = t - knot(first + 1 - j);
-    right[j] = knot(first + j) - t;
-    float saved = 0;
-    for (int r = 0; r < j; ++r) {
-      const float k = w[r] / (right[r + 1] + left[j - r]);
-      w[r] = saved + right[r + 1] * k;
-      saved = left[j - r] * k;
-    }
-    w[j] = saved;
-  }
-}
-void harmonics(const Bone& b, float t, float (&out)[1 + 2 * kWaves]) {
-  int first; float w[4];
-  spline(t, first, w);
-  for (int k = 0; k < 1 + 2 * kWaves; ++k) {
-    out[k] = 0;
-    for (int i = 0; i < 4; ++i) out[k] += w[i] * b.radius[first + i][k];
-  }
-}
 // Belly of a muscle between its tendons: 1 in the middle, thin at both ends.
 float belly(const Muscle& m, float s) {
   const float a = std::clamp(s / std::max(.02f, m.tendon_start + .17f), 0.f, 1.f);
@@ -63,6 +35,23 @@ float sample(const std::vector<float>& v, float x) {
   const int i = std::clamp(static_cast<int>(x), 0, static_cast<int>(v.size()) - 2);
   return std::lerp(v[i], v[i + 1], std::clamp(x - f(i), 0.f, 1.f));
 }
+// p turned with `above` and then by a share of the turn that takes it to `below`, about the centre.
+Vec turn_part(const Pose& above, const Pose& below, Vec centre, Vec p, float share) {
+  const auto column = [](const Pose& a, int c) { return c == 0 ? Vec{a.row[0].x, a.row[1].x, a.row[2].x} : c == 1 ? Vec{a.row[0].y, a.row[1].y, a.row[2].y} : Vec{a.row[0].z, a.row[1].z, a.row[2].z}; };
+  // Relative turn in the frame of the joint above.
+  float m[3][3];
+  for (int i = 0; i < 3; ++i) for (int j = 0; j < 3; ++j) m[i][j] = dot(column(above, i), column(below, j));
+  const float angle = std::acos(std::clamp(.5f * (m[0][0] + m[1][1] + m[2][2] - 1), -1.f, 1.f));
+  Vec v = p - centre;
+  const Vec raw{m[2][1] - m[1][2], m[0][2] - m[2][0], m[1][0] - m[0][1]};
+  if (angle > 1e-4f && norm(raw) > 1e-5f) {
+    const Vec k = raw * (1 / norm(raw));
+    const float a = angle * share, c = std::cos(a), s = std::sin(a);
+    v = v * c + cross(k, v) * s + k * (dot(k, v) * (1 - c));
+  }
+  const Vec at = apply(above, centre), to = apply(below, centre);
+  return at + (to - at) * share + Vec{dot(above.row[0], v), dot(above.row[1], v), dot(above.row[2], v)};
+}
 struct Detail { int sections, rays, settle; };
 Detail detail(Level level) {
   switch (level) {
@@ -73,69 +62,62 @@ Detail detail(Level level) {
 }
 }  // namespace
 
-float bone_radius(const Bone& b, float t, float angle) noexcept {
-  float h[1 + 2 * kWaves];
-  harmonics(b, t, h);
-  float r = h[0];
-  for (int k = 1; k <= kWaves; ++k) r += h[2 * k - 1] * std::cos(f(k) * angle) + h[2 * k] * std::sin(f(k) * angle);
-  return std::max(0.f, r);
-}
-// Area of a section is pi * (a0^2 + sum(ak^2 + bk^2) / 2) by Parseval's theorem.
-float bone_volume(const Bone& b) noexcept {
-  constexpr int steps = 200;
-  float sum = 0;
-  for (int i = 0; i < steps; ++i) {
-    float h[1 + 2 * kWaves];
-    harmonics(b, (f(i) + .5f) / f(steps), h);
-    float area = h[0] * h[0];
-    for (int k = 1; k < 1 + 2 * kWaves; ++k) area += .5f * h[k] * h[k];
-    sum += kPi * area;
-  }
-  return sum * b.length / steps;
-}
-
 Level level_for(float pixels_per_mm) noexcept {
   return pixels_per_mm > .8f ? Level::full : pixels_per_mm > .3f ? Level::reduced
        : pixels_per_mm > .1f ? Level::coarse : Level::skinning;
 }
 
 Solver::Solver(Body body) : body_(std::move(body)) {
-  for (const auto& b : body_.bones) {
-    auto& t = tables_.emplace_back((kAlong + 1) * kAround);
-    for (int i = 0; i <= kAlong; ++i)
-      for (int j = 0; j < kAround; ++j)
-        t[i * kAround + j] = bone_radius(b, f(i) / f(kAlong), 2 * kPi * f(j) / f(kAround));
-  }
   for (const auto& m : body_.muscles) {
     if (m.path.size() < 2 || !(m.volume > 0)) throw std::invalid_argument(m.name);
     rest_.emplace_back();
   }
 }
 
-float Solver::bone_distance(int index, Vec p) const noexcept {
+// At least this far, from the box alone: a cheap answer for bones that are not near.
+float Solver::bone_clearance(int index, Vec p) const noexcept {
   const auto& b = body_.bones[index];
-  const Vec q = undo(bone_poses_[index], p) - Vec{b.middle[0], b.middle[1], b.middle[2]};
-  const auto across = [&](int r) { return q.x * b.axes[3 * r] + q.y * b.axes[3 * r + 1] + q.z * b.axes[3 * r + 2]; };
-  const float raw = (across(0) - b.start) / b.length, t = std::clamp(raw, 0.f, 1.f);
-  const float c = t * (kCentres - 1);
-  const int i = std::min(kCentres - 2, static_cast<int>(c));
-  const float u = across(1) - std::lerp(b.centre[i][0], b.centre[i + 1][0], c - f(i));
-  const float v = across(2) - std::lerp(b.centre[i][1], b.centre[i + 1][1], c - f(i));
-  const float a = (std::atan2(v, u) / (2 * kPi) + 1) * kAround, s = t * kAlong;
-  const int j = static_cast<int>(a), k = std::min(kAlong - 1, static_cast<int>(s));
-  const auto at = [&](int y, int x) { return tables_[index][y * kAround + x % kAround]; };
-  const float r = std::lerp(std::lerp(at(k, j), at(k, j + 1), a - f(j)), std::lerp(at(k + 1, j), at(k + 1, j + 1), a - f(j)), s - f(k));
-  const float side = std::hypot(u, v) - r, end = std::abs(raw - t) * b.length;
-  return end > 0 ? std::hypot(std::max(side, 0.f), end) : side;
+  const Vec v = undo(bone_poses_[index], p) - b.middle;
+  float sum = 0;
+  const float low[3]{b.corner.x, b.corner.y, b.corner.z};
+  for (int a = 0; a < 3; ++a) {
+    // Two cells around the bone are empty.
+    const float x = dot(v, b.axes[a]), from = low[a] + 2 * b.cell, to = low[a] + f(b.size[a] - 3) * b.cell;
+    const float away = std::max({from - x, x - to, 0.f});
+    sum += away * away;
+  }
+  return std::sqrt(sum) - std::max(0.f, bone_grow_);
+}
+
+float Solver::bone_distance(int index, Vec p, Vec* outward) const noexcept {
+  const auto& pose = bone_poses_[index];
+  const float d = body_.bones[index].distance(undo(pose, p), outward) - bone_grow_;
+  if (outward) *outward = {dot(pose.row[0], *outward), dot(pose.row[1], *outward), dot(pose.row[2], *outward)};
+  return d;
 }
 
 void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::span<const float> tension) {
   const Detail d = detail(level);
   rays_ = level == Level::skinning ? 0 : d.rays;
+  bone_grow_ = genes.bone;
   bone_poses_.clear();
   for (const auto& b : body_.bones) bone_poses_.push_back(poses[b.joint]);
   shapes_.resize(body_.muscles.size());
   if (level == Level::skinning) return;
+
+  // Where a point of a path stands now.
+  const auto stand = [&](const Muscle& muscle, int i) {
+    const auto& point = muscle.path[i];
+    const Vec there = apply(poses[point.joint], point.rest);
+    if (i == 0 || i + 1 == static_cast<int>(muscle.path.size())) return there;
+    for (const auto& h : body_.hinges) {
+      if (point.joint != h.above && point.joint != h.below) continue;
+      const float x = .5f + .5f * dot(point.rest - h.centre, h.along) / h.reach;
+      if (x <= 0 || x >= 1) continue;
+      return turn_part(poses[h.above], poses[h.below], h.centre, point.rest, x * x * (3 - 2 * x));
+    }
+    return there;
+  };
 
   // Paths: a Catmull-Rom curve through points that move with the bones, resampled evenly.
   for (std::size_t m = 0; m < shapes_.size(); ++m) {
@@ -143,7 +125,7 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
     auto& shape = shapes_[m];
     std::array<Vec, 12> p;
     const int n = static_cast<int>(std::min(muscle.path.size(), p.size()));
-    for (int i = 0; i < n; ++i) p[i] = apply(poses[muscle.path[i].joint], muscle.path[i].rest);
+    for (int i = 0; i < n; ++i) p[i] = stand(muscle, i);
     std::array<Vec, 73> line;
     std::array<float, 73> run{};
     const int fine = static_cast<int>(line.size()) - 1;
@@ -232,11 +214,12 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
       for (int i = 1; i < d.sections - 1; ++i) {
         const auto& s = a.sections[i];
         for (int b = 0; b < static_cast<int>(body_.bones.size()); ++b) {
-          const float want = .62f * s.size, gap = bone_distance(b, s.centre);
+          const float want = .62f * s.size;
+          if (bone_clearance(b, s.centre) >= want) continue;
+          const float gap = bone_distance(b, s.centre);
           if (gap >= want) continue;
-          constexpr float h = .5f;
-          const Vec g = unit({bone_distance(b, s.centre + Vec{h, 0, 0}) - gap, bone_distance(b, s.centre + Vec{0, h, 0}) - gap,
-                              bone_distance(b, s.centre + Vec{0, 0, h}) - gap});
+          Vec g;
+          bone_distance(b, s.centre, &g);
           push[i] = push[i] + g * std::min(want - gap, 12.f);
         }
         for (std::size_t o = 0; o < shapes_.size(); ++o) {
@@ -331,11 +314,13 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
         }
       }
       for (int b = 0; b < static_cast<int>(body_.bones.size()); ++b) {
-        if (bone_distance(b, s.centre) > most) continue;
+        if (bone_clearance(b, s.centre) > most) continue;
+        const float open = bone_distance(b, s.centre);              // free space every ray starts with
+        if (open > most) continue;
         for (int j = 0; j < d.rays; ++j) {
           const Vec ray = s.side * cosine[j] + s.up * sine[j];
-          float r = 0;
-          for (int k = 0; k < 10 && r < limit[j]; ++k) {
+          float r = std::max(0.f, .85f * open);
+          for (int k = 1; k < 10 && open >= .15f && r < limit[j]; ++k) {
             const float gap = bone_distance(b, s.centre + ray * r);
             if (gap < .15f) break;
             r += .85f * gap;
@@ -521,7 +506,7 @@ float Solver::radius_at(const Shape& a, int i, Vec p, float& along) const noexce
   return std::lerp(a.radius[i * rays_ + j % rays_], a.radius[i * rays_ + (j + 1) % rays_], angle - f(j));
 }
 
-float Solver::muscle_distance(int index, Vec p) const noexcept {
+float Solver::muscle_distance(int index, Vec p, Vec* middle) const noexcept {
   const auto& a = shapes_[index];
   const int n = static_cast<int>(a.sections.size());
   float best = 1e18f; int k = 0;
@@ -535,6 +520,7 @@ float Solver::muscle_distance(int index, Vec p) const noexcept {
   const float r = radius_at(a, k, p, x), q = radius_at(a, o, p, y);
   const float t = std::abs(x) + std::abs(y) > 1e-5f && x * y < 0 ? std::abs(x) / (std::abs(x) + std::abs(y)) : 0;
   const Vec c = a.sections[k].centre + (a.sections[o].centre - a.sections[k].centre) * t;
+  if (middle) *middle = c;
   return norm(p - c) - std::lerp(r, q, t);
 }
 
@@ -548,28 +534,40 @@ float Solver::distance(Vec p) const noexcept {
 float Solver::under(const Skin& skin, int v, Vec p, float fill) const noexcept {
   const int muscles = static_cast<int>(shapes_.size());
   std::array<float, Skin::kNear> d{};
+  std::array<Vec, Skin::kNear> middle{};
+  std::array<int, Skin::kNear> id{};
   int count = 0;
-  float best = 1e9f;
   for (int k = 0; k < Skin::kNear; ++k) {
     const int i = skin.near[static_cast<std::size_t>(v * Skin::kNear + k)];
     if (i < 0) break;
-    d[count] = i < muscles ? muscle_distance(i, p) : bone_distance(i - muscles, p);
-    best = std::min(best, d[count++]);
+    id[count] = i;
+    d[count] = i < muscles ? muscle_distance(i, p, &middle[count]) : bone_distance(i - muscles, p);
+    ++count;
   }
+  if (!count) return 1e9f;
+  // Bundles of a wide muscle are joined by a sheet: a rounded cone between their nearest sections.
+  const auto single = d;
+  for (int i = 0; i < count; ++i)
+    for (int j = 0; j < count; ++j) {
+      if (id[j] != id[i] + 1 || id[j] >= muscles || !body_.muscles[id[i]].fan || body_.muscles[id[i]].fan != body_.muscles[id[j]].fan) continue;
+      const Vec e = middle[j] - middle[i];
+      const float t = std::clamp(dot(p - middle[i], e) / std::max(1e-6f, dot(e, e)), 0.f, 1.f);
+      const float a = norm(p - middle[i]) - single[i], b = norm(p - middle[j]) - single[j];
+      const float sheet = norm(p - middle[i] - e * t) - std::lerp(a, b, t);
+      d[i] = std::min(d[i], sheet); d[j] = std::min(d[j], sheet);
+    }
+  float best = d[0];
+  for (int k = 1; k < count; ++k) best = std::min(best, d[k]);
   float sum = 0;
   for (int k = 0; k < count; ++k) sum += std::exp((best - d[k]) / fill);
-  return count ? best - fill * std::log(sum) : best;
-}
-
-namespace {
-float fill_of(float fat) { return 3.f * std::clamp(fat, .25f, 3.f); }
+  return best - fill * std::log(sum);
 }
 
 Skin Solver::bind(std::span<const float> skin, std::span<const int> tri, float reach) const {
   Skin out;
   const int n = static_cast<int>(skin.size() / 3), muscles = static_cast<int>(shapes_.size());
   out.near.assign(static_cast<std::size_t>(n * Skin::kNear), -1);
-  out.fat.resize(n); out.hold.resize(n); out.first.assign(n + 1, 0);
+  out.fat.resize(n); out.fill.resize(n); out.hold.resize(n); out.first.assign(n + 1, 0);
   for (int v = 0; v < n; ++v) {
     const Vec p{skin[3 * v], skin[3 * v + 1], skin[3 * v + 2]};
     std::vector<std::pair<float, int>> d;
@@ -579,7 +577,8 @@ Skin Solver::bind(std::span<const float> skin, std::span<const int> tri, float r
     const float best = d.empty() ? 1e9f : d[0].first;
     for (int k = 0; k < Skin::kNear && k < static_cast<int>(d.size()); ++k)
       if (d[k].first < best + 25 && d[k].first < reach + 25) out.near[v * Skin::kNear + k] = static_cast<std::int16_t>(d[k].second);
-    out.fat[v] = under(out, v, p, fill_of(1));
+    out.fill[v] = std::clamp(.4f * best, 2.f, 12.f);
+    out.fat[v] = under(out, v, p, out.fill[v]);
     out.hold[v] = std::clamp((reach - best) / (.4f * reach), 0.f, 1.f);
   }
   std::vector<std::pair<int, int>> links;
@@ -589,16 +588,22 @@ Skin Solver::bind(std::span<const float> skin, std::span<const int> tri, float r
   links.erase(std::unique(links.begin(), links.end()), links.end());
   for (const auto& [a, b] : links) { ++out.first[a + 1]; out.edges.push_back(b); }
   for (int v = 0; v < n; ++v) out.first[v + 1] += out.first[v];
-  // The edge of the region fades in softly.
-  std::vector<float> soft = out.hold;
-  for (int pass = 0; pass < 2; ++pass) {
+  // The edge of the region fades out over about 40 mm, whatever the size of the triangles.
+  const std::vector<float> hard = out.hold;
+  for (int sweep = 0; sweep < 40; ++sweep)
     for (int v = 0; v < n; ++v) {
-      float sum = out.hold[v]; int count = 1;
-      for (int e = out.first[v]; e < out.first[v + 1]; ++e) { sum += out.hold[out.edges[e]]; ++count; }
-      soft[v] = out.hold[v] > 0 ? std::min(out.hold[v], sum / f(count)) : 0;
+      if (out.near[v * Skin::kNear] < 0) { out.hold[v] = 0; continue; }
+      const int from = out.first[v], to = out.first[v + 1];
+      float sum = hard[v], weight = 1;
+      for (int e = from; e < to; ++e) {
+        const int o = out.edges[e];
+        const float x = skin[3 * v] - skin[3 * o], y = skin[3 * v + 1] - skin[3 * o + 1], z = skin[3 * v + 2] - skin[3 * o + 2];
+        const float w = std::min(40.f, 625.f / std::max(4.f, x * x + y * y + z * z)) / f(to - from);
+        sum += w * out.hold[o]; weight += w;
+      }
+      out.hold[v] = sum / weight;
     }
-    out.hold.swap(soft);
-  }
+  for (auto& h : out.hold) h = h > .97f ? 1.f : std::clamp(1.25f * h - .2125f, 0.f, 1.f);
   out.even = out.fat;
   std::vector<float> next = out.even;
   for (int pass = 0; pass < 12; ++pass) {
@@ -633,18 +638,22 @@ void Solver::cover(const Skin& skin, std::span<float> x, std::span<const float> 
       weight += w;
     }
     const float fat = genes.fat * sum / weight;
-    layer[v] = std::max(1.f, std::lerp(skin.fat[v], skin.even[v], genes.definition) * fat);
-    fill[v] = fill_of(fat);
+    const float show = genes.definition * skin.hold[v] * skin.hold[v];    // no ridge where the region ends
+    layer[v] = std::max(1.f, std::lerp(skin.fat[v], skin.even[v], show) * fat);
+    fill[v] = skin.fill[v] * std::lerp(1.f, .5f, show) * std::clamp(fat, .25f, 3.f);
   }
   // Directions evened out over the neighbours, so that skin in a crease does not cross itself.
   std::vector<Vec> way(n), base(n);
-  std::vector<float> room(skin.edges.size());
+  std::vector<float> room(skin.edges.size()), pull(skin.edges.size());
   for (const int v : held) {
     base[v] = at(x, v);
     Vec sum = at(normals, v);
     for (int e = skin.first[v]; e < skin.first[v + 1]; ++e) {
       sum = sum + at(normals, skin.edges[e]);
-      room[e] = .6f * norm(at(x, skin.edges[e]) - base[v]);
+      const float length = norm(at(x, skin.edges[e]) - base[v]);
+      room[e] = .6f * length;
+      const float spread = 5 + 1.2f * std::min(layer[v], 24.f) * (1 - .7f * genes.definition);
+      pull[e] = std::min(30.f, spread * spread / std::max(length * length, 4.f)) / f(skin.first[v + 1] - skin.first[v]);
     }
     way[v] = sum * (1 / std::max(norm(sum), 1e-6f));
   }
@@ -653,16 +662,18 @@ void Solver::cover(const Skin& skin, std::span<float> x, std::span<const float> 
   for (int round = 0; round < rounds; ++round) {
     for (const int v : held) {
       const float miss = layer[v] - under(skin, v, base[v] + way[v] * move[v], fill[v]);
-      move[v] = std::clamp(move[v] + miss * skin.hold[v], sink, rise);
+      move[v] = std::clamp((move[v] + miss) * skin.hold[v], sink, rise);
     }
-    // Skin is one sheet: a vertex follows its neighbours a little...
-    for (const int v : held) {
-      float sum = 0; const int from = skin.first[v], to = skin.first[v + 1];
-      for (int e = from; e < to; ++e) sum += move[skin.edges[e]];
-      next[v] = to > from ? std::lerp(move[v], sum / f(to - from), .35f) : move[v];
-    }
-    move.swap(next);
-    // ...and stretches only so far from them. This is what keeps it from tearing into folds.
+    // Skin and fat are one elastic sheet: it minimises the miss plus its own bending over a length that
+    // grows with the fat. The length is in mm, so finer triangles give the same shape, only smoother.
+    next = move;
+    for (int sweep = 0; sweep < 8; ++sweep)
+      for (const int v : held) {
+        float sum = next[v], weight = 1;
+        for (int e = skin.first[v]; e < skin.first[v + 1]; ++e) { sum += pull[e] * move[skin.edges[e]]; weight += pull[e]; }
+        move[v] = sum / weight;
+      }
+    // It stretches only so far between neighbours. This is what keeps it from tearing into folds.
     for (int pass = 0; pass < 4; ++pass)
       for (const int v : held) {
         float low = -1e9f, high = 1e9f;
@@ -706,7 +717,7 @@ void Solver::cover(const Skin& skin, std::span<float> x, std::span<const float> 
 }
 
 Dna::Dna(const Body& body) {
-  genes_ = {{"muscle", "body", .5f, 1.8f, 1}, {"fat", "body", .2f, 3, 1}, {"definition", "body", 0, 1, 0}};
+  genes_ = {{"muscle", "body", .5f, 1.8f, 1}, {"fat", "body", .2f, 3, 1}, {"definition", "body", 0, 1, 0}, {"bone", "body", -2, 4, 0}};
   std::vector<const char*> groups;
   for (const auto& m : body.muscles) {
     std::size_t g = 0;
@@ -735,9 +746,9 @@ int Dna::find(const char* name) const noexcept {
 Genes Dna::read() noexcept {
   for (std::size_t m = 0; m < group_.size(); ++m) {
     const auto g = static_cast<std::size_t>(group_[m]), n = static_cast<std::size_t>(groups_);
-    muscles_[m] = values_[3 + g] * values_[3 + 2 * n + m];
-    fats_[m] = values_[3 + n + g];
+    muscles_[m] = values_[4 + g] * values_[4 + 2 * n + m];
+    fats_[m] = values_[4 + n + g];
   }
-  return {values_[0], values_[1], values_[2], muscles_, fats_};
+  return {values_[0], values_[1], values_[2], muscles_, fats_, values_[3]};
 }
 }  // namespace rengine::lsg::living

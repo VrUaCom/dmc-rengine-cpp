@@ -16,7 +16,9 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_library(rengine_lsg_core STATIC
   src/genome.cpp
   src/fascia.cpp
+  src/bone_field.cpp
   src/living_body.cpp
+  src/skin_refine.cpp
   src/living_leg.cpp
   src/character_registry.cpp
   src/character_gpu_state.cpp
@@ -53,7 +55,7 @@ if(RENGINE_LSG_BUILD_TESTS AND NOT ANDROID)
   add_executable(lsg_living_body_tests tests/living_body_tests.cpp)
   target_link_libraries(lsg_living_body_tests PRIVATE rengine_lsg_core)
   target_compile_options(lsg_living_body_tests PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
-  add_test(NAME lsg_living_body_tests COMMAND lsg_living_body_tests ${CMAKE_CURRENT_SOURCE_DIR}/asg/ada.json)
+  add_test(NAME lsg_living_body_tests COMMAND lsg_living_body_tests ${CMAKE_CURRENT_SOURCE_DIR}/asg/ada.json ${CMAKE_CURRENT_SOURCE_DIR}/body/ada.bones)
   add_executable(rengine_lsg_tests tests/lsg_tests.cpp)
   target_include_directories(rengine_lsg_tests PRIVATE tests)
   target_link_libraries(rengine_lsg_tests PRIVATE rengine_lsg_core)

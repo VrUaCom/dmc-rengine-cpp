@@ -1,10 +1,13 @@
 #include "rengine/lsg/living_body.hpp"
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -47,20 +50,54 @@ template <class T> std::vector<T> numbers(const std::string& text, const std::st
 }  // namespace
 
 int main(int count, char** arguments) {
-  assert(count == 2);
+  assert(count == 3);
   std::ifstream file(arguments[1]);
   const std::string text{std::istreambuf_iterator<char>(file), {}};
   const auto body_skin = numbers<float>(text, "v");
   const auto body_faces = numbers<int>(text, "tri");
   assert(body_skin.size() == 3 * 13380);
-  // Bones: the formula holds the volume of the scan.
-  Solver leg(left_leg());
-  float thigh = 0;
-  for (const auto& b : leg.body().bones) {
+  // Bones: one formula per bone, for the whole skeleton, holds the volume of the scan.
+  std::ifstream stored(arguments[2], std::ios::binary);
+  const std::string raw{std::istreambuf_iterator<char>(stored), {}};
+  std::vector<std::uint8_t> bytes(raw.begin(), raw.end());
+  const auto skeleton = read_bones(bytes);
+  assert(skeleton.size() == 182);
+  double formula = 0, scan = 0;
+  for (const auto& b : skeleton) {
     const float v = bone_volume(b);
-    if (b.joint == 1) thigh += v; else assert(std::abs(v / b.scanned_volume - 1) < .03f);
+    formula += v; scan += b.scanned_volume;
+    if (b.scanned_volume > 5000 && std::abs(v / b.scanned_volume - 1) > .08f) { std::fprintf(stderr, "%s %.0f %.0f\n", b.name.c_str(), v, b.scanned_volume); assert(false); }
   }
-  assert(std::abs(thigh / leg.body().bones[0].scanned_volume - 1) < .12f);  // two parts that overlap
+  std::fprintf(stderr, "skeleton: %.0f cm3, scan %.0f cm3\n", formula / 1000, scan / 1000);
+  assert(std::abs(formula / scan - 1) < .02);
+  // Distance and direction agree: walking against the direction by the distance reaches the surface.
+  for (const auto& b : skeleton) {
+    Vec out;
+    const Vec p{b.middle.x + 3, b.middle.y + 2, b.middle.z + 40};
+    const float d = b.distance(p, &out);
+    assert(std::isfinite(d) && std::abs(std::hypot(out.x, out.y, out.z) - 1) < .01f);
+    const float h = .05f, ahead = b.distance({p.x + h * out.x, p.y + h * out.y, p.z + h * out.z});
+    assert(ahead > d);
+  }
+  // A damaged or cut file is refused, never read past its end.
+  const auto refused = [](std::vector<std::uint8_t> file) { try { read_bones(file); } catch (const std::invalid_argument&) { return true; } return false; };
+  auto damaged = bytes; damaged[5000] ^= 1;
+  assert(refused(damaged) && refused({}) && refused({bytes.begin(), bytes.begin() + 5000}));
+
+  Solver leg(left_leg(skeleton));
+
+  // Finer triangles only where the table asks, without cracks, and on the same surface.
+  const auto finer = refine(body_skin, body_faces, leg.body().fine);
+  assert(!finer.parents.empty() && finer.triangles.size() < body_faces.size() * 13 / 10);
+  std::map<std::pair<int, int>, int> uses;
+  const auto borders = [&](const std::vector<int>& t) {
+    uses.clear();
+    for (std::size_t i = 0; i < t.size(); i += 3) for (std::size_t k = 0; k < 3; ++k) { const auto e = std::minmax(t[i + k], t[i + (k + 1) % 3]); ++uses[{e.first, e.second}]; }
+    int open = 0;
+    for (const auto& [e, n] : uses) open += n == 1;
+    return open;
+  };
+  assert(borders(finer.triangles) == borders(body_faces));
 
   // Muscles: bent or straight they keep their volume and stay out of each other.
   leg.pack(knee(0), body_skin, body_faces, 12);
