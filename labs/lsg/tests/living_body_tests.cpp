@@ -83,6 +83,53 @@ int main(int count, char** arguments) {
   leg.solve(knee(.3f), Level::full); leg.solve(knee(1.5f), Level::full);
   assert(once == leg.shapes()[0].radius);
 
+  // Genes: each number changes its own part of the body, and the skin follows.
+  {
+    leg.solve(knee(0), Level::full);
+    const auto link = leg.bind(body_skin, body_faces);
+    std::vector<float> out(body_skin.size());                   // normals of the resting skin
+    for (std::size_t t = 0; t < body_faces.size(); t += 3) {
+      const auto at = [&](int k, int c) { return body_skin[static_cast<std::size_t>(3 * body_faces[t + static_cast<std::size_t>(k)] + c)]; };
+      const Vec a{at(1, 0) - at(0, 0), at(1, 1) - at(0, 1), at(1, 2) - at(0, 2)}, b{at(2, 0) - at(0, 0), at(2, 1) - at(0, 1), at(2, 2) - at(0, 2)};
+      const float n[3]{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+      for (int k = 0; k < 3; ++k) for (int c = 0; c < 3; ++c) out[static_cast<std::size_t>(3 * body_faces[t + static_cast<std::size_t>(k)] + c)] += n[c];
+    }
+    for (std::size_t v = 0; v < out.size(); v += 3) {
+      const float l = std::max(1e-6f, std::hypot(out[v], out[v + 1], out[v + 2]));
+      for (std::size_t c = 0; c < 3; ++c) out[v + c] /= l;
+    }
+    Dna dna(leg.body());
+    const auto fat_over_skin = [&] {                             // mean fat with the present genes
+      const auto genes = dna.read();
+      leg.solve(knee(0), Level::full, genes);
+      auto now = body_skin;
+      leg.cover(link, now, out, genes);
+      double sum = 0; int n = 0;
+      for (std::size_t v = 0; v < link.hold.size(); ++v)
+        if (link.hold[v] > .9f) { sum += leg.distance({now[3 * v], now[3 * v + 1], now[3 * v + 2]}); ++n; }
+      assert(n > 300);
+      return sum / n;
+    };
+    const auto cut = [&](const char* name) {
+      for (std::size_t m = 0; m < leg.body().muscles.size(); ++m) if (std::string(name) == leg.body().muscles[m].name) return leg.shapes()[m].volume;
+      return 0.f;
+    };
+    const double normal = fat_over_skin();
+    const float front = cut("rectus femoris"), calf = cut("soleus");
+    dna.set(dna.find("fat"), .5f);
+    const double lean = fat_over_skin();
+    dna.set(dna.find("fat"), 2);
+    const double thick = fat_over_skin();
+    std::fprintf(stderr, "fat: %.1f mm lean, %.1f normal, %.1f thick\n", lean, normal, thick);
+    assert(lean < .65 * normal && thick > 1.6 * normal);
+    dna.set(dna.find("fat"), 1);
+    dna.set(dna.find("quadriceps"), 1.4f);
+    fat_over_skin();
+    assert(cut("rectus femoris") > 1.25f * front && std::abs(cut("soleus") / calf - 1) < .03f);
+    dna.set(dna.find("quadriceps"), 99);                          // held inside its range
+    assert(dna.get(dna.find("quadriceps")) == 1.8f && dna.find("wing") == -1);
+  }
+
   // Levels: farther away means fewer sections, and at last none.
   assert(level_for(2) == Level::full && level_for(.5f) == Level::reduced && level_for(.2f) == Level::coarse && level_for(.02f) == Level::skinning);
   for (const auto level : {Level::reduced, Level::coarse}) {

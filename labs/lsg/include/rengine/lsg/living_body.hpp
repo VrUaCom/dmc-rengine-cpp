@@ -40,6 +40,7 @@ struct Muscle {
   float volume;                                 // mm3; sets the share of space when packed
   std::vector<Point> path;                      // origin, guides, insertion
   float tendon_start, tendon_end;               // share of the length without a belly
+  const char* group{""};                        // muscles that one gene can change together
 };
 
 struct Body { std::vector<Bone> bones; std::vector<Muscle> muscles; };
@@ -58,14 +59,38 @@ struct Shape {                                  // one muscle in the current pos
 };
 
 struct Skin {                                   // links of skin vertices to what lies beneath
-  static constexpr int kNear = 4;
-  std::vector<std::int16_t> muscle;             // vertices x kNear, -1 for none
-  std::vector<float> fat;                       // rest distance to the muscles and bones
+  static constexpr int kNear = 6;
+  std::vector<std::int16_t> near;               // vertices x kNear: muscles, then bones; -1 for none
+  std::vector<float> fat;                       // thickness of the fat at rest
+  std::vector<float> even;                      // the same, evened out over the neighbourhood
   std::vector<float> hold;                      // 0 outside the region, 1 inside
   std::vector<int> first, edges;                // neighbours of each vertex
 };
 
-struct Genes { float muscle{1}, fat{1}; };
+struct Genes {
+  float muscle{1}, fat{1};
+  float definition{0};                          // 0: fat hides the relief as at rest; 1: an even layer that shows it
+  std::span<const float> muscles{}, fats{};     // per muscle: its size, and the fat over it; empty for 1
+};
+
+// The editable side: one flat list of numbers with names. An editor, such as a DNA helix, changes
+// only these values; everything else follows from them.
+struct Gene { const char* name; const char* group; float low, high, normal; };
+class Dna {
+public:
+  explicit Dna(const Body&);
+  std::span<const Gene> genes() const noexcept { return genes_; }
+  float get(int gene) const { return values_.at(static_cast<std::size_t>(gene)); }
+  void set(int gene, float value);              // held inside the range of the gene
+  int find(const char* name) const noexcept;    // -1 when there is none
+  Genes read() noexcept;                        // valid until the next change of this Dna
+
+private:
+  std::vector<Gene> genes_;
+  std::vector<float> values_, muscles_, fats_;
+  std::vector<int> group_;                      // group of each muscle
+  int groups_{};
+};
 
 class Solver {
 public:
@@ -82,7 +107,7 @@ public:
 
   // Call after solving the rest pose. Triangles give the neighbours.
   Skin bind(std::span<const float> skin, std::span<const int> triangles, float reach = 45) const;
-  // Moves already posed skin so that it keeps its fat over the muscles.
+  // Stretches already posed skin over the muscles, with the layer of fat between them.
   void cover(const Skin&, std::span<float> skin, std::span<const float> normals, Genes genes = {}) const;
 
   const Body& body() const noexcept { return body_; }
@@ -90,6 +115,8 @@ public:
   int rays() const noexcept { return rays_; }
 
 private:
+  // Distance to what lies under a skin vertex; fat fills the grooves between muscles.
+  float under(const Skin&, int vertex, Vec p, float fill) const noexcept;
   float radius_at(const Shape&, int section, Vec p, float& along) const noexcept;
   Body body_;
   std::vector<std::vector<float>> tables_;       // bone radius on a grid

@@ -1,6 +1,7 @@
 #include "rengine/lsg/living_body.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <numbers>
 #include <stdexcept>
 
@@ -177,8 +178,9 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
       s.area = (rest.area.empty() ? full : sample(rest.area, at * (kRestSections - 1))) * (1 + pull * (.9f * full - .35f));
       packed += s.area * share;
     }
-    shape.target = (rest.area.empty() ? muscle.volume : rest.volume) * genes.muscle;
-    const float thick = std::sqrt(shape.rest_length / shape.length * genes.muscle);
+    const float grown = genes.muscle * (m < genes.muscles.size() ? genes.muscles[m] : 1.f);
+    shape.target = (rest.area.empty() ? muscle.volume : rest.volume) * grown;
+    const float thick = std::sqrt(shape.rest_length / shape.length * grown);
     const float rest_step = shape.rest_length / f(d.sections - 1);
     for (auto& s : shape.sections) {
       s.size = std::sqrt(s.size * muscle.volume / (sum * rest_step) / kPi) * thick;
@@ -252,6 +254,7 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
   }
   bounds();
 
+  const float corner = 1 + 3.f / f(d.rays);
   for (std::size_t m = 0; m < shapes_.size(); ++m) {
     auto& a = shapes_[m];
     // The frame turns with the bone the muscle starts from, so its packed shape turns with it.
@@ -341,6 +344,11 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
         }
       }
       // Fill what is left until the section has its area.
+      // Muscle is soft: it does not end in a thin spike where neighbours leave a corner free.
+      for (int turn = 0; turn < 2; ++turn) {
+        for (int j = 0; j < 2 * d.rays; ++j) limit[(j + 1) % d.rays] = std::min(limit[(j + 1) % d.rays], corner * limit[j % d.rays] + 1);
+        for (int j = 2 * d.rays; j > 0; --j) limit[(j - 1) % d.rays] = std::min(limit[(j - 1) % d.rays], corner * limit[j % d.rays] + 1);
+      }
       const auto area = [&](float cap) {
         float sum = 0;
         for (int j = 0; j < d.rays; ++j) { const int n = (j + 1) % d.rays; sum += std::min(cap * grow[j], limit[j]) * std::min(cap * grow[n], limit[n]); }
@@ -357,6 +365,26 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
     }
   }
   if (level != Level::full) return;
+  // The fascia pushes: a tendon whose middle ended up inside a larger muscle slides to its surface.
+  for (std::size_t m = 0; m < shapes_.size(); ++m) {
+    auto& a = shapes_[m];
+    std::array<Vec, 24> push{};
+    for (int i = 1; i < d.sections - 1; ++i) {
+      const auto& s = a.sections[i];
+      for (std::size_t o = 0; o < shapes_.size(); ++o) {
+        if (o == m || apart(a, shapes_[o])) continue;
+        Vec q; float size = 0;
+        const float gap = closest(shapes_[o], s.centre, q, size);
+        if (size < s.size || gap > 3 * size + 5 || gap < 1e-3f) continue;
+        const float depth = muscle_distance(static_cast<int>(o), s.centre);
+        if (depth < 1) push[i] = push[i] + (s.centre - q) * ((1 - depth) / gap);
+      }
+    }
+    for (int i = 1; i < d.sections - 1; ++i) {
+      const Vec side = (push[i - 1] + push[i + 1]) * .5f;           // the path stays smooth
+      a.sections[i].centre = a.sections[i].centre + (norm(side) > norm(push[i]) ? (side + push[i]) * .5f : push[i]);
+    }
+  }
   // Paths that cross at an angle can still cut a corner. Pull those points back to the neighbour's
   // finished surface, one muscle after another, so that a pair never retreats twice.
   for (std::size_t m = 0; m < shapes_.size(); ++m) {
@@ -395,6 +423,49 @@ void Solver::pack(std::span<const Pose> poses, std::span<const float> skin, std:
   wall_.clear();
   solve(poses, Level::full);
   const auto point = [&](int i) { return Vec{skin[3 * i], skin[3 * i + 1], skin[3 * i + 2]}; };
+  // A path drawn too close to the skin would leave no room for its muscle: move it deeper.
+  std::vector<Vec> outward(skin.size() / 3);
+  for (std::size_t t = 0; t + 2 < tri.size(); t += 3) {
+    const Vec a = point(tri[t]), n = cross(point(tri[t + 1]) - a, point(tri[t + 2]) - a);
+    for (int k = 0; k < 3; ++k) outward[tri[t + k]] = outward[tri[t + k]] + n;
+  }
+  for (auto& n : outward) n = n * (1 / std::max(norm(n), 1e-6f));
+  for (int pass = 0; pass < 6; ++pass) {
+    bool moved = false;
+    for (std::size_t m = 0; m < shapes_.size(); ++m) {
+      auto& path = body_.muscles[m].path;
+      std::vector<Vec> push(path.size());
+      std::vector<Vec> place(path.size());
+      for (std::size_t k = 0; k < path.size(); ++k) {
+        const auto& pose = poses[path[k].joint];
+        const Vec q = path[k].rest;
+        place[k] = Vec{dot(pose.row[0], q), dot(pose.row[1], q), dot(pose.row[2], q)} + pose.move;
+      }
+      for (const auto& s : shapes_[m].sections) {
+        float best = 1e18f; int v = 0;
+        for (std::size_t i = 0; i < outward.size(); ++i) {
+          const Vec d = point(static_cast<int>(i)) - s.centre;
+          if (const float q = dot(d, d); q < best) { best = q; v = static_cast<int>(i); }
+        }
+        const float inside = dot(point(v) - s.centre, outward[v]), need = .6f * fat + .6f * std::min(s.size, 20.f);
+        if (inside >= need) continue;
+        std::size_t k = 0;
+        for (std::size_t i = 1; i < path.size(); ++i) if (norm(place[i] - s.centre) < norm(place[k] - s.centre)) k = i;
+        const Vec deeper = outward[v] * (inside - need);
+        if (norm(deeper) > norm(push[k])) push[k] = deeper;
+      }
+      for (std::size_t k = 0; k < path.size(); ++k) {
+        if (norm(push[k]) < .2f) continue;
+        const auto& row = poses[path[k].joint].row;
+        const Vec d = push[k] * .7f;
+        path[k].rest = path[k].rest + row[0] * d.x + row[1] * d.y + row[2] * d.z;
+        moved = true;
+      }
+      rest_[m] = {};
+    }
+    if (!moved) break;
+    solve(poses, Level::full);
+  }
   std::vector<float> wall(shapes_.size() * kRestSections * kRestRays, 1e9f);
   for (std::size_t m = 0; m < shapes_.size(); ++m)
     for (int i = 0; i < kRestSections; ++i) {
@@ -474,68 +545,199 @@ float Solver::distance(Vec p) const noexcept {
   return best;
 }
 
+float Solver::under(const Skin& skin, int v, Vec p, float fill) const noexcept {
+  const int muscles = static_cast<int>(shapes_.size());
+  std::array<float, Skin::kNear> d{};
+  int count = 0;
+  float best = 1e9f;
+  for (int k = 0; k < Skin::kNear; ++k) {
+    const int i = skin.near[static_cast<std::size_t>(v * Skin::kNear + k)];
+    if (i < 0) break;
+    d[count] = i < muscles ? muscle_distance(i, p) : bone_distance(i - muscles, p);
+    best = std::min(best, d[count++]);
+  }
+  float sum = 0;
+  for (int k = 0; k < count; ++k) sum += std::exp((best - d[k]) / fill);
+  return count ? best - fill * std::log(sum) : best;
+}
+
+namespace {
+float fill_of(float fat) { return 3.f * std::clamp(fat, .25f, 3.f); }
+}
+
 Skin Solver::bind(std::span<const float> skin, std::span<const int> tri, float reach) const {
   Skin out;
-  const int n = static_cast<int>(skin.size() / 3);
-  out.muscle.assign(n * Skin::kNear, -1); out.fat.resize(n); out.hold.resize(n); out.first.assign(n + 1, 0);
+  const int n = static_cast<int>(skin.size() / 3), muscles = static_cast<int>(shapes_.size());
+  out.near.assign(static_cast<std::size_t>(n * Skin::kNear), -1);
+  out.fat.resize(n); out.hold.resize(n); out.first.assign(n + 1, 0);
   for (int v = 0; v < n; ++v) {
     const Vec p{skin[3 * v], skin[3 * v + 1], skin[3 * v + 2]};
     std::vector<std::pair<float, int>> d;
-    for (int m = 0; m < static_cast<int>(shapes_.size()); ++m) d.emplace_back(muscle_distance(m, p), m);
+    for (int m = 0; m < muscles; ++m) d.emplace_back(muscle_distance(m, p), m);
+    for (int b = 0; b < static_cast<int>(body_.bones.size()); ++b) d.emplace_back(bone_distance(b, p), muscles + b);
     std::sort(d.begin(), d.end());
-    float best = d.empty() ? 1e9f : d[0].first;
+    const float best = d.empty() ? 1e9f : d[0].first;
     for (int k = 0; k < Skin::kNear && k < static_cast<int>(d.size()); ++k)
-      if (d[k].first < reach + 25) out.muscle[v * Skin::kNear + k] = static_cast<std::int16_t>(d[k].second);
-    for (int b = 0; b < static_cast<int>(body_.bones.size()); ++b) best = std::min(best, bone_distance(b, p));
-    out.fat[v] = best;
+      if (d[k].first < best + 25 && d[k].first < reach + 25) out.near[v * Skin::kNear + k] = static_cast<std::int16_t>(d[k].second);
+    out.fat[v] = under(out, v, p, fill_of(1));
     out.hold[v] = std::clamp((reach - best) / (.4f * reach), 0.f, 1.f);
   }
   std::vector<std::pair<int, int>> links;
-  for (std::size_t f = 0; f + 2 < tri.size(); f += 3)
-    for (int k = 0; k < 3; ++k) { const int a = tri[f + k], b = tri[f + (k + 1) % 3]; links.emplace_back(a, b); links.emplace_back(b, a); }
+  for (std::size_t t = 0; t + 2 < tri.size(); t += 3)
+    for (int k = 0; k < 3; ++k) { const int a = tri[t + k], b = tri[t + (k + 1) % 3]; links.emplace_back(a, b); links.emplace_back(b, a); }
   std::sort(links.begin(), links.end());
   links.erase(std::unique(links.begin(), links.end()), links.end());
   for (const auto& [a, b] : links) { ++out.first[a + 1]; out.edges.push_back(b); }
   for (int v = 0; v < n; ++v) out.first[v + 1] += out.first[v];
+  // The edge of the region fades in softly.
+  std::vector<float> soft = out.hold;
+  for (int pass = 0; pass < 2; ++pass) {
+    for (int v = 0; v < n; ++v) {
+      float sum = out.hold[v]; int count = 1;
+      for (int e = out.first[v]; e < out.first[v + 1]; ++e) { sum += out.hold[out.edges[e]]; ++count; }
+      soft[v] = out.hold[v] > 0 ? std::min(out.hold[v], sum / f(count)) : 0;
+    }
+    out.hold.swap(soft);
+  }
+  out.even = out.fat;
+  std::vector<float> next = out.even;
+  for (int pass = 0; pass < 12; ++pass) {
+    for (int v = 0; v < n; ++v) {
+      if (out.hold[v] <= 0) continue;
+      float sum = out.even[v]; int count = 1;
+      for (int e = out.first[v]; e < out.first[v + 1]; ++e)
+        if (const int o = out.edges[e]; out.hold[o] > 0) { sum += out.even[o]; ++count; }
+      next[v] = sum / f(count);
+    }
+    out.even.swap(next);
+  }
   return out;
 }
 
 void Solver::cover(const Skin& skin, std::span<float> x, std::span<const float> normals, Genes genes) const {
   if (rays_ == 0) return;
-  const int n = static_cast<int>(skin.fat.size());
-  const std::vector<float> base(x.begin(), x.end());
-  std::vector<float> move(n), next(n);
-  // Fat bridges the gaps between muscles, so skin is pushed out freely but sinks only a little.
-  constexpr float sink = -5, rise = 26;
-  const int rounds = rays_ >= kMaxRays ? 4 : 2, wide = 6 + static_cast<int>(6 * genes.fat);
-  const auto smooth = [&](int passes) {
-    for (int pass = 0; pass < passes; ++pass) {
-      for (int v = 0; v < n; ++v) {
-        float sum = move[v]; int count = 1;
-        for (int e = skin.first[v]; e < skin.first[v + 1]; ++e) { sum += move[skin.edges[e]]; ++count; }
-        next[v] = sum / f(count);
-      }
-      move.swap(next);
+  const int n = static_cast<int>(skin.fat.size()), muscles = static_cast<int>(shapes_.size());
+  const auto at = [](std::span<const float> a, int v) { return Vec{a[3 * v], a[3 * v + 1], a[3 * v + 2]}; };
+  // How thick the fat should be over every vertex.
+  std::vector<int> held;
+  std::vector<float> layer(n), fill(n), move(n), next(n);
+  for (int v = 0; v < n; ++v) {
+    if (skin.hold[v] <= 0 || skin.near[v * Skin::kNear] < 0) continue;
+    held.push_back(v);
+    float sum = 0, weight = 0;
+    for (int k = 0; k < Skin::kNear; ++k) {
+      const int m = skin.near[v * Skin::kNear + k];
+      if (m < 0) break;
+      const float w = 1.f / f(1 + k);
+      sum += w * (m < static_cast<int>(genes.fats.size()) && m < muscles ? genes.fats[m] : 1.f);
+      weight += w;
     }
-  };
+    const float fat = genes.fat * sum / weight;
+    layer[v] = std::max(1.f, std::lerp(skin.fat[v], skin.even[v], genes.definition) * fat);
+    fill[v] = fill_of(fat);
+  }
+  // Directions evened out over the neighbours, so that skin in a crease does not cross itself.
+  std::vector<Vec> way(n), base(n);
+  std::vector<float> room(skin.edges.size());
+  for (const int v : held) {
+    base[v] = at(x, v);
+    Vec sum = at(normals, v);
+    for (int e = skin.first[v]; e < skin.first[v + 1]; ++e) {
+      sum = sum + at(normals, skin.edges[e]);
+      room[e] = .6f * norm(at(x, skin.edges[e]) - base[v]);
+    }
+    way[v] = sum * (1 / std::max(norm(sum), 1e-6f));
+  }
+  constexpr float sink = -20, rise = 40;
+  const int rounds = rays_ >= kMaxRays ? 5 : 3;
   for (int round = 0; round < rounds; ++round) {
-    const bool last = round == rounds - 1;
-    for (int v = 0; v < n; ++v) {
-      if (skin.hold[v] <= 0) continue;
-      const Vec p{x[3 * v], x[3 * v + 1], x[3 * v + 2]};
-      float best = 1e9f;
-      for (int k = 0; k < Skin::kNear; ++k)
-        if (const int m = skin.muscle[v * Skin::kNear + k]; m >= 0) best = std::min(best, muscle_distance(m, p));
-      for (int b = 0; b < static_cast<int>(body_.bones.size()); ++b) best = std::min(best, bone_distance(b, p));
-      if (best > 1e8f) continue;
-      const float fat = skin.fat[v] * genes.fat;
-      // The last round only lifts skin that a muscle still touches.
-      const float miss = last ? std::clamp(std::min(fat, 2.f) - best, 0.f, 6.f) : fat - best;
+    for (const int v : held) {
+      const float miss = layer[v] - under(skin, v, base[v] + way[v] * move[v], fill[v]);
       move[v] = std::clamp(move[v] + miss * skin.hold[v], sink, rise);
     }
-    smooth(last ? 2 : std::max(3, wide >> round));
-    for (int v = 0; v < n; ++v)
-      for (int k = 0; k < 3; ++k) x[3 * v + k] = base[3 * v + k] + normals[3 * v + k] * move[v];
+    // Skin is one sheet: a vertex follows its neighbours a little...
+    for (const int v : held) {
+      float sum = 0; const int from = skin.first[v], to = skin.first[v + 1];
+      for (int e = from; e < to; ++e) sum += move[skin.edges[e]];
+      next[v] = to > from ? std::lerp(move[v], sum / f(to - from), .35f) : move[v];
+    }
+    move.swap(next);
+    // ...and stretches only so far from them. This is what keeps it from tearing into folds.
+    for (int pass = 0; pass < 4; ++pass)
+      for (const int v : held) {
+        float low = -1e9f, high = 1e9f;
+        for (int e = skin.first[v]; e < skin.first[v + 1]; ++e) {
+          low = std::max(low, move[skin.edges[e]] - room[e]);
+          high = std::min(high, move[skin.edges[e]] + room[e]);
+        }
+        move[v] = low > high ? .5f * (low + high) : std::clamp(move[v], low, high);
+      }
   }
+  const std::vector<float> before(x.begin(), x.end());
+  std::vector<float> dip(n), reach(n);              // reach: length of the edges around a vertex
+  const auto hollow = [&](std::span<const float> a, int v) {   // how far a vertex lies under its neighbours
+    Vec sum{};
+    const int from = skin.first[v], to = skin.first[v + 1];
+    for (int e = from; e < to; ++e) sum = sum + at(a, skin.edges[e]);
+    return to > from ? dot(sum * (1 / f(to - from)) - at(a, v), way[v]) : 0.f;
+  };
+  const auto place = [&] {
+    for (const int v : held) {
+      const Vec p = base[v] + way[v] * move[v];
+      x[3 * v] = p.x; x[3 * v + 1] = p.y; x[3 * v + 2] = p.z;
+    }
+  };
+  for (const int v : held) {
+    dip[v] = hollow(before, v);
+    for (int e = skin.first[v]; e < skin.first[v + 1]; ++e) reach[v] += room[e] / .6f / f(skin.first[v + 1] - skin.first[v]);
+  }
+  place();
+  // Fat bridges the pits and rounds the peaks that the resting surface did not have.
+  for (int pass = 0; pass < rounds; ++pass) {
+    for (const int v : held) {
+      float extra = hollow(x, v) - dip[v];
+      const float relief = (.03f + .13f * genes.definition) * reach[v];     // what may stay visible
+      extra = extra > 0 ? std::max(0.f, extra - relief) : std::min(0.f, extra + 1.5f * relief);
+      next[v] = move[v] + extra * .6f * skin.hold[v];
+    }
+    for (const int v : held) move[v] = next[v];
+    place();
+  }
+}
+
+Dna::Dna(const Body& body) {
+  genes_ = {{"muscle", "body", .5f, 1.8f, 1}, {"fat", "body", .2f, 3, 1}, {"definition", "body", 0, 1, 0}};
+  std::vector<const char*> groups;
+  for (const auto& m : body.muscles) {
+    std::size_t g = 0;
+    while (g < groups.size() && std::strcmp(groups[g], m.group) != 0) ++g;
+    if (g == groups.size()) groups.push_back(m.group);
+    group_.push_back(static_cast<int>(g));
+  }
+  groups_ = static_cast<int>(groups.size());
+  for (const char* g : groups) genes_.push_back({g, "muscle group", .5f, 1.8f, 1});
+  for (const char* g : groups) genes_.push_back({g, "fat over group", .3f, 3, 1});
+  for (const auto& m : body.muscles) genes_.push_back({m.name, m.group, .5f, 1.8f, 1});
+  for (const auto& g : genes_) values_.push_back(g.normal);
+  muscles_.resize(group_.size()); fats_.resize(group_.size());
+}
+
+void Dna::set(int gene, float value) {
+  const auto& g = genes_.at(static_cast<std::size_t>(gene));
+  values_[static_cast<std::size_t>(gene)] = std::isfinite(value) ? std::clamp(value, g.low, g.high) : g.normal;
+}
+
+int Dna::find(const char* name) const noexcept {
+  for (std::size_t i = 0; i < genes_.size(); ++i) if (std::strcmp(genes_[i].name, name) == 0) return static_cast<int>(i);
+  return -1;
+}
+
+Genes Dna::read() noexcept {
+  for (std::size_t m = 0; m < group_.size(); ++m) {
+    const auto g = static_cast<std::size_t>(group_[m]), n = static_cast<std::size_t>(groups_);
+    muscles_[m] = values_[3 + g] * values_[3 + 2 * n + m];
+    fats_[m] = values_[3 + n + g];
+  }
+  return {values_[0], values_[1], values_[2], muscles_, fats_};
 }
 }  // namespace rengine::lsg::living
