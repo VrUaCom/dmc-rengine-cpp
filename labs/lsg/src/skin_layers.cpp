@@ -404,6 +404,7 @@ void Solver::enclose(const Skin& skin, std::span<float> x, Flow* flow) {
   const Shell shell(x, skin.triangles);
   const auto normal = skin_normals(x, skin.triangles);
   each(static_cast<int>(shapes_.size()), [&](int m) {
+    if (in_hollow(z(m))) return;
     auto& a = shapes_[z(m)];
     const int sections = static_cast<int>(a.sections.size());
     Vec low{1e9f, 1e9f, 1e9f}, high{-1e9f, -1e9f, -1e9f};

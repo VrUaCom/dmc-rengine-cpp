@@ -52,7 +52,9 @@ private:
 int muscle_outside(const Solver& body, const std::vector<float>& x, const std::vector<int>& tri) {
   const Around skin(x, tri);
   int out = 0;
-  for (const auto& a : body.shapes()) for (std::size_t i = 0; i < a.sections.size(); ++i) for (int j = 0; j < body.rays(); ++j) {
+  for (std::size_t m = 0; m < body.shapes().size(); ++m) for (std::size_t i = 0; i < body.shapes()[m].sections.size(); ++i) for (int j = 0; j < body.rays(); ++j) {
+    if (body.in_hollow(m)) continue;                                    // the tongue in the mouth
+    const auto& a = body.shapes()[m];
     const auto& s = a.sections[i];
     const float t = 6.2831853f * static_cast<float>(j) / static_cast<float>(body.rays()), r = std::max(0.f, a.radius[i * static_cast<std::size_t>(body.rays()) + static_cast<std::size_t>(j)] - .3f), u = r * std::cos(t), w = r * std::sin(t);
     out += skin.count({s.centre.x + s.side.x * u + s.up.x * w, s.centre.y + s.side.y * u + s.up.y * w, s.centre.z + s.side.z * u + s.up.z * w}) < 1;

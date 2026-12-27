@@ -102,7 +102,9 @@ private:
 int muscle_outside(const Solver& body, const std::vector<float>& x, const std::vector<int>& tri) {
   const Around skin(x, tri);
   int out = 0;
-  for (const auto& a : body.shapes()) for (std::size_t i = 0; i < a.sections.size(); ++i) for (int j = 0; j < body.rays(); ++j) {
+  for (std::size_t m = 0; m < body.shapes().size(); ++m) for (std::size_t i = 0; i < body.shapes()[m].sections.size(); ++i) for (int j = 0; j < body.rays(); ++j) {
+    if (body.in_hollow(m)) continue;                                    // the tongue in the mouth
+    const auto& a = body.shapes()[m];
     const auto& s = a.sections[i];
     const float t = 6.2831853f * static_cast<float>(j) / static_cast<float>(body.rays()), r = std::max(0.f, a.radius[i * static_cast<std::size_t>(body.rays()) + static_cast<std::size_t>(j)] - .3f), u = r * std::cos(t), w = r * std::sin(t);
     out += skin.count({s.centre.x + s.side.x * u + s.up.x * w, s.centre.y + s.side.y * u + s.up.y * w, s.centre.z + s.side.z * u + s.up.z * w}) < 1;
@@ -160,7 +162,7 @@ int main(int count, char** arguments) {
 
   Solver body(whole_body(read_bones(bytes)));
   const int muscles = static_cast<int>(body.body().muscles.size());
-  assert(muscles == 400 && body.body().bones.size() > 170);
+  assert(muscles == 644 && body.body().bones.size() > 170);
   body.pack(std::vector<Pose>(kBodyJoints), skin, tri, 12);
   // Left and right are alike; the smallest muscles of the face, 1 to 3 cm3, are as fine as the 24 rays and get 1 cm3.
   for (int m = 0; m < muscles / 2; ++m) {
@@ -168,6 +170,27 @@ int main(int count, char** arguments) {
     assert(std::abs(left / right - 1) < .15f || std::abs(left - right) < 1000);
   }
   for (int v = 0; v < n; ++v) for (int m = 0; m < muscles; ++m) assert(body.muscle_distance(m, {skin[3 * v], skin[3 * v + 1], skin[3 * v + 2]}) > 0);
+  // The sheets of the scalp lie on the skull and not in the room for the brain, and the tongue stays behind the teeth.
+  for (int m = 0; m < muscles; ++m) {
+    const auto& name = body.body().muscles[m].name;
+    const auto& a = body.shapes()[m];
+    if (name.starts_with("frontalis") || name.starts_with("temporalis") || name.starts_with("occipitalis"))
+      for (std::size_t i = 0; i < a.sections.size(); ++i) {
+        const Vec p = a.sections[i].centre, middle{0, 1672, -70};
+        if (p.y < 1640) continue;
+        float outside = 0;                                          // bone further out on the same line
+        for (float t = 1.03f; t < 1.25f; t += .01f)
+          for (std::size_t b = 0; b < body.body().bones.size(); ++b)
+            if (body.body().bones[b].segment == "skull" && body.bone_distance(static_cast<int>(b), {middle.x + (p.x - middle.x) * t, middle.y + (p.y - middle.y) * t, middle.z + (p.z - middle.z) * t}) < -1) ++outside;
+        assert(outside == 0);
+      }
+    if (body.in_hollow(static_cast<std::size_t>(m))) {                  // only in the head, behind teeth and lids
+      const std::string_view group = body.body().muscles[m].group;
+      assert(group == "throat" || group == "eyes");
+      for (const auto& s : a.sections) assert(std::abs(s.centre.x) < 50 && s.centre.z < 24 && s.centre.y > 1470);
+    }
+    if (name.starts_with("tongue")) for (const auto& s : a.sections) assert(std::abs(s.centre.x) < 20 && s.centre.z < 20);
+  }
   const auto link = body.bind(skin, tri);
 
   const auto poses = seated(1.45f);

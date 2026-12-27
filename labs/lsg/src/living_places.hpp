@@ -12,5 +12,6 @@ inline Point fore(float t, float front, float out) {
   return {kFore, {332 + 118 * t - .43f * front + .74f * out, 1206 - 129 * t + .48f * front + .67f * out, -85 + 147 * t + .77f * front}};
 }
 std::vector<Muscle> deep_muscles();                                // living_deep.cpp
+std::vector<Muscle> small_muscles();                               // living_small.cpp
 std::vector<Sheet> thick_fascia();
 }  // namespace rengine::lsg::living

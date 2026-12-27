@@ -138,7 +138,8 @@ Body whole_body(std::span<const Bone> skeleton) {
       {"deltoid middle", 90 * cm3, {{b, {178, 1430, -90}}, upper(.16f, -2, 38), upper(.48f, 2, 18)}, .02f, .10f, "shoulders", 7},
       {"deltoid back", 65 * cm3, {{b, {112, 1420, -146}}, upper(.12f, -38, 14), upper(.46f, -5, 18)}, .04f, .10f, "shoulders", 7},
       {"coracobrachialis", 20 * cm3, {{b, {138, 1396, -68}}, upper(.25f, 8, -16), upper(.5f, 4, -10)}, .02f, .02f, "arms"},
-      {"biceps", 115 * cm3, {{b, {146, 1402, -64}}, upper(.36f, 22, -4), upper(.66f, 24, -4), upper(.96f, 18, -5), fore(.16f, 5, -8)}, .16f, .16f, "arms"},
+      {"biceps short", 57 * cm3, {{b, {146, 1402, -64}}, upper(.36f, 21, -13), upper(.66f, 23, -13), upper(.96f, 18, -9), fore(.16f, 5, -9)}, .16f, .16f, "arms"},
+      {"biceps long", 58 * cm3, {{b, {152, 1412, -78}}, upper(.12f, 24, 6), upper(.36f, 22, 6), upper(.66f, 24, 6), upper(.96f, 18, 0), fore(.16f, 5, -6)}, .30f, .16f, "arms"},
       {"brachialis", 85 * cm3, {upper(.44f, 11, 6), upper(.76f, 13, 3), fore(.10f, 3, -4)}, .02f, .10f, "arms"},
       {"triceps long", 105 * cm3, {{b, {158, 1362, -112}}, upper(.35f, -20, -14), upper(.65f, -23, -8), upper(.96f, -24, -2), fore(-.02f, -18, -2)}, .04f, .22f, "arms"},
       {"triceps lateral", 80 * cm3, {upper(.18f, -12, 16), upper(.5f, -19, 16), upper(.88f, -22, 6), fore(-.02f, -18, 2)}, .02f, .24f, "arms"},
@@ -176,28 +177,31 @@ Body whole_body(std::span<const Bone> skeleton) {
       {"sternohyoid", 8 * cm3, {{c, {12, 1392, -34}}, {kSpine + 19, {10, 1455, -44}}, {h, {8, 1512, -36}}}, .04f, .04f, "neck"},
       {"digastric", 9 * cm3, {{h, {42, 1562, -66}}, {h, {22, 1536, -40}}, {h, {8, 1545, -4}}}, .06f, .06f, "neck"},
       {"longus colli", 12 * cm3, {{kSpine + 15, {10, 1390, -92}}, {kSpine + 19, {9, 1480, -72}}, {h, {8, 1556, -74}}}, .04f, .04f, "neck"},
-      {"suboccipitals", 10 * cm3, {{kSpine + 22, {10, 1535, -102}}, {h, {20, 1554, -105}}, {h, {28, 1570, -106}}}, .04f, .04f, "neck"},
-      {"sternocleidomastoid", 30 * cm3, {{c, {20, 1402, -26}}, {kSpine + 19, {34, 1485, -64}}, {h, {54, 1568, -88}}}, .06f, .06f, "neck"},
+      {"sternocleidomastoid clavicle", 11 * cm3, {{k, {52, 1406, -34}}, {kSpine + 19, {44, 1482, -73}}, {h, {58, 1574, -92}}}, .06f, .06f, "neck"},
+      {"sternocleidomastoid", 20 * cm3, {{c, {20, 1402, -26}}, {kSpine + 19, {34, 1485, -64}}, {h, {54, 1568, -88}}}, .06f, .06f, "neck"},
       {"scalenes", 22 * cm3, {{c, {40, 1405, -72}}, {kSpine + 18, {30, 1455, -78}}, {kSpine + 20, {24, 1510, -76}}}, .02f, .02f, "neck"},
       {"splenius", 40 * cm3, {{kSpine + 16, {10, 1435, -132}}, {kSpine + 19, {28, 1500, -106}}, {h, {42, 1566, -102}}}, .04f, .04f, "neck"},
       {"semispinalis", 42 * cm3, {{kSpine + 15, {14, 1405, -134}}, {kSpine + 18, {14, 1480, -112}}, {h, {14, 1564, -114}}}, .04f, .04f, "neck"},
       // Head: chewing muscles between skull and jaw, and the thin ones of the face.
-      {"temporalis", 18 * cm3, {{h, {66, 1668, -45}}, {h, {65, 1640, -28}}, {h, {54, 1598, -16}}}, .02f, .16f, "head"},
-      {"masseter", 18 * cm3, {{h, {55, 1612, -20}}, {h, {54, 1590, -32}}, {h, {46, 1564, -45}}}, .04f, .04f, "head"},
+      {"temporalis front", 6 * cm3, {{h, {52, 1682, -12}}, {h, {58, 1664, -10}}, {h, {60, 1644, -16}}, {h, {56, 1622, -20}}, {h, {51, 1600, -18}}}, .02f, .16f, "head", 13},
+      {"temporalis middle", 7 * cm3, {{h, {64, 1688, -40}}, {h, {68, 1666, -36}}, {h, {66, 1644, -30}}, {h, {58, 1622, -24}}, {h, {52, 1600, -20}}}, .02f, .16f, "head", 13},
+      {"temporalis back", 5 * cm3, {{h, {70, 1676, -76}}, {h, {71, 1662, -62}}, {h, {68, 1645, -46}}, {h, {60, 1624, -30}}, {h, {52, 1601, -22}}}, .02f, .16f, "head", 13},
+      {"masseter", 18 * cm3, {{h, {56, 1611, -20}}, {h, {58, 1590, -32}}, {h, {50, 1566, -45}}}, .04f, .04f, "head"},
       {"buccinator", 3 * cm3, {{h, {40, 1590, -14}}, {h, {34, 1588, 6}}, {h, {24, 1580, 19}}}, .04f, .04f, "head"},
       {"zygomaticus", 2.5f * cm3, {{h, {48, 1612, 6}}, {h, {39, 1598, 16}}, {h, {27, 1584, 23}}}, .04f, .04f, "head"},
       {"orbicularis oculi upper", 1.5f * cm3, {{h, {15, 1629, 25}}, {h, {32, 1645, 26}}, {h, {51, 1630, 14}}}, .04f, .04f, "head"},
-      {"orbicularis oculi lower", 1.5f * cm3, {{h, {15, 1627, 25}}, {h, {32, 1613, 23}}, {h, {51, 1628, 13}}}, .04f, .04f, "head"},
-      {"orbicularis oris upper", 1.5f * cm3, {{h, {3, 1589, 28}}, {h, {13, 1589, 26}}, {h, {23, 1585, 19}}}, .02f, .04f, "head"},
-      {"orbicularis oris lower", 1.5f * cm3, {{h, {3, 1567, 25}}, {h, {14, 1568, 22}}, {h, {25, 1576, 16}}}, .02f, .04f, "head"},
+      {"orbicularis oculi lower", 1.5f * cm3, {{h, {17, 1625, 21}}, {h, {32, 1615, 19}}, {h, {48, 1625, 9}}}, .04f, .04f, "head"},
+      {"orbicularis oris upper", 1.5f * cm3, {{h, {2, 1588, 38}}, {h, {13, 1589, 34}}, {h, {25, 1583, 29}}}, .02f, .04f, "head"},
+      {"orbicularis oris lower", 1.5f * cm3, {{h, {2, 1567, 39}}, {h, {13, 1567, 36}}, {h, {25, 1575, 28}}}, .02f, .04f, "head"},
       {"levator labii", 1.5f * cm3, {{h, {27, 1611, 17}}, {h, {23, 1602, 20}}, {h, {19, 1593, 22}}}, .04f, .04f, "head"},
       {"depressor anguli oris", 1.5f * cm3, {{h, {28, 1551, 10}}, {h, {27, 1562, 14}}, {h, {25, 1575, 18}}}, .04f, .04f, "head"},
-      {"mentalis", 1.5f * cm3, {{h, {7, 1547, 17}}, {h, {8, 1554, 20}}, {h, {8, 1561, 21}}}, .04f, .04f, "head"},
-      {"frontalis", 4 * cm3, {{h, {25, 1702, 6}}, {h, {27, 1676, 18}}, {h, {27, 1652, 24}}}, .02f, .02f, "head"},
+      {"mentalis", 1.5f * cm3, {{h, {8, 1546, 28}}, {h, {8, 1551, 32}}, {h, {8, 1559, 37}}}, .04f, .04f, "head"},
+      {"frontalis inner", 1.6f * cm3, {{h, {14, 1702, 10}}, {h, {14, 1688, 18}}, {h, {13, 1674, 24}}, {h, {12, 1658, 27}}}, .02f, .02f, "head", 14},
+      {"frontalis outer", 2.4f * cm3, {{h, {34, 1704, 2}}, {h, {35, 1690, 11}}, {h, {34, 1676, 18}}, {h, {33, 1660, 23}}}, .02f, .02f, "head", 14},
       // Hand: the balls of the thumb and of the little finger, and what fills the palm between the metacarpals.
-      {"thenar", 12 * cm3, {{kHand, {440, 1067, 86}}, {kHand + 1, {429, 1057, 108}}, {kHand + 2, {427, 1053, 127}}}, .02f, .08f, "hands"},
+      {"abductor pollicis brevis", 12 * cm3, {{kHand, {440, 1067, 86}}, {kHand + 1, {429, 1057, 108}}, {kHand + 2, {427, 1053, 127}}}, .02f, .08f, "hands"},
       {"adductor pollicis", 7 * cm3, {{kHand, {472, 1040, 107}}, {kHand, {451, 1048, 121}}, {kHand + 2, {433, 1051, 130}}}, .02f, .08f, "hands"},
-      {"hypothenar", 11 * cm3, {{kHand, {461, 1050, 58}}, {kHand, {477, 1027, 76}}, {kHand + 13, {491, 1010, 90}}}, .02f, .08f, "hands"},
+      {"abductor digiti minimi of the hand", 11 * cm3, {{kHand, {461, 1050, 58}}, {kHand, {477, 1027, 76}}, {kHand + 13, {491, 1010, 90}}}, .02f, .08f, "hands"},
       {"interosseus first", 4 * cm3, {{kHand + 1, {438, 1068, 105}}, {kHand, {453, 1058, 122}}, {kHand + 4, {473, 1035, 141}}}, .02f, .10f, "hands"},
       {"interosseus second", 3 * cm3, {{kHand, {465, 1062, 100}}, {kHand, {473, 1047, 115}}, {kHand + 7, {483, 1031, 130}}}, .02f, .10f, "hands"},
       {"interosseus third", 3 * cm3, {{kHand, {473, 1054, 87}}, {kHand, {482, 1040, 102}}, {kHand + 10, {492, 1024, 116}}}, .02f, .10f, "hands"},
@@ -207,10 +211,10 @@ Body whole_body(std::span<const Bone> skeleton) {
       {"flexor digitorum brevis", 20 * cm3, {{3, {188, 48, -108}}, {3, {187, 45, -45}}, {kToes, {188, 43, 28}}}, .04f, .30f, "feet"},
       {"abductor digiti minimi", 13 * cm3, {{3, {200, 50, -108}}, {3, {214, 45, -48}}, {kToes, {222, 43, 18}}}, .02f, .16f, "feet"},
       {"extensor digitorum brevis", 8 * cm3, {{3, {197, 82, -74}}, {3, {192, 88, -35}}, {kToes, {184, 68, 26}}}, .02f, .30f, "feet"},
-      {"interossei of the foot", 10 * cm3, {{3, {196, 64, -42}}, {3, {196, 58, -8}}, {kToes, {198, 50, 28}}}, .04f, .16f, "feet"},
   };
   body.muscles.insert(body.muscles.end(), top.begin(), top.end());
-  const auto deep = deep_muscles();
+  auto deep = deep_muscles();
+  { const auto small = small_muscles(); deep.insert(deep.end(), small.begin(), small.end()); }
   body.muscles.insert(body.muscles.end(), deep.begin(), deep.end());
   body.sheets = thick_fascia();
   spread(body.muscles, "latissimus ", 8);
@@ -241,7 +245,23 @@ Body whole_body(std::span<const Bone> skeleton) {
       }
     }
   for (auto& w : wall) { w.joint = kSpine + 16 - w.joint; body.bones.push_back(std::move(w)); }
-  for (auto& m : body.muscles) { const std::string_view group = m.group; m.thin = group == "head" || group == "hands" || group == "feet"; }
+  for (auto& m : body.muscles) { const std::string_view group = m.group; m.thin = group == "head" || group == "eyes" || group == "throat" || group == "hands" || group == "feet"; }
+  for (auto& m : body.muscles) {
+    const std::string_view group = m.group;
+    if (group == "eyes") m.slack = -1; else if (group == "throat") m.slack = 0; else if (group == "head") m.slack = 4;
+  }
+  // The layers of scalp and face: how far up between the bone, or the mouth, and the skin.
+  constexpr std::pair<std::string_view, float> layers[] = {
+      {"temporalis", .4f}, {"auricularis", .7f}, {"temporoparietalis", .7f}, {"frontalis", .4f}, {"occipitalis", .5f}, {"buccinator", .25f},
+      {"levator anguli oris", .3f}, {"levator labii", .5f}, {"zygomaticus", .55f}, {"risorius", .65f}, {"orbicularis oculi", .35f}, {"orbicularis oris", .5f}, {"mentalis", .4f},
+      {"depressor anguli oris", .6f}, {"depressor labii", .4f}, {"depressor septi", .4f}, {"dilator naris", .5f}, {"nasalis", .5f},
+      {"procerus", .5f}, {"corrugator", .3f}, {"depressor supercilii", .5f}};
+  for (auto& m : body.muscles) for (const auto& [name, depth] : layers) if (m.name.starts_with(name)) m.scalp = depth;
+  for (auto& m : body.muscles) {
+    const int from = m.path.front().joint, to = m.path.back().joint;
+    m.rides = m.volume <= 3000 && std::ranges::all_of(m.path, [&](const Point& p) { return p.joint == from || p.joint == to; }) &&
+              (from == to || (from >= kSpine && from <= kHead && to >= kSpine && to <= kHead));
+  }
   body.hinges.push_back({b, kUpper, {164, 1390, -88}, {.674f, -.738f, .012f}, 95});
   body.hinges.push_back({kUpper, kFore, {332, 1206, -85}, {.674f, -.738f, .012f}, 80});
   body.calm.push_back({{95, 895, -180}, 120, .85f});               // the buttock lies under thick fat

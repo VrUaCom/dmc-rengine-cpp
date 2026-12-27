@@ -52,6 +52,9 @@ struct Muscle {
   int fan{0};                                   // neighbours in the table with the same number (not 0) are one wide sheet
   bool thin{false};                             // see Bone::thin
   bool inner{false};                            // inside the chest, as the diaphragm: the wall of the ribs does not push it out
+  bool rides{false};                            // so small that it only follows its two bones, and never pushes back
+  float slack{1e9f};                            // mm that packing may shift a guide to give the muscle room; 0 in mouth and throat; below 0 nothing moves it, as around the eye
+  float scalp{0};                               // over 0: a flat sheet of scalp or face, this far up from the bone (0) to the skin (1)
   bool outer{false};                            // the outermost layer: lies right under the fat, over everything deep
 };
 
@@ -130,7 +133,7 @@ struct Shape {                                  // one muscle in the current pos
 
 struct Skin {                                   // links of skin vertices to what lies beneath
   static constexpr int kNear = 6;
-  static constexpr int kMaxMuscles = 512;       // that a vertex can remember as its own
+  static constexpr int kMaxMuscles = 768;       // that a vertex can remember as its own
   std::vector<std::int16_t> near;               // vertices x kNear: muscles, then bones; -1 for none
   std::vector<float> fat;                       // thickness of the fat at rest
   std::vector<float> fill;                      // how widely fat rounds the grooves under it at rest
@@ -244,6 +247,8 @@ public:
   // hint: section to start from, updated; saves the search along the whole muscle.
   float muscle_distance(int muscle, Vec p, Vec* middle = nullptr, int* hint = nullptr) const noexcept;
   float bone_distance(int bone, Vec p, Vec* outward = nullptr) const noexcept;
+  // Stands in the open hollow of the mouth or the eye, as the tongue: there the skin is not a wall around it.
+  bool in_hollow(std::size_t muscle) const noexcept { return muscle < hollow_.size() && hollow_[muscle] != 0; }
 
   // Call after solving the rest pose. Triangles give the neighbours.
   // The surface between the bundles of the wide muscles, to be drawn together with them; it goes around bone.
@@ -303,7 +308,9 @@ private:
   void weave();
   void fascia(std::vector<std::array<Vec, 24>>& push, int level) const;
   std::vector<Touch> touches_;
+  std::vector<char> hollow_;
   std::vector<Shape> still_;                     // muscles that never change, such as those of the head, in the frame of their joint
+  void ride(std::size_t m, std::span<const Pose> poses, int sections, int rays, Shape& out) const;
   bool still(std::size_t m) const noexcept { return m < still_.size() && !still_[m].sections.empty(); }
   int close_folds(const Skin&, std::span<float> skin, bool fine, std::vector<char>& touched) const;
   void attach(Skin&) const;                      // what the layers of the skin need, once
