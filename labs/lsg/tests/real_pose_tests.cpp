@@ -57,7 +57,10 @@ int muscle_outside(const Solver& body, const std::vector<float>& x, const std::v
     const auto& a = body.shapes()[m];
     const auto& s = a.sections[i];
     const float t = 6.2831853f * static_cast<float>(j) / static_cast<float>(body.rays()), r = std::max(0.f, a.radius[i * static_cast<std::size_t>(body.rays()) + static_cast<std::size_t>(j)] - .3f), u = r * std::cos(t), w = r * std::sin(t);
-    out += skin.count({s.centre.x + s.side.x * u + s.up.x * w, s.centre.y + s.side.y * u + s.up.y * w, s.centre.z + s.side.z * u + s.up.z * w}) < 1;
+    const Vec p{s.centre.x + s.side.x * u + s.up.x * w, s.centre.y + s.side.y * u + s.up.y * w, s.centre.z + s.side.z * u + s.up.z * w};
+    if (skin.count(p) >= 1) continue;
+    ++out;
+    std::printf("outside: %s, section %zu, at %.1f %.1f %.1f\n", body.body().muscles[m].name.c_str(), i, static_cast<double>(p.x), static_cast<double>(p.y), static_cast<double>(p.z));
   }
   return out;
 }

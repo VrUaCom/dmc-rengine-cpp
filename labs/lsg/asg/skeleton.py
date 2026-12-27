@@ -367,4 +367,4 @@ def main():
         result[n + 'Guides'] = guides
     print('bones', len(B), 'vertices', sum(len(b['v']) for b in B), 'triangles', sum(len(b['f']) for b in B))
     (HERE / 'skeleton.json').write_text(json.dumps(result, ensure_ascii=False, separators=(',', ':')) + '\n')
-main()
+if __name__ == '__main__': main()

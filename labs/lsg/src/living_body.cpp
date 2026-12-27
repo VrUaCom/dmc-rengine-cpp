@@ -300,7 +300,7 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
   // The posed skin as a wall around the muscles, and how thin the fat over a muscle may be pressed.
   std::unique_ptr<Shell> shell;
   if (within.skin && level != Level::coarse) shell = std::make_unique<Shell>(within.now, within.skin->triangles);
-  const float thin = .35f * fat_ * std::clamp(genes.fat, .3f, 1.5f);
+  const auto thin = [&](std::size_t m) { return .35f * fat_ * body_.muscles[m].cover * std::clamp(genes.fat, .3f, 1.5f); };
   std::vector<std::vector<int>> walls(all);
   std::vector<std::int8_t> hints(all * all * 24, -1);              // where on each other they were in the last pass
   const Pose* trunk = nullptr; Vec trunk_middle{};                  // the chest, to know which way is out on the back
@@ -372,7 +372,7 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
           Section flat = s;
           flat.along = unit(a.sections[i + 1].centre - a.sections[i - 1].centre);
           flat.side = unit(cross(flat.along, std::abs(flat.along.x) < .8f ? Vec{1, 0, 0} : Vec{0, 0, 1})); flat.up = cross(flat.along, flat.side);
-          const float want = .55f * s.size + thin;
+          const float want = .55f * s.size + thin(m);
           shell->look(walls[m], flat, 4 * want + 20, open, facing);
           if (Shell::enter(flat, open, facing)) push[i] = push[i] + (flat.centre - s.centre) * 1.f;
           else for (int j = 0; j < 8; ++j) {
@@ -558,7 +558,7 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
       if (shell) {
         std::array<float, kMaxRays> open; std::array<int, kMaxRays> facing;
         shell->look(walls[m], s, most + 15, {open.data(), static_cast<std::size_t>(d.rays)}, {facing.data(), static_cast<std::size_t>(d.rays)});
-        for (int j = 0; j < d.rays; ++j) if (open[j] < 1e8f) limit[j] = std::min(limit[j], facing[j] < 0 ? .5f : std::max(.5f, open[j] - std::min(thin, .3f * open[j])));
+        for (int j = 0; j < d.rays; ++j) if (open[j] < 1e8f) limit[j] = std::min(limit[j], facing[j] < 0 ? .5f : std::max(.5f, open[j] - std::min(thin(m), .3f * open[j])));
       }
       // Fill what is left until the section has its area.
       // Muscle is soft: it does not end in a thin spike where neighbours leave a corner free. A sheet may be flat.
@@ -853,7 +853,7 @@ void Solver::pack(std::span<const Pose> poses, std::span<const float> skin, std:
           const Vec d = point(static_cast<int>(i)) - s.centre;
           if (const float q = dot(d, d); q < best) { best = q; v = static_cast<int>(i); }
         }
-        const float inside = dot(point(v) - s.centre, outward[v]), need = .6f * fat + .6f * std::min(s.size, 20.f);
+        const float inside = dot(point(v) - s.centre, outward[v]), need = .6f * fat * body_.muscles[m].cover + .6f * std::min(s.size, 20.f);
         const bool rise = body_.muscles[m].outer && inside > need + 2;
         if (inside >= need && !rise) continue;
         std::size_t k = 0;
@@ -911,7 +911,7 @@ void Solver::pack(std::span<const Pose> poses, std::span<const float> skin, std:
           const Vec q = ray * t;
           if (dot(cross(b - a, q - a), n) < 0 || dot(cross(c - b, q - b), n) < 0 || dot(cross(a - c, q - c), n) < 0) continue;
           // The layer is measured across the skin, the ray may leave at an angle.
-          out[j] = std::min(out[j], std::max(.35f * t, t - fat * norm(n) / facing));
+          out[j] = std::min(out[j], std::max(.35f * t, t - fat * body_.muscles[m].cover * norm(n) / facing));
         }
       }
     }

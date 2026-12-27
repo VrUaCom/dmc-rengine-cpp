@@ -55,6 +55,7 @@ struct Muscle {
   bool inner{false};                            // inside the chest, as the diaphragm: the wall of the ribs does not push it out
   bool rides{false};                            // so small that it only follows its two bones, and never pushes back
   float slack{1e9f};                            // mm that packing may shift a guide to give the muscle room; 0 in mouth and throat; below 0 nothing moves it, as around the eye
+  float cover{1};                               // the fat over it, as a share of the whole body's: thin on hand and forearm, thick on the hip
   bool cord{false};                             // a ligament: stays as thick as the table says, and never tightens or swells
   float scalp{0};                               // over 0: a flat sheet of scalp or face, this far up from the bone (0) to the skin (1)
   bool outer{false};                            // the outermost layer: lies right under the fat, over everything deep

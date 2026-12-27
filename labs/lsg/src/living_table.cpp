@@ -250,12 +250,17 @@ Body whole_body(std::span<const Bone> skeleton) {
     const std::string_view group = m.group;
     if (group == "eyes") m.slack = -1; else if (group == "throat") m.slack = 0; else if (group == "head") m.slack = 4;
     m.cord = group == "ligaments";
+    // Fat is not one even coat: a slim body carries about 12 mm on hip and belly and 3 to 5 mm on forearm, shin and hand.
+    struct Coat { std::string_view group; float share; };
+    static constexpr Coat coats[]{{"head", .4f}, {"neck", .5f}, {"forearms", .35f}, {"hands", .25f}, {"feet", .3f}, {"shin", .4f}, {"calf", .55f},
+                                  {"arms", .6f}, {"shoulders", .65f}, {"back", .75f}, {"quadriceps", .85f}};
+    for (const auto& coat : coats) if (group == coat.group) m.cover = coat.share;
   }
   // The layers of scalp and face: how far up between the bone, or the mouth, and the skin.
   constexpr std::pair<std::string_view, float> layers[] = {
       {"temporalis", .4f}, {"auricularis", .7f}, {"temporoparietalis", .7f}, {"frontalis", .4f}, {"occipitalis", .5f}, {"buccinator", .25f},
       {"levator anguli oris", .3f}, {"levator labii", .5f}, {"zygomaticus", .55f}, {"risorius", .65f}, {"orbicularis oculi", .35f}, {"orbicularis oris", .5f}, {"mentalis", .4f},
-      {"depressor anguli oris", .6f}, {"depressor labii", .4f}, {"depressor septi", .4f}, {"dilator naris", .5f}, {"nasalis", .5f},
+      {"depressor anguli oris", .45f}, {"depressor labii", .4f}, {"depressor septi", .4f}, {"dilator naris", .5f}, {"nasalis", .5f},
       {"procerus", .5f}, {"corrugator", .3f}, {"depressor supercilii", .5f}};
   for (auto& m : body.muscles) for (const auto& [name, depth] : layers) if (m.name.starts_with(name)) m.scalp = depth;
   for (auto& m : body.muscles) {

@@ -8,6 +8,6 @@
 - License of the database: https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html
 - License text: https://creativecommons.org/licenses/by/4.0/
 
-Changes made by `skeleton.py`: bones, teeth, costal cartilages and intervertebral disks were selected, simplified to about 49,000 triangles, rotated to the axes of the inspector, and moved, turned and scaled to fit the Ada and LSG 0 bodies. Paired bones keep the left scan, which the page mirrors. `body/make_bones.py` turned each bone into a smooth distance function. Names were translated into Ukrainian. The page also reshapes the bones with the DNA sliders.
+Changes made by `skeleton.py`: bones, teeth, costal cartilages and intervertebral disks were selected, simplified to about 49,000 triangles, rotated to the axes of the inspector, and moved, turned and scaled to fit the Ada and LSG 0 bodies. Paired bones keep the left scan, which the page mirrors. `body/make_bones.py` took each bone at full detail, lightly smoothed it, put it in the same place and turned it into a smooth distance function. Names were translated into Ukrainian. The page also reshapes the bones with the DNA sliders.
 
 Keep this credit when you redistribute the file or a page built from it.
