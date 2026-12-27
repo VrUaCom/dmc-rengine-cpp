@@ -1,5 +1,7 @@
 #include "rengine/lsg/joint_skin.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <stdexcept>
@@ -10,6 +12,15 @@
 // its mirror. Paths and volumes are authored after anatomy, not measured on a person.
 namespace rengine::lsg::living {
 namespace {
+Vec operator+(Vec a, Vec b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+Vec operator-(Vec a, Vec b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+Vec operator*(Vec a, float k) { return {a.x * k, a.y * k, a.z * k}; }
+float dot(Vec a, Vec b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+Vec cross(Vec a, Vec b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
+float norm(Vec a) { return std::sqrt(dot(a, a)); }
+Vec unit(Vec a) { return a * (1 / std::max(1e-6f, norm(a))); }
+Vec column(const Pose& p, int i) { return i == 0 ? Vec{p.row[0].x, p.row[1].x, p.row[2].x} : i == 1 ? Vec{p.row[0].y, p.row[1].y, p.row[2].y} : Vec{p.row[0].z, p.row[1].z, p.row[2].z}; }
+Vec turned(const Pose& p, Vec v) { return {dot(p.row[0], v), dot(p.row[1], v), dot(p.row[2], v)}; }
 constexpr int kSpine = 11, kChest = kSpine + 12, kHead = kSpine + 24, kUpper = 4, kFore = 5, kHand = kSpine + 25, kToes = kHand + 32;
 // Places on the arm: t along the bone, then mm to the front and to the outside.
 Point upper(float t, float front, float out) {
@@ -69,19 +80,33 @@ Body whole_body(std::span<const Bone> skeleton) {
   constexpr int c = kChest, h = kHead, b = kBladeLeft, k = kCollarLeft;
   const std::vector<Muscle> top{
       {"rectus abdominis", 110 * cm3, {{0, {18, 900, -20}}, {kSpine, {30, 985, 10}}, {kSpine + 3, {36, 1090, 22}}, {c, {42, 1225, 26}}}, .04f, .04f, "belly"},
-      {"external oblique front", 70 * cm3, {{c, {112, 1195, -6}}, {kSpine + 3, {84, 1110, -8}}, {0, {58, 985, 8}}}, .02f, .06f, "belly", 6},
-      {"external oblique side", 80 * cm3, {{c, {136, 1185, -48}}, {kSpine + 3, {114, 1100, -48}}, {0, {118, 1022, -40}}}, .02f, .04f, "belly", 6},
-      {"external oblique back", 50 * cm3, {{c, {124, 1140, -88}}, {kSpine + 2, {112, 1080, -84}}, {0, {124, 1028, -84}}}, .02f, .04f, "belly", 6},
+      // The flank is one sheet: from the lower ribs slantwise down and forward, to the sheath of the belly and the crest.
+      {"external oblique 1", 34 * cm3, {{c, {122, 1238, -14}}, {kSpine + 5, {100, 1145, 12}}, {kSpine + 1, {54, 1030, 22}}}, .02f, .14f, "belly", 6},
+      {"external oblique 2", 42 * cm3, {{c, {139, 1205, -42}}, {kSpine + 4, {118, 1115, -10}}, {0, {68, 992, 10}}}, .02f, .12f, "belly", 6},
+      {"external oblique 3", 48 * cm3, {{c, {141, 1178, -70}}, {kSpine + 3, {126, 1092, -38}}, {0, {98, 990, -6}}}, .02f, .08f, "belly", 6},
+      {"external oblique 4", 48 * cm3, {{c, {131, 1148, -94}}, {kSpine + 2, {127, 1082, -66}}, {0, {122, 1008, -26}}}, .02f, .04f, "belly", 6},
+      {"external oblique 5", 40 * cm3, {{c, {112, 1126, -108}}, {kSpine + 2, {122, 1076, -92}}, {0, {134, 1024, -54}}}, .02f, .04f, "belly", 6},
+      // Under it the inner sheet runs the other way, and the deepest one around the belly like a belt.
+      {"internal oblique 1", 38 * cm3, {{0, {120, 1012, -66}}, {kSpine + 2, {110, 1070, -44}}, {kSpine + 5, {88, 1138, -8}}}, .02f, .06f, "belly", 9},
+      {"internal oblique 2", 38 * cm3, {{0, {116, 1000, -34}}, {kSpine + 2, {90, 1050, -8}}, {kSpine + 4, {52, 1108, 8}}}, .02f, .10f, "belly", 9},
+      {"transversus abdominis", 40 * cm3, {{kSpine + 2, {62, 1076, -86}}, {kSpine + 2, {100, 1060, -58}}, {kSpine + 2, {84, 1046, -14}}, {kSpine + 2, {40, 1040, 6}}}, .06f, .10f, "belly"},
+      {"multifidus", 60 * cm3, {{0, {14, 985, -156}}, {kSpine + 2, {14, 1080, -122}}, {kSpine + 6, {12, 1185, -124}}}, .04f, .06f, "back"},
       {"quadratus lumborum", 40 * cm3, {{0, {62, 1035, -108}}, {kSpine + 2, {52, 1080, -98}}, {c, {48, 1125, -92}}}, .02f, .02f, "back"},
       {"longissimus", 230 * cm3, {{0, {30, 965, -168}}, {kSpine + 2, {34, 1080, -112}}, {kSpine + 6, {34, 1200, -110}}, {kSpine + 11, {32, 1330, -146}}, {kSpine + 16, {26, 1425, -140}}}, .08f, .06f, "back"},
-      {"iliocostalis", 120 * cm3, {{0, {60, 1005, -146}}, {kSpine + 3, {72, 1105, -102}}, {kSpine + 7, {80, 1220, -122}}, {kSpine + 11, {76, 1320, -150}}}, .08f, .06f, "back"},
-      {"latissimus upper", 80 * cm3, {{c, {14, 1240, -148}}, {c, {90, 1250, -152}}, {c, {148, 1310, -124}}, upper(.22f, 8, -14)}, .08f, .10f, "back", 4},
-      {"latissimus middle", 90 * cm3, {{kSpine + 4, {18, 1135, -124}}, {c, {92, 1175, -122}}, {c, {148, 1270, -112}}, upper(.24f, 6, -14)}, .14f, .10f, "back", 4},
-      {"latissimus lower", 70 * cm3, {{kSpine + 1, {66, 1060, -130}}, {kSpine + 5, {106, 1130, -108}}, {c, {146, 1235, -96}}, upper(.26f, 5, -14)}, .16f, .10f, "back", 4},
-      {"trapezius upper", 60 * cm3, {{h, {10, 1560, -114}}, {kSpine + 18, {42, 1480, -112}}, {c, {104, 1440, -112}}, {b, {158, 1440, -96}}}, .04f, .04f, "shoulders", 5},
-      {"trapezius middle", 65 * cm3, {{kSpine + 16, {8, 1424, -152}}, {c, {70, 1420, -154}}, {b, {148, 1432, -122}}}, .04f, .06f, "shoulders", 5},
+      {"iliocostalis", 85 * cm3, {{0, {58, 1005, -146}}, {kSpine + 3, {62, 1105, -112}}, {kSpine + 7, {62, 1220, -138}}, {kSpine + 11, {60, 1320, -154}}}, .08f, .06f, "back"},
+      // The wing of the back: one fan from the middle of the spine down to the crest of the pelvis. It winds around the
+      // ribs, closes the armpit from behind and holds on to the front of the arm bone, so it rises with a raised arm.
+      {"latissimus 1", 58 * cm3, {{c, {14, 1258, -150}}, {c, {82, 1276, -156}}, {c, {140, 1326, -132}}, upper(.20f, 9, -14)}, .06f, .10f, "back", 4},
+      {"latissimus 2", 66 * cm3, {{kSpine + 6, {14, 1196, -138}}, {c, {88, 1226, -144}}, {c, {146, 1302, -124}}, upper(.22f, 8, -14)}, .05f, .10f, "back", 4},
+      {"latissimus 3", 66 * cm3, {{kSpine + 4, {20, 1138, -126}}, {c, {92, 1178, -128}}, {c, {149, 1280, -114}}, upper(.24f, 7, -14)}, .05f, .10f, "back", 4},
+      {"latissimus 4", 60 * cm3, {{kSpine + 1, {48, 1078, -134}}, {kSpine + 5, {102, 1142, -114}}, {c, {150, 1258, -104}}, upper(.26f, 6, -14)}, .05f, .10f, "back", 4},
+      {"latissimus 5", 50 * cm3, {{0, {84, 1036, -126}}, {kSpine + 4, {120, 1118, -94}}, {c, {150, 1236, -92}}, upper(.28f, 5, -14)}, .05f, .10f, "back", 4},
+      {"trapezius upper", 60 * cm3, {{h, {10, 1560, -114}}, {kSpine + 18, {42, 1480, -112}}, {b, {108, 1442, -110}}, {b, {158, 1440, -96}}}, .04f, .04f, "shoulders", 5},
+      {"trapezius middle", 65 * cm3, {{kSpine + 16, {8, 1424, -152}}, {b, {76, 1424, -150}}, {b, {148, 1432, -122}}}, .04f, .06f, "shoulders", 5},
+      {"trapezius inner", 45 * cm3, {{kSpine + 12, {8, 1345, -162}}, {b, {60, 1384, -162}}, {b, {126, 1418, -144}}}, .04f, .06f, "shoulders", 5},
       {"trapezius lower", 50 * cm3, {{kSpine + 8, {8, 1250, -148}}, {c, {42, 1330, -162}}, {b, {104, 1405, -150}}}, .06f, .08f, "shoulders", 5},
       {"rhomboids", 35 * cm3, {{kSpine + 15, {10, 1400, -146}}, {c, {48, 1355, -154}}, {b, {78, 1315, -152}}}, .02f, .02f, "back"},
+      {"levator scapulae", 18 * cm3, {{kSpine + 20, {26, 1515, -82}}, {kSpine + 18, {48, 1462, -102}}, {b, {80, 1404, -138}}}, .04f, .04f, "neck"},
       {"serratus upper", 30 * cm3, {{c, {134, 1335, -30}}, {c, {146, 1345, -88}}, {b, {98, 1370, -146}}}, .02f, .02f, "chest", 3},
       {"serratus middle", 35 * cm3, {{c, {146, 1272, -30}}, {c, {152, 1290, -90}}, {b, {98, 1320, -150}}}, .02f, .02f, "chest", 3},
       {"serratus lower", 35 * cm3, {{c, {142, 1208, -36}}, {c, {146, 1240, -92}}, {b, {104, 1272, -148}}}, .02f, .02f, "chest", 3},
@@ -91,6 +116,7 @@ Body whole_body(std::span<const Bone> skeleton) {
       {"pectoralis minor", 25 * cm3, {{c, {88, 1290, 16}}, {c, {110, 1340, -14}}, {b, {128, 1390, -48}}}, .04f, .10f, "chest"},
       {"infraspinatus", 60 * cm3, {{b, {80, 1330, -160}}, {b, {128, 1368, -156}}, upper(.02f, -16, 22)}, .02f, .10f, "shoulders"},
       {"teres major", 40 * cm3, {{b, {112, 1268, -154}}, {b, {146, 1318, -138}}, upper(.24f, 0, -14)}, .02f, .08f, "shoulders"},
+      {"teres minor", 16 * cm3, {{b, {112, 1312, -158}}, {b, {142, 1348, -146}}, upper(.05f, -18, 14)}, .02f, .10f, "shoulders"},
       {"supraspinatus", 25 * cm3, {{b, {78, 1408, -140}}, {b, {126, 1428, -116}}, upper(-.02f, 0, 22)}, .02f, .10f, "shoulders"},
       {"subscapularis", 55 * cm3, {{b, {88, 1325, -140}}, {b, {132, 1365, -112}}, upper(.05f, 12, -12)}, .02f, .10f, "shoulders"},
       {"deltoid front", 65 * cm3, {{k, {126, 1424, -42}}, upper(.10f, 36, 14), upper(.46f, 8, 18)}, .02f, .10f, "shoulders", 7},
@@ -109,7 +135,33 @@ Body whole_body(std::span<const Bone> skeleton) {
       {"flexor digitorum", 95 * cm3, {upper(.96f, -6, -22), fore(.25f, -12, -22), fore(.55f, -12, -16), fore(1, -10, -4)}, .02f, .30f, "forearms"},
       {"flexor carpi radialis", 32 * cm3, {upper(.95f, 0, -22), fore(.25f, 6, -26), fore(.55f, 2, -20), fore(1, 2, -11)}, .02f, .40f, "forearms"},
       {"flexor carpi ulnaris", 38 * cm3, {upper(.97f, -12, -20), fore(.25f, -23, -16), fore(.55f, -21, -10), fore(1, -15, 2)}, .02f, .26f, "forearms"},
+      // The deep layer of the forearm.
+      {"flexor digitorum profundus", 70 * cm3, {fore(.08f, -10, -8), fore(.4f, -6, -13), fore(1, -3, -5)}, .02f, .28f, "forearms"},
+      {"flexor pollicis longus", 18 * cm3, {fore(.3f, 7, -9), fore(.62f, 5, -12), fore(1, 5, -7)}, .02f, .24f, "forearms"},
+      {"supinator", 16 * cm3, {fore(.03f, -8, 10), fore(.16f, 2, 9), fore(.3f, 9, 0)}, .02f, .04f, "forearms"},
+      {"abductor pollicis longus", 20 * cm3, {fore(.35f, -2, 5), fore(.65f, 8, 5), fore(1, 14, 0)}, .02f, .26f, "forearms"},
+      {"anconeus", 8 * cm3, {upper(.98f, -12, 14), fore(.06f, -16, 5), fore(.18f, -16, 0)}, .04f, .04f, "forearms"},
       {"pronator teres", 20 * cm3, {upper(.93f, 4, -18), fore(.2f, 12, -16), fore(.5f, 7, -10)}, .02f, .06f, "forearms"},
+      // Deep in the hip, from the pelvis to the tip of the thigh bone.
+      {"gluteus minimus", 65 * cm3, {{0, {116, 985, -80}}, {0, {140, 940, -80}}, {1, {166, 902, -74}}}, .02f, .12f, "hip"},
+      {"piriformis", 25 * cm3, {{0, {36, 955, -130}}, {0, {90, 926, -134}}, {1, {158, 906, -106}}}, .04f, .16f, "hip"},
+      {"obturator internus", 32 * cm3, {{0, {54, 880, -112}}, {0, {88, 888, -130}}, {1, {152, 892, -110}}}, .06f, .14f, "hip"},
+      {"quadratus femoris", 28 * cm3, {{0, {68, 858, -116}}, {1, {112, 858, -122}}, {1, {144, 860, -112}}}, .04f, .04f, "hip"},
+      {"obturator externus", 28 * cm3, {{0, {40, 876, -68}}, {0, {82, 866, -90}}, {1, {138, 884, -106}}}, .02f, .16f, "hip"},
+      {"adductor brevis", 60 * cm3, {{0, {28, 888, -58}}, {1, {80, 812, -70}}, {1, {136, 748, -88}}}, .04f, .04f, "inner thigh"},
+      // The shank: the outer side, the front, and what lies under the calf.
+      {"peroneus longus", 55 * cm3, {{2, {196, 446, -74}}, {2, {204, 320, -88}}, {2, {202, 130, -106}}, {3, {204, 64, -92}}}, .02f, .44f, "shin"},
+      {"peroneus brevis", 25 * cm3, {{2, {198, 300, -84}}, {2, {202, 180, -96}}, {3, {212, 60, -72}}}, .02f, .30f, "shin"},
+      {"extensor digitorum longus", 45 * cm3, {{2, {190, 436, -58}}, {2, {196, 300, -64}}, {2, {184, 130, -60}}, {3, {188, 84, -32}}}, .02f, .36f, "shin"},
+      {"extensor hallucis longus", 18 * cm3, {{2, {186, 300, -70}}, {2, {180, 170, -64}}, {3, {168, 84, -28}}}, .02f, .30f, "shin"},
+      {"tibialis posterior", 60 * cm3, {{2, {178, 425, -84}}, {2, {174, 280, -92}}, {2, {166, 110, -98}}, {3, {162, 74, -72}}}, .02f, .32f, "calf"},
+      {"flexor digitorum longus", 25 * cm3, {{2, {162, 370, -88}}, {2, {158, 230, -96}}, {2, {162, 100, -102}}, {3, {168, 66, -80}}}, .02f, .30f, "calf"},
+      {"flexor hallucis longus", 40 * cm3, {{2, {192, 310, -96}}, {2, {184, 190, -104}}, {2, {176, 95, -110}}, {3, {172, 62, -86}}}, .02f, .24f, "calf"},
+      {"popliteus", 18 * cm3, {{1, {176, 520, -78}}, {2, {160, 470, -94}}, {2, {154, 410, -84}}}, .04f, .04f, "calf"},
+      {"sternohyoid", 8 * cm3, {{c, {12, 1392, -34}}, {kSpine + 19, {10, 1455, -44}}, {h, {8, 1512, -36}}}, .04f, .04f, "neck"},
+      {"digastric", 9 * cm3, {{h, {42, 1562, -66}}, {h, {22, 1536, -40}}, {h, {8, 1545, -4}}}, .06f, .06f, "neck"},
+      {"longus colli", 12 * cm3, {{kSpine + 15, {10, 1390, -92}}, {kSpine + 19, {9, 1480, -72}}, {h, {8, 1556, -74}}}, .04f, .04f, "neck"},
+      {"suboccipitals", 10 * cm3, {{kSpine + 22, {10, 1535, -102}}, {h, {20, 1554, -105}}, {h, {28, 1570, -106}}}, .04f, .04f, "neck"},
       {"sternocleidomastoid", 30 * cm3, {{c, {20, 1402, -26}}, {kSpine + 19, {34, 1485, -64}}, {h, {54, 1568, -88}}}, .06f, .06f, "neck"},
       {"scalenes", 22 * cm3, {{c, {40, 1405, -72}}, {kSpine + 18, {30, 1455, -78}}, {kSpine + 20, {24, 1510, -76}}}, .02f, .02f, "neck"},
       {"splenius", 40 * cm3, {{kSpine + 16, {10, 1435, -132}}, {kSpine + 19, {28, 1500, -106}}, {h, {42, 1566, -102}}}, .04f, .04f, "neck"},
@@ -123,6 +175,9 @@ Body whole_body(std::span<const Bone> skeleton) {
       {"orbicularis oculi lower", 1.5f * cm3, {{h, {15, 1627, 25}}, {h, {32, 1613, 23}}, {h, {51, 1628, 13}}}, .04f, .04f, "head"},
       {"orbicularis oris upper", 1.5f * cm3, {{h, {3, 1589, 28}}, {h, {13, 1589, 26}}, {h, {23, 1585, 19}}}, .02f, .04f, "head"},
       {"orbicularis oris lower", 1.5f * cm3, {{h, {3, 1567, 27}}, {h, {14, 1568, 24}}, {h, {25, 1576, 18}}}, .02f, .04f, "head"},
+      {"levator labii", 1.5f * cm3, {{h, {27, 1611, 17}}, {h, {23, 1602, 20}}, {h, {19, 1593, 22}}}, .04f, .04f, "head"},
+      {"depressor anguli oris", 1.5f * cm3, {{h, {28, 1551, 10}}, {h, {27, 1562, 14}}, {h, {25, 1575, 18}}}, .04f, .04f, "head"},
+      {"mentalis", 1.5f * cm3, {{h, {7, 1547, 17}}, {h, {8, 1554, 20}}, {h, {8, 1561, 21}}}, .04f, .04f, "head"},
       {"frontalis", 4 * cm3, {{h, {25, 1702, 6}}, {h, {27, 1676, 18}}, {h, {27, 1652, 24}}}, .02f, .02f, "head"},
       // Hand: the balls of the thumb and of the little finger, and what fills the palm between the metacarpals.
       {"thenar", 12 * cm3, {{kHand, {440, 1067, 86}}, {kHand + 1, {429, 1057, 108}}, {kHand + 2, {427, 1053, 127}}}, .02f, .08f, "hands"},
@@ -140,8 +195,35 @@ Body whole_body(std::span<const Bone> skeleton) {
       {"interossei of the foot", 10 * cm3, {{3, {196, 64, -42}}, {3, {196, 58, -8}}, {kToes, {198, 50, 28}}}, .04f, .16f, "feet"},
   };
   body.muscles.insert(body.muscles.end(), top.begin(), top.end());
+  // The outermost sheets of the back. They need more guides to go around the body and not through it.
+  for (auto& m : body.muscles) {
+    m.outer = m.name.starts_with("latissimus") || m.name.starts_with("trapezius");
+    if (!m.outer) continue;
+    std::vector<Point> finer;
+    for (std::size_t i = 0; i < m.path.size(); ++i) {
+      finer.push_back(m.path[i]);
+      if (i + 1 == m.path.size() || m.path[i + 1].joint == kUpper) continue;
+      const Vec a = m.path[i].rest, e = m.path[i + 1].rest;
+      finer.push_back({m.path[i + 1].joint == b ? b : m.path[i].joint, {.5f * (a.x + e.x), .5f * (a.y + e.y), .5f * (a.z + e.z)}});
+    }
+    m.path = std::move(finer);
+  }
+  // The wall of the chest. No path on the trunk runs behind it.
+  auto wall = rib_cage(skeleton);
+  for (auto& m : body.muscles)
+    for (auto& p : m.path) {
+      if (p.joint != 0 && p.joint < kSpine) continue;
+      if (p.joint >= kHead && p.joint != b) continue;
+      for (int turn = 0; turn < 8; ++turn) {
+        float deepest = 5; Vec out{}, away{};
+        for (const auto& w : wall) if (const float d = w.distance(p.rest, &away); d < deepest) { deepest = d; out = away; }
+        if (deepest >= 5) break;
+        p.rest = p.rest + out * std::min(5 - deepest, 12.f);
+      }
+    }
+  for (auto& w : wall) { w.joint = kSpine + 16 - w.joint; body.bones.push_back(std::move(w)); }
   for (auto& m : body.muscles) { const std::string_view group = m.group; m.thin = group == "head" || group == "hands" || group == "feet"; }
-  body.hinges.push_back({c, kUpper, {164, 1390, -88}, {.674f, -.738f, .012f}, 95});
+  body.hinges.push_back({b, kUpper, {164, 1390, -88}, {.674f, -.738f, .012f}, 95});
   body.hinges.push_back({kUpper, kFore, {332, 1206, -85}, {.674f, -.738f, .012f}, 80});
   body.calm.push_back({{95, 895, -180}, 120, .85f});               // the buttock lies under thick fat
   body.fine.push_back({{150, 1350, -90}, 90, 12});
@@ -185,38 +267,35 @@ JointSkin whole_body_skin(std::span<const float> rest, std::span<const int> tri,
     hinges.push_back({kUpper + o, kFore + o, {332 * d, 1206, -85}, {.674f * d, -.738f, .012f}, 85});
     limbs.push_back({{kFore + o}, {}, false});
     for (int i = 0; i < 16; ++i) limbs.back().joints.push_back(hand + 16 * side + i);
+    hinges.push_back({kBladeLeft + side, kUpper + o, {164 * d, 1390, -88}, {.674f * d, -.738f, .012f}, 75});
+    limbs.push_back(limbs.back()); limbs.back().joints.push_back(kUpper + o); limbs.back().rooted = true;
   }
-  // Skin over a shoulder blade goes with the blade as far as it lies on it.
+  // Skin over the shoulder blade and the collar bone goes with them as far as it lies on them.
   std::vector<std::uint8_t> joint(index.begin(), index.end()); std::vector<float> share(weight.begin(), weight.end());
+  const auto fade = [](float x) { x = std::clamp(x, 0.f, 1.f); return x * x * (3 - 2 * x); };
   for (std::size_t v = 0; v + 2 < rest.size() && 4 * v / 3 + 3 < joint.size(); v += 3) {
-    const float x = std::abs(rest[v]), y = rest[v + 1], q = rest[v + 2];
-    if (q > -70) continue;
-    const float dx = (x - 118) / 62, dy = (y - 1345) / 95, far = dx * dx + dy * dy, part = std::max(0.f, 1 - far) * std::min(1.f, (-70 - q) / 40);
-    if (part <= 0) continue;
-    const std::size_t first = 4 * v / 3;
-    float chest = 0; std::size_t least = first;
-    for (std::size_t k = first; k < first + 4; ++k) {
-      if (joint[k] >= kSpine && joint[k] < kHead) { chest += share[k] * part * .8f; share[k] *= 1 - part * .8f; }
-      if (share[k] < share[least]) least = k;
+    const Vec p{std::abs(rest[v]), rest[v + 1], rest[v + 2]};
+    const float dx = (p.x - 126) / 90, dy = (p.y - 1345) / 115;
+    const float back = .9f * fade(1.25f * (1 - std::sqrt(dx * dx + dy * dy)) + .1f) * fade((-35 - p.z) / 55);
+    const Vec root{16, 1402, -34}, bone = Vec{164, 1432, -92} - root;
+    const float t = std::clamp(dot(p - root, bone) / dot(bone, bone), 0.f, 1.f);
+    const float front = .9f * fade(1.3f * (1 - norm(p - root - bone * t) / 80)) * (1 - back);
+    if (back + front <= .01f) continue;
+    const std::size_t first = 4 * v / 3; const bool left = rest[v] > 0;
+    std::array<std::pair<float, int>, 6> all{}; float body = 0;
+    for (std::size_t k = 0; k < 4; ++k) {
+      all[k] = {share[first + k], joint[first + k]};
+      if (all[k].second >= kSpine && all[k].second < kHead) { body += all[k].first; all[k].first *= 1 - back - front; }
     }
-    // Only four joints fit: the weakest one makes room.
-    const float rest_sum = 1 - share[least];
-    joint[least] = static_cast<std::uint8_t>(rest[v] > 0 ? kBladeLeft : kBladeRight); share[least] = chest;
-    const float sum = rest_sum > 0 ? 1 / (share[first] + share[first + 1] + share[first + 2] + share[first + 3]) : 1.f;
-    for (std::size_t k = first; k < first + 4; ++k) share[k] *= sum;
+    all[4] = {body * back, left ? kBladeLeft : kBladeRight}; all[5] = {body * front, left ? kCollarLeft : kCollarRight};
+    std::ranges::sort(all, [](const auto& a, const auto& b) { return a.first > b.first; });     // only four fit
+    const float sum = all[0].first + all[1].first + all[2].first + all[3].first;
+    for (std::size_t k = 0; k < 4; ++k) { share[first + k] = all[k].first / sum; joint[first + k] = static_cast<std::uint8_t>(all[k].second); }
   }
   return JointSkin(rest, tri, joint, share, std::move(hinges), limbs);
 }
 
 namespace {
-Vec operator+(Vec a, Vec b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
-Vec operator-(Vec a, Vec b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
-Vec operator*(Vec a, float k) { return {a.x * k, a.y * k, a.z * k}; }
-float dot(Vec a, Vec b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
-Vec cross(Vec a, Vec b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
-float norm(Vec a) { return std::sqrt(dot(a, a)); }
-Vec column(const Pose& p, int i) { return i == 0 ? Vec{p.row[0].x, p.row[1].x, p.row[2].x} : i == 1 ? Vec{p.row[0].y, p.row[1].y, p.row[2].y} : Vec{p.row[0].z, p.row[1].z, p.row[2].z}; }
-Vec turned(const Pose& p, Vec v) { return {dot(p.row[0], v), dot(p.row[1], v), dot(p.row[2], v)}; }
 // Turn of b seen from a, as axis times angle.
 Vec between(const Pose& a, const Pose& b) {
   std::array<Vec, 3> m;                                           // columns of a^-1 b
@@ -236,6 +315,13 @@ Pose about(const Pose& with, Vec point, Vec turn) {
   out.move = turned(with, point) + with.move - turned(out, point);
   return out;
 }
+Pose join(const Pose& a, const Pose& b) {                         // first b, then a
+  Pose c; const Vec x = turned(a, column(b, 0)), y = turned(a, column(b, 1)), w = turned(a, column(b, 2));
+  c.row = {{{x.x, y.x, w.x}, {x.y, y.y, w.y}, {x.z, y.z, w.z}}}; c.move = turned(a, b.move) + a.move;
+  return c;
+}
+constexpr float kOutwardTurn = 75;                               // degrees, for an arm raised sideways to the top
+constexpr float kSocketLimit = 115;                              // degrees between the hanging arm and the blade
 }  // namespace
 
 std::vector<Pose> whole_body_poses(std::span<const Pose> rig) {
@@ -243,35 +329,67 @@ std::vector<Pose> whole_body_poses(std::span<const Pose> rig) {
   std::vector<Pose> out(rig.begin(), rig.begin() + kRigJoints);
   out.resize(kBodyJoints);
   const Pose& chest = rig[kChest];
-  for (const int side : {0, 1}) {
+  for (const int side_ : {0, 1}) {
     const auto z = [](int i) { return static_cast<std::size_t>(i); };
-    const float d = side ? -1.f : 1.f;
-    const Pose &thigh = rig[z(1 + 5 * side)], &shank = rig[z(2 + 5 * side)], &arm = rig[z(4 + 5 * side)];
-    out[z(kKneecapLeft + side)] = about(thigh, {145 * d, 511, -59}, between(thigh, shank) * .7f);
-    // The blade lies on the ribs: it turns in its own plane and swings around the chest, but hardly tilts off it.
-    const Vec lift = between(chest, arm), plane{.4f * d, 0, -.917f}, up{0, 1, 0}, tilt = cross(up, plane);
-    const Vec turn = plane * (.30f * dot(lift, plane)) + up * (.22f * dot(lift, up)) + tilt * (.08f * dot(lift, tilt));
+    const float d = side_ ? -1.f : 1.f;
+    const Pose &thigh = rig[z(1 + 5 * side_)], &shank = rig[z(2 + 5 * side_)], &arm = rig[z(4 + 5 * side_)];
+    out[z(kKneecapLeft + side_)] = about(thigh, {145 * d, 511, -59}, between(thigh, shank) * .7f);
+    // The shoulder girdle. The arm turns in its socket alone only near rest. Then the blade turns with it, about 2 degrees
+    // for every 3 of the arm in the socket, and the collar bone rises from the breastbone: the trapezius pulls the whole
+    // shoulder up. At the end of its range the socket stops and the girdle alone carries what is left.
+    constexpr float degree = 3.14159265f / 180;
     const Vec shoulder{164 * d, 1390, -88}, root{16 * d, 1402, -34}, tip{164 * d, 1432, -92};
+    const Vec world = turned(arm, {.674f * d, -.738f, .012f});
+    const Vec aim{dot(column(chest, 0), world), dot(column(chest, 1), world), dot(column(chest, 2), world)};
+    const auto soft = [](float x, float width) { return width * std::log1p(std::exp(std::min(x / width, 40.f))); };
+    const float raised = std::acos(std::clamp(-aim.y, -1.f, 1.f)) / degree;
+    float swing = .40f * (soft(raised - 42, 12) - soft(0, 12));
+    swing += soft(raised - kSocketLimit - swing, 4);
+    const float lift = .5f * swing * degree, reach = (17 * aim.z - 16 * std::clamp(swing / 55, 0.f, 1.f)) * degree;
+    // The thigh of the arm also turns about itself. Sideways it goes free only up to a right angle: above that the head of
+    // the bone would strike the roof of the shoulder, so it turns outwards first. Forwards it goes all the way as it is.
+    const Vec across = cross({0, -1, 0}, aim); const float slant = norm(across);
+    const Pose plain = about(Pose{}, {}, slant > 1e-4f ? across * (std::atan2(slant, -aim.y) / slant) : Vec{});
+    const Vec pit = turned(plain, {0, 0, 1}), seen = turned(arm, {0, 0, 1});
+    const Vec faces{dot(column(chest, 0), seen), dot(column(chest, 1), seen), dot(column(chest, 2), seen)};
+    const float outward = -d * std::atan2(dot(cross(pit, faces), aim), dot(pit, faces) - dot(pit, aim) * dot(faces, aim)) / degree;
+    const float sideways = std::clamp(d * aim.x / std::max(.25f, std::hypot(aim.x, aim.z)), 0.f, 1.f);
+    const float need = kOutwardTurn * sideways * std::clamp((raised - 80) / 70, 0.f, 1.f), lacking = std::clamp(need - outward, 0.f, std::min(2 * need, kOutwardTurn));
+    // Further out than that the socket does not turn either: an arm raised forwards ends at the top as one raised sideways.
+    const float furthest = std::lerp(kOutwardTurn, .4f * kOutwardTurn, std::clamp((raised - 110) / 50, 0.f, 1.f));
+    const float over = std::max(outward - furthest, 0.f) * std::clamp((180 - outward) / 30, 0.f, 1.f) * std::clamp((raised - 90) / 40, 0.f, 1.f);
+    const float missing = lacking - over;
+    const Vec up{0, 1, 0}, then = tip - root, side = cross(then, up);
+    const Pose raise = about(Pose{}, root, side * (lift / norm(side))), sweep = about(Pose{}, root, {0, -d * reach, 0});
+    const Pose collar = join(sweep, raise);
+    const Vec now = turned(collar, tip) + collar.move;
+    // The blade hangs on the end of the collar bone and lies on the ribs.
+    Pose swung = join(about(Pose{}, tip, {0, -d * reach, 0}), about(Pose{}, tip, Vec{-.4f, 0, .917f * d} * (swing * degree)));
+    swung.move = swung.move + now - tip;
     // Its lower corner stays on the oval of the ribs: what would swing out to the side goes around to the front.
     const Vec corner{112 * d, 1250, -150}, heart{0, 1250, -62};
     const auto level = [&](Vec p) { const float x = (p.x - heart.x) / 150, q = (p.z - heart.z) / 100; return std::sqrt(x * x + q * q); };
-    const Pose swung = about(Pose{}, shoulder, turn);
     const Vec out_there = turned(swung, corner) + swung.move;
-    const float fit = level(corner) / std::max(.2f, level(out_there));
-    const Vec wanted = Vec{heart.x + (out_there.x - heart.x) * fit, out_there.y, heart.z + (out_there.z - heart.z) * fit} - shoulder, had = out_there - shoulder;
+    const float aside = std::clamp((std::abs(out_there.x) - 112) / 40, 0.f, 1.f), fit = level(corner) * (1 - .1f * aside) / std::max(.2f, level(out_there));
+    const Vec wanted = Vec{heart.x + (out_there.x - heart.x) * fit, out_there.y, heart.z + (out_there.z - heart.z) * fit} - now, had = out_there - now;
     const Vec round = cross(had, wanted); const float bent = norm(round);
-    const Pose wrap = about(Pose{}, shoulder, bent > 1e-3f ? round * (std::atan2(bent, dot(had, wanted)) / bent) : Vec{});
-    const auto join = [](const Pose& a, const Pose& b) {              // first b, then a
-      Pose c; const Vec x = turned(a, column(b, 0)), y = turned(a, column(b, 1)), w = turned(a, column(b, 2));
-      c.row = {{{x.x, y.x, w.x}, {x.y, y.y, w.y}, {x.z, y.z, w.z}}}; c.move = turned(a, b.move) + a.move;
-      return c;
-    };
-    const Pose blade = out[z(kBladeLeft + side)] = join(chest, join(wrap, swung));
-    // The collar bone reaches from the breastbone to wherever the tip of the shoulder went.
-    const Vec there = turned(blade, tip) + blade.move - chest.move;
-    const Vec now = Vec{dot(column(chest, 0), there), dot(column(chest, 1), there), dot(column(chest, 2), there)} - root, then = tip - root;
-    const Vec axis = cross(then, now); const float s = norm(axis);
-    out[z(kCollarLeft + side)] = about(chest, root, s > 1e-3f ? axis * (std::atan2(s, dot(then, now)) / s) : Vec{});
+    const Pose wrap = about(Pose{}, now, bent > 1e-3f ? round * (std::atan2(bent, dot(had, wanted)) / bent) : Vec{});
+    const Pose blade = join(wrap, swung);
+    out[z(kBladeLeft + side_)] = join(chest, blade);
+    out[z(kCollarLeft + side_)] = join(chest, collar);
+    // The socket went with the blade, and the arm hangs in it.
+    const Vec moved = turned(chest, turned(blade, shoulder) + blade.move - shoulder);
+    // A bent elbow shows the turn of the upper arm. A straight one hides half of it: the forearm turns back.
+    const Vec elbow{332 * d, 1206, -85}, lower = turned(rig[z(kFore + 5 * side_)], unit(Vec{118 * d, -129, 147}));
+    const float bent_elbow = norm(cross(lower, world)), joint_turn = -d * missing * degree;
+    const Vec socket = turned(arm, shoulder) + arm.move, hinge = turned(arm, elbow) + arm.move;
+    const auto spin = [&](Pose& p, Vec at, float angle) { p = join(about(Pose{}, at, world * angle), p); };
+    spin(out[z(kUpper + 5 * side_)], socket, joint_turn);
+    spin(out[z(kFore + 5 * side_)], hinge, joint_turn * (.5f + .5f * bent_elbow));
+    const int hand = kHand + 16 * side_;
+    for (int k = 0; k < 16; ++k) spin(out[z(hand + k)], hinge, joint_turn * (.5f + .5f * bent_elbow));
+    for (int k = 0; k < 16; ++k) out[z(hand + k)].move = out[z(hand + k)].move + moved;
+    for (const int k : {kUpper + 5 * side_, kFore + 5 * side_}) out[z(k)].move = out[z(k)].move + moved;
   }
   return out;
 }

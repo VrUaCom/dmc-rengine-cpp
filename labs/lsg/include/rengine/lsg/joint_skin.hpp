@@ -13,6 +13,7 @@ public:
   struct Limb {
     std::vector<int> joints, others;            // joints below the hinge; joints whose skin it never moves
     bool middle;                                // does it meet its twin at the midline, as the legs do
+    bool rooted{false};                         // only skin that already goes with the limb turns with it, as at the shoulder
   };
   // index, weight: four per vertex. limbs: one per hinge.
   JointSkin(std::span<const float> rest, std::span<const int> triangles, std::span<const std::uint8_t> index, std::span<const float> weight,

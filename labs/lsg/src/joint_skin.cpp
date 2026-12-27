@@ -35,7 +35,8 @@ Turn::Turn(const Hinge& hinge, const Pose& above, const Pose& below) : hinge_(hi
   down_ = level_ > 1e-3f ? down_ * (1 / level_) : Vec{0, -1, 0};
   toward_ = cross(axis_, down_);
   // Inside the bend the skin is squeezed over this range of angles; what still meets is pressed flat by contact().
-  const float half = .5f * std::max(kPi / 3.6f, .8f * angle_), middle = std::min(1.4f, kPi - .1f - half);
+  // The range is wider than the angle itself, or the skin would turn over through itself in the crease.
+  const float half = .5f * std::max(kPi / 3.6f, 1.15f * angle_), middle = std::min(1.4f, kPi - .1f - half);
   from_ = middle - half; to_ = middle + half;
   const Vec there = turned(below, hinge.centre) + below.move, here = turned(above, hinge.centre) + above.move;
   shift_ = back(above, there - here);
@@ -59,6 +60,9 @@ Vec Turn::place(const Pose& above, Vec rest, float share) const noexcept {
   const Vec flat = v - axis_ * dot(v, axis_);
   const float turn = std::atan2(dot(v, toward_), dot(v, down_)), at = std::clamp((-turn - .3f) / 2.5f, 0.f, 1.f);
   v = v - flat * (.13f * std::min(angle_, 2.f) * std::pow(4 * at * (1 - at), 1.5f) * smooth(1.6f - norm(flat) / hinge_.reach) * level_);
+  // Inside the bend it is squeezed along the skin, and as it keeps its volume it comes out: the crease stays shallow.
+  const float in = std::clamp((turn - from_ * .5f) / (to_ - from_ * .5f + .3f), 0.f, 1.f);
+  v = v + flat * (.15f * smooth((angle_ - .5f) / 1.2f) * smooth(4 * in * (1 - in)) * smooth(1.6f - norm(flat) / hinge_.reach) * level_);
   v = v * c + cross(axis_, v) * s + axis_ * (dot(axis_, v) * (1 - c));
   return turned(above, hinge_.centre + v + shift_ * share) + above.move;
 }
@@ -96,7 +100,13 @@ JointSkin::JointSkin(std::span<const float> rest, std::span<const int> tri, std:
       for (int k = 4 * v; k < 4 * v + 4; ++k) mine = mine && !(weight[z(k)] > 0 && other[index[z(k)]]);
       // The other half of the body belongs to the twin of this hinge.
       if (!mine || (limbs[h].middle && at(rest, v).x * hinges_[h].centre.x <= 0)) continue;
-      near_[h].push_back({v, smooth((1 - std::abs(along) / hinges_[h].reach) / .2f), limbs[h].middle ? smooth(way[z(v)] / 175) : 1.f});
+      float part = limbs[h].middle ? smooth(way[z(v)] / 175) : 1.f;
+      if (limbs[h].rooted) {
+        float own = 0;
+        for (int k = 4 * v; k < 4 * v + 4; ++k) if (below_[h][index[z(k)]]) own += weight[z(k)];
+        part = smooth(own / .4f);
+      }
+      near_[h].push_back({v, smooth((1 - std::abs(along) / hinges_[h].reach) / .2f), part});
     }
   }
 }

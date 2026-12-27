@@ -37,6 +37,37 @@ std::vector<Pose> seated(float angle) {
   }
   return whole_body_poses(p);
 }
+// Both arms from the resting 42 degrees up to `angle`, sideways or straight forwards.
+std::vector<Pose> arms_up(float angle, bool forwards) {
+  std::vector<Pose> p(kBodyJoints);
+  const auto about = [](Pose now, Vec axis, float a, Vec c) {
+    const float k = std::cos(a), s = std::sin(a);
+    const auto turn = [&](Vec v) {
+      const float along = (axis.x * v.x + axis.y * v.y + axis.z * v.z) * (1 - k);
+      return Vec{v.x * k + (axis.y * v.z - axis.z * v.y) * s + axis.x * along, v.y * k + (axis.z * v.x - axis.x * v.z) * s + axis.y * along,
+                 v.z * k + (axis.x * v.y - axis.y * v.x) * s + axis.z * along};
+    };
+    const Vec x = turn({now.row[0].x, now.row[1].x, now.row[2].x}), y = turn({now.row[0].y, now.row[1].y, now.row[2].y}), w = turn({now.row[0].z, now.row[1].z, now.row[2].z});
+    const Vec m = turn({now.move.x - c.x, now.move.y - c.y, now.move.z - c.z});
+    now.row = {{{x.x, y.x, w.x}, {x.y, y.y, w.y}, {x.z, y.z, w.z}}};
+    now.move = {m.x + c.x, m.y + c.y, m.z + c.z};
+    return now;
+  };
+  for (const int side : {0, 1}) {
+    const float d = side ? -1.f : 1.f;
+    const Vec socket{164 * d, 1390, -88};
+    std::vector<int> moved{4 + 5 * side, 5 + 5 * side};
+    for (int i = 0; i < 16; ++i) moved.push_back(36 + 16 * side + i);
+    for (const int j : moved) {
+      p[j] = about(p[j], {0, 0, d}, (forwards ? -32 : angle - 42.4f) / 57.2958f, socket);
+      if (forwards) p[j] = about(p[j], {-1, 0, 0}, angle / 57.2958f, socket);
+    }
+  }
+  return whole_body_poses(p);
+}
+Vec put(const Pose& p, Vec v) {
+  return {p.row[0].x * v.x + p.row[0].y * v.y + p.row[0].z * v.z + p.move.x, p.row[1].x * v.x + p.row[1].y * v.y + p.row[1].z * v.z + p.move.y, p.row[2].x * v.x + p.row[2].y * v.y + p.row[2].z * v.z + p.move.z};
+}
 // How often a closed skin goes around a point, counted along a line. Written apart from the solver on purpose.
 class Around {
 public:
@@ -122,13 +153,14 @@ int main(int count, char** arguments) {
       const Vec p{0, 90 * std::sin(a), 90 * std::cos(a)}, q = turn.place({}, p, turn.share(p));
       const float now = std::atan2(q.z, q.y);
       assert(now < before + .02f); before = now;
-      assert(std::abs(std::hypot(q.y, q.z) - 90) < 1);
+      const float out = std::hypot(q.y, q.z);                     // what is squeezed comes out a little, never sinks in
+      assert(out > 89 && out < 90 * 1.16f);
     }
   }
 
   Solver body(whole_body(read_bones(bytes)));
   const int muscles = static_cast<int>(body.body().muscles.size());
-  assert(muscles == 180 && body.body().bones.size() > 170);
+  assert(muscles == 258 && body.body().bones.size() > 170);
   body.pack(std::vector<Pose>(kBodyJoints), skin, tri, 12);
   // Left and right are alike; the smallest muscles of the face, 1 to 3 cm3, are as fine as the 24 rays and get 1 cm3.
   for (int m = 0; m < muscles / 2; ++m) {
@@ -177,6 +209,38 @@ int main(int count, char** arguments) {
   body.solve(std::vector<Pose>(kBodyJoints), Level::full);
   std::printf("muscles slide along each other: %.0f mm seated, %.0f mm standing\n", bent, furthest());
   assert(bent > 25 && bent > 1.5f * furthest());
+
+  // Raised arms. Up to the rest angle the girdle is still; then the blade turns, the collar bone lifts, the socket goes up.
+  {
+    const Vec socket{164, 1390, -88}, corner{105, 1262, -150};
+    float last = -1;
+    for (const float angle : {45.f, 90.f, 130.f, 175.f}) {
+      const auto p = arms_up(angle, false);
+      const float up = put(p[kBladeLeft], socket).y - socket.y;
+      assert(up > last); last = up;
+      const Vec q = put(p[kBladeLeft], socket), w = put(p[4], socket);
+      assert(std::hypot(q.x - w.x, q.y - w.y, q.z - w.z) < 2);    // the arm stays in its socket
+    }
+    assert(last > 25 && last < 110);
+    assert(put(arms_up(175, false)[kBladeLeft], corner).x > corner.x + 15);          // the lower corner swings out
+    // Sideways the arm has to turn outwards above a right angle; a raise in front ends at the top much the same.
+    const auto side = arms_up(175, false), front = arms_up(175, true);
+    const Vec a = side[4].row[2], b = front[4].row[2];
+    std::printf("arms up: socket %.0f mm higher, the two ways differ by %.0f degrees\n", last, 57.3f * std::acos(std::clamp(a.x * b.x + a.y * b.y + a.z * b.z, -1.f, 1.f)));
+    assert(a.x * b.x + a.y * b.y + a.z * b.z > .7f);
+  }
+  // The wall of the chest is closed: no belly of a muscle lies behind it.
+  {
+    dress(std::vector<Pose>(kBodyJoints), loose, {});
+    int walls = 0, behind = 0;
+    for (const auto& w : body.body().bones) {
+      if (w.segment != "wall") continue;
+      ++walls;
+      for (const auto& a : body.shapes()) for (std::size_t i = 3; i + 3 < a.sections.size(); ++i) behind += w.distance(a.sections[i].centre) < -3;
+    }
+    std::printf("wall of the chest: %d pieces, %d sections behind it\n", walls, behind);
+    assert(walls == 3 && behind == 0);
+  }
 
   // Fat: the share of the body mass grows with the gene, and the gene can be found from the share.
   {

@@ -468,6 +468,13 @@ void Solver::enclose(const Skin& skin, std::span<float> x) {
       for (int j = 0; j < rays_; ++j) a.radius[z(i * rays_ + j)] = std::min(a.radius[z(i * rays_ + j)], facing[z(j)] > 0 ? std::max(.1f, .9f * limit[z(j)] - .5f) : .1f);
     }
     if (!touched) return;
+    // Where the skin holds it down in two places the flesh between them does not stand up as a ridge.
+    for (int turn = 0; turn < 3; ++turn)
+      for (int i = 1; i + 1 < sections; ++i)
+        for (int j = 0; j < rays_; ++j) {
+          float& r = a.radius[z(i * rays_ + j)];
+          r = std::min(r, 1 + 1.15f * .5f * (a.radius[z((i - 1) * rays_ + j)] + a.radius[z((i + 1) * rays_ + j)]));
+        }
     float previous = 0; a.volume = 0;
     for (int i = 0; i < sections; ++i) {
       float now = 0;

@@ -39,6 +39,8 @@ struct Bone {
 };
 std::vector<Bone> read_bones(std::span<const std::uint8_t> file);  // throws std::invalid_argument
 float bone_volume(const Bone&) noexcept;
+// The muscles between the ribs: a closed wall in three pieces, each with the number of the rib it goes with as its joint.
+std::vector<Bone> rib_cage(std::span<const Bone> skeleton);
 
 struct Point { int joint; Vec rest; };          // moves rigidly with a joint
 struct Muscle {
@@ -49,6 +51,7 @@ struct Muscle {
   const char* group{""};                        // muscles that one gene can change together
   int fan{0};                                   // neighbours in the table with the same number (not 0) are one wide sheet
   bool thin{false};                             // see Bone::thin
+  bool outer{false};                            // the outermost layer: lies right under the fat, over everything deep
 };
 
 // Two joints that turn against each other. A guide of a muscle inside the reach takes a share of the angle,
@@ -77,8 +80,16 @@ private:
 struct Depot { Vec centre; float radius, share; };
 // A place where the skin stays smooth: fat and skin cover the muscles there whatever the tension, as in the groin.
 struct Calm { Vec centre; float radius, amount; };
+// How the fascia holds the muscles together (src/muscle_fascia.cpp). Shares of a fault that one round takes back.
+struct Fascia {
+  float taut{.4f};                              // a muscle bent more than at rest straightens
+  float slack{.006f};                           // 1/mm: bend that is always allowed, a circle of 170 mm
+  float sheet{.5f};                             // bundles of a wide muscle stay side by side
+  float tie{.2f};                               // neighbours stay on each other
+};
 struct Body { std::vector<Bone> bones; std::vector<Muscle> muscles; std::vector<Fine> fine; std::vector<Hinge> hinges; std::vector<Soft> soft; std::vector<Calm> calm;
   std::vector<Depot> depots;
+  Fascia fascia{};
 };
 
 // Something hard the body rests on: a box with rounded edges in the current pose. A seat, a wall, a floor.
@@ -115,6 +126,7 @@ struct Shape {                                  // one muscle in the current pos
 
 struct Skin {                                   // links of skin vertices to what lies beneath
   static constexpr int kNear = 6;
+  static constexpr int kMaxMuscles = 512;       // that a vertex can remember as its own
   std::vector<std::int16_t> near;               // vertices x kNear: muscles, then bones; -1 for none
   std::vector<float> fat;                       // thickness of the fat at rest
   std::vector<float> fill;                      // how widely fat rounds the grooves under it at rest
@@ -122,7 +134,7 @@ struct Skin {                                   // links of skin vertices to wha
   std::vector<float> hold;                      // 0 outside the region, 1 inside
   std::vector<int> first, edges;                // neighbours of each vertex
   std::vector<float> where;                     // vertices x kNear: place along that muscle, 0..1
-  std::vector<std::array<std::uint64_t, 4>> kin;  // muscles that lie within reach at rest and may slide under it
+  std::vector<std::array<std::uint64_t, kMaxMuscles / 64>> kin;  // muscles that lie within reach at rest and may slide under it
   std::vector<float> calm;                      // 1 where no relief may show
   std::vector<float> cleft;                     // 1 where skin faces skin across a narrow gap
   std::vector<float> meat;                      // thickness of the muscle below
@@ -250,7 +262,11 @@ private:
   struct Rest { float length{}, volume{}; std::vector<float> area, radius; };
   std::vector<Rest> rest_;                       // kRestSections x kRestRays once packed
   std::vector<float> wall_;                      // outer limit while packing
-  struct Touch { int a, b; float s, u; };        // section s of a (0..1) lies on place u of b at rest
+  struct Touch { int a, b; float s, u, gap; };   // section s of a (0..1) lies on place u of b at rest, that far from its path
+  struct Web { std::vector<float> bend; std::array<std::vector<float>, 2> gap; };   // per section: curvature, way to the bundles beside
+  std::vector<Web> web_;
+  void weave();
+  void fascia(std::vector<std::array<Vec, 24>>& push, int level) const;
   std::vector<Touch> touches_;
   std::vector<Shape> still_;                     // muscles that never change, such as those of the head, in the frame of their joint
   bool still(std::size_t m) const noexcept { return m < still_.size() && !still_[m].sections.empty(); }
