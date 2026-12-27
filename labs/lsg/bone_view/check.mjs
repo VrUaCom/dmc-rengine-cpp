@@ -42,18 +42,19 @@ try {
     await page.waitForFunction(() => { const n = document.getElementById('amount'); const same = window.lastBend === n.value; window.lastBend = n.value; return same && (n.value === '1' || n.value === '0'); }, null, {polling: 400, timeout: 30000});
   }
   // A bone in the middle distance is whole: no pixel inside it lets the background through.
-  const holes = await page.evaluate(async () => {
-    const v = skeletonView, b = v.bones.find(b => b.id === 'tibL'), keep = {at: [...v.cam.at], dist: v.cam.dist};
-    v.cam.at = [...b.c]; v.cam.dist = 1000; v.draw(900, 900);
-    const c = document.querySelector('canvas'), gl = c.getContext('webgl2'), w = c.width, h = c.height, px = new Uint8Array(4 * w * h);
-    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    const bare = [...px.slice(0, 4)], dark = i => Math.abs(px[4 * i] - bare[0]) + Math.abs(px[4 * i + 1] - bare[1]) + Math.abs(px[4 * i + 2] - bare[2]) < 60;
-    let n = 0, all = 0;
-    for (let y = 2; y < h - 2; ++y) for (let x = 2; x < w - 2; ++x) { const i = y * w + x; if (!dark(i)) { ++all; continue; } if (!dark(i - 2) && !dark(i + 2) && !dark(i - 2 * w) && !dark(i + 2 * w)) ++n; }
-    Object.assign(v.cam, keep); v.touch(); return [n, all];
+  const holes = await page.evaluate(() => {
+    const v = skeletonView, b = v.bones.find(b => b.id === 'tibL'), keep = {at: [...v.cam.at], dist: v.cam.dist}, c = document.querySelector('canvas'), w = 553;
+    v.setMode('ray'); v.setBend(0); v.cam.at = [b.c[0], b.c[1] + 100, b.c[2]]; v.cam.dist = 1100;
+    c.width = c.height = w; v.draw(w, w);
+    const flat = document.createElement('canvas'); flat.width = flat.height = w;
+    const x = flat.getContext('2d'); x.drawImage(c, 0, 0);
+    const px = x.getImageData(0, 0, w, w).data, light = i => px[4 * i] + px[4 * i + 1] + px[4 * i + 2], bone = i => light(i) > 124 + 51 + 36 + 60;
+    let dark = 0, all = 0;
+    for (let y = 2; y < w - 2; ++y) for (let q = 2; q < w - 2; ++q) { const i = y * w + q; all += bone(i); dark += light(i) < Math.min(light(i - 2), light(i + 2), light(i - 2 * w), light(i + 2 * w)) - 60; }
+    Object.assign(v.cam, keep); v.setMode('auto'); return [dark, all];
   });
-  console.log('holes in the shank', holes[0], 'of', holes[1]);
-  assert(holes[1] > 5000 && holes[0] < 12);
+  console.log('pinholes', holes[0], 'in', holes[1], 'pixels of bone');
+  assert(holes[1] > 10000 && holes[0] < 30);
   // Proportions: the page must change a bone as the engine does (volumes from tests/bone_shape_tests.cpp), and quickly.
   await page.click('#t-shape');
   await page.click('#poses button:first-child', {force: true, timeout: 1000}).catch(() => {});
