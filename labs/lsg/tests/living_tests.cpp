@@ -1,7 +1,10 @@
 #include "body_checks.hpp"
 #include "real_poses.hpp"
 #include <cassert>
+#include "rengine/lsg/bone_shape.hpp"
 #include <chrono>
+#include <map>
+#include <utility>
 #include <cstdint>
 #include <stdexcept>
 
@@ -24,7 +27,7 @@ float furthest(const std::vector<float>& a, const std::vector<float>& b) {
 int main(int argc, char** argv) {
   std::setvbuf(stdout, nullptr, _IOLBF, 1024);                        // what was measured is seen even when a check fails
   if (argc < 4) return 2;
-  // A number after the three files runs one of the five parts alone.
+  // A number after the three files runs one of the six parts alone.
   const int only = argc > 4 ? std::atoi(argv[4]) : -1;
   const auto part = [&](int k) { return only < 0 || only == k; };
   const Scan good = scan(argv[1], argv[2], argv[3]);
@@ -147,6 +150,49 @@ int main(int argc, char** argv) {
     // An engine may run the work in any order, also while it packs.
     const Solver::Each backwards = [](int jobs, const std::function<void(int)>& work) { for (int i = jobs; i-- > 0;) work(i); };
     assert(skin(grow(stock, usual, backwards).frame({.joints = rig})) == lunge);
+  }
+  if (part(5)) {
+    // The same body after it was saved, to the last bit, also when it changes.
+    const auto bytes = body.save();
+    Living woken = wake(stock, bytes);
+    std::printf("saved in %zu bytes\n", bytes.size());
+    assert(bytes.size() < 900000 && woken.save() == bytes && woken.genome() == usual);
+    assert(skin(woken.frame()) == still && skin(woken.frame({.joints = rig})) == lunge);
+    // Without the skin the bones are the same. The muscles are those that the skin has not yet pressed in, and no less of them.
+    const auto flesh = [&](bool dressed) {
+      double sum = 0; std::vector<float> bones;
+      const auto f = woken.frame({.joints = rig, .skin = dressed});
+      for (const auto& m : f.muscles) sum += static_cast<double>(m.volume);
+      for (const auto& p : f.bones) bones.insert(bones.end(), {p.row[0].x, p.row[1].y, p.row[2].z, p.move.x, p.move.y, p.move.z});
+      return std::pair(sum, bones);
+    };
+    const auto bare = flesh(false), dressed = flesh(true);
+    std::printf("muscles: %.0f cm3 bare, %.0f under the skin\n", bare.first / 1000, dressed.first / 1000);
+    assert(bare.second == dressed.second && bare.first > .999 * dressed.first && bare.first < 1.03 * dressed.first && flesh(false) == bare);
+    assert(woken.change(soft) == Change::frame && body.change(soft) == Change::frame && skin(woken.frame()) == skin(body.frame()));
+    const auto softer = woken.save();
+    assert(wake(stock, softer).genome() == soft);
+    for (const std::size_t at : {std::size_t{0}, std::size_t{9}, bytes.size() / 2, bytes.size() - 1}) {
+      auto bad = bytes; bad[at] ^= 4;
+      assert(refused([&] { (void)wake(stock, bad); }));
+    }
+    for (const std::size_t left : {std::size_t{0}, std::size_t{20}, bytes.size() - 5}) assert(refused([&] { (void)wake(stock, std::span(bytes).first(left)); }));
+    // Every bone as a closed surface with the volume of its formula; flat faces cut a little off the thin ones.
+    double all = 0, meant = 0;
+    for (const auto& b : stock->usual().bones) {
+      const auto s = bone_surface(b, std::min(3.5f, .6f * b.cell));
+      std::map<std::pair<int, int>, int> edges;
+      for (std::size_t t = 0; t < s.triangles.size(); t += 3) for (std::size_t k = 0; k < 3; ++k) {
+        const int a = s.triangles[t + k], c = s.triangles[t + (k + 1) % 3];
+        ++edges[{a, c}]; --edges[{c, a}];
+      }
+      for (const auto& e : edges) assert(e.second == 0);
+      const double v = static_cast<double>(inside_volume(s.points, s.triangles)), q = static_cast<double>(bone_volume(b));
+      if (q > 3000) assert(std::abs(v / q - 1) < .08);
+      all += v; meant += q;
+    }
+    std::printf("bones as surfaces: %.0f of %.0f cm3\n", all / 1000, meant / 1000);
+    assert(std::abs(all / meant - 1) < .02);
   }
   std::puts("living: one body, one way in, one picture");
 }

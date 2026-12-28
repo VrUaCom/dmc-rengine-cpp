@@ -117,6 +117,10 @@ private:
   std::vector<Segment> part_;                   // shank, thigh, forearm, upper arm: the far one first
 };
 
+// The surface of the formula as triangles that face outward, with edges of about `edge` mm.
+struct Surface { std::vector<float> points; std::vector<int> triangles; };
+Surface bone_surface(const Bone& bone, float edge);
+
 // The two ends of every muscle on the bones they hold on to.
 struct Grip { int muscle; bool end; int bone; float above; Vec rest; };  // above: mm from the surface
 std::vector<Grip> grips(const Body& body);

@@ -48,6 +48,7 @@ struct Motion {
   Level level{Level::full};
   float dt{0};                                  // s since the last frame. 0: a still picture, nothing lags behind and nothing is remembered
   bool viscous{true}, shake{true};              // with dt: folds take their time, soft tissue swings
+  bool skin{true};                              // false: bones and muscles before the skin holds them in, much faster; some then lie a few mm further out
 };
 // Valid until the next frame() or change().
 struct Frame {
@@ -72,6 +73,9 @@ public:
   void rest() noexcept;                         // forgets the frames before, as after a cut or a teleport
   void run_on(Solver::Each each);               // the job system of an engine
 
+  // The packed body as bytes, about half a megabyte. wake() goes on from them without packing.
+  std::vector<std::uint8_t> save() const;
+
   const dna::Genome& genome() const noexcept;
   const Body& body() const noexcept;            // bones and muscles as they were packed
   const Solver& solver() const noexcept;        // to ask the last frame: fascia, slides, distances
@@ -85,9 +89,12 @@ private:
   explicit Living(std::unique_ptr<Self>);
   std::unique_ptr<Self> self_;
   friend Living grow(std::shared_ptr<const Stock>, const dna::Genome&, Solver::Each);
+  friend Living wake(std::shared_ptr<const Stock>, std::span<const std::uint8_t>, Solver::Each);
 };
 // Throws std::invalid_argument when the genome is of another species.
 Living grow(std::shared_ptr<const Stock> stock, const dna::Genome& genome, Solver::Each each = {});
+// A body from save(). Throws std::invalid_argument when the bytes are damaged or of another stock.
+Living wake(std::shared_ptr<const Stock> stock, std::span<const std::uint8_t> saved, Solver::Each each = {});
 
 // The layers above the joints, in their order; for one who holds the parts in hand, as the tests of a single layer do.
 struct Dress {
@@ -98,6 +105,7 @@ struct Dress {
   float dt{0};
   Flow* flow{};                                 // with dt over 0
   Inertia* inertia{};
+  bool skin{true};
 };
 // skin: where the joints alone put it; becomes the finished one. Returns how many vertices touch.
 int dress(Solver& solver, const Skin& link, std::span<const Pose> poses, std::vector<float>& skin, const Dress& how = {});

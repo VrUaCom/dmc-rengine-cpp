@@ -18,6 +18,7 @@ add_library(rengine_lsg_core STATIC
   src/living_genome.cpp
   src/fascia.cpp
   src/bone_field.cpp
+  src/bone_surface.cpp
   src/bone_role.cpp
   src/garment.cpp
   src/breath.cpp
@@ -80,7 +81,7 @@ if(RENGINE_LSG_BUILD_TESTS AND NOT ANDROID)
   add_executable(lsg_living_tests tests/living_tests.cpp)
   target_link_libraries(lsg_living_tests PRIVATE rengine_lsg_core)
   target_compile_options(lsg_living_tests PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
-  foreach(part RANGE 4)                            # several packings each, so they can run side by side
+  foreach(part RANGE 5)                            # several packings each, so they can run side by side
     add_test(NAME lsg_living_tests_${part} COMMAND lsg_living_tests ${CMAKE_CURRENT_SOURCE_DIR}/asg/ada.json ${CMAKE_CURRENT_SOURCE_DIR}/body/ada.bones ${CMAKE_CURRENT_SOURCE_DIR}/body/ada.weights ${part})
   endforeach()
   add_executable(lsg_breath_tests tests/breath_tests.cpp)

@@ -1,6 +1,8 @@
 #include "rengine/lsg/living.hpp"
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cmath>
 #include <cstdlib>
 #include <stdexcept>
@@ -73,6 +75,7 @@ int dress(Solver& solver, const Skin& link, std::span<const Pose> poses, std::ve
   const bool moving = how.dt > 0;
   if (moving && how.flow) how.flow->start(x, how.dt);
   solver.fold(link, x, how.level);                                   // the two walls of a fold meet halfway
+  if (!how.skin) { solver.solve(poses, how.level, how.genes, how.tension, how.solids, {&link, x}); return 0; }
   const auto normals = skin_normals(x, link.triangles);
   solver.solve(poses, how.level, how.genes, how.tension, how.solids, {&link, x});   // muscles find their place inside
   solver.cover(link, x, normals, how.genes);                         // fat and skin lie on them
@@ -109,14 +112,15 @@ struct Living::Self {
   Inertia inertia;
 
   static bool packs(const dna::Locus& l) { return dna::find(l.gene)->cost == dna::Cost::pack; }
-  static std::unique_ptr<Grown> make(const Stock& stock, const dna::Genome& genome, const living::Limbs& limbs, const Solver::Each& each) {
+  static std::unique_ptr<Grown> make(const Stock& stock, const dna::Genome& genome, const living::Limbs& limbs, const Solver::Each& each, std::span<const Packed> packed = {}) {
     const Scan& scan = stock.scan();
     std::optional<Figure> figure;
     if (std::ranges::any_of(genome.loci(), packs)) figure.emplace(stock.usual(), limbs);
     auto rest = figure ? figure->skin(scan.skin, scan.index, scan.weight) : scan.skin;
     Solver solver(figure ? figure->body() : stock.usual());
     solver.run_on(each);
-    solver.pack(std::vector<Pose>(kBodyJoints), rest, scan.triangles, scan.fat);
+    if (packed.empty()) solver.pack(std::vector<Pose>(kBodyJoints), rest, scan.triangles, scan.fat);
+    else solver.unpack(packed, std::vector<Pose>(kBodyJoints), rest, scan.triangles, scan.fat);
     auto link = solver.bind(rest, scan.triangles);
     auto joints = whole_body_skin(rest, scan.triangles, scan.index, scan.weight, figure ? figure->places() : Places{}, scan.skin);
     return std::make_unique<Grown>(std::move(figure), std::move(solver), std::move(rest), std::move(joints), std::move(link));
@@ -128,6 +132,77 @@ Living::Living(std::unique_ptr<Self> self) : self_(std::move(self)) {}
 Living::Living(Living&&) noexcept = default;
 Living& Living::operator=(Living&&) noexcept = default;
 Living::~Living() = default;
+
+namespace {
+// "LSP1", the strand and its length, the number of muscles; for each: guides, length and radii in steps of 2 um, where every
+// radius is written as its way from the one a section before. At the end a sum over all bytes.
+struct Writer {
+  std::vector<std::uint8_t> out;
+  void whole(std::uint32_t v) { for (int i = 0; i < 4; ++i) out.push_back(static_cast<std::uint8_t>(v >> (8 * i))); }
+  void real(float v) { whole(std::bit_cast<std::uint32_t>(v)); }
+  void small(std::int32_t v) { for (auto n = static_cast<std::uint32_t>(v) << 1 ^ static_cast<std::uint32_t>(v >> 31);; n >>= 7) { out.push_back(static_cast<std::uint8_t>(n > 127 ? n | 128 : n)); if (n < 128) return; } }
+};
+struct Reader {
+  std::span<const std::uint8_t> in;
+  std::uint8_t one() { if (in.empty()) refuse("the saved body is cut short"); const auto b = in.front(); in = in.subspan(1); return b; }
+  std::uint32_t whole() { std::uint32_t v = 0; for (int i = 0; i < 4; ++i) v |= static_cast<std::uint32_t>(one()) << (8 * i); return v; }
+  float real() { const float v = std::bit_cast<float>(whole()); if (!(std::abs(v) < 1e5f)) refuse("the saved body has something that is not a number"); return v; }
+  std::int32_t small() { std::uint32_t n = 0; for (int shift = 0; shift < 32; shift += 7) { const auto b = one(); n |= static_cast<std::uint32_t>(b & 127) << shift; if (b < 128) break; } return static_cast<std::int32_t>(n >> 1 ^ (~(n & 1) + 1)); }
+};
+std::uint32_t sum_of(std::span<const std::uint8_t> bytes) { std::uint32_t h = 2166136261u; for (const auto b : bytes) h = (h ^ b) * 16777619u; return h; }
+constexpr std::size_t kAround = 24, kRadii = 24 * kAround;           // see Packed
+}  // namespace
+
+std::vector<std::uint8_t> Living::save() const {
+  Writer w{{'L', 'S', 'P', '1'}};
+  const auto strand = self_->genome.strand();
+  w.whole(static_cast<std::uint32_t>(strand.size()));
+  w.out.insert(w.out.end(), strand.begin(), strand.end());
+  const auto packed = self_->grown->solver.packed();
+  w.whole(static_cast<std::uint32_t>(packed.size()));
+  for (const auto& m : packed) {
+    w.whole(static_cast<std::uint32_t>(m.path.size()));
+    for (const Vec p : m.path) { w.real(p.x); w.real(p.y); w.real(p.z); }
+    w.real(m.length);
+    std::array<std::int32_t, kAround> last{};
+    for (std::size_t i = 0; i < m.radius.size(); ++i) {
+      const auto now = static_cast<std::int32_t>(std::lround(m.radius[i] / Packed::kStep));
+      w.small(now - last[i % kAround]);
+      last[i % kAround] = now;
+    }
+  }
+  w.whole(sum_of(w.out));
+  return std::move(w.out);
+}
+
+Living wake(std::shared_ptr<const Stock> stock, std::span<const std::uint8_t> saved, Solver::Each each) {
+  if (!stock) throw std::invalid_argument("wake: no stock");
+  if (saved.size() < 16 || saved[0] != 'L' || saved[1] != 'S' || saved[2] != 'P' || saved[3] != '1') refuse("not a saved body");
+  if (Reader{saved.last(4)}.whole() != sum_of(saved.first(saved.size() - 4))) refuse("the saved body is damaged");
+  Reader in{saved.subspan(4, saved.size() - 8)};
+  const std::size_t letters = in.whole();
+  if (letters > in.in.size()) refuse("the saved body is cut short");
+  std::string strand;
+  for (std::size_t i = 0; i < letters; ++i) strand += static_cast<char>(in.one());
+  auto reading = dna::Genome::read(strand);
+  if (!reading.genome || reading.genome->species().id != stock->species().id) refuse("the saved body is of another species");
+  auto expressed = dna::express(*reading.genome, stock->usual());
+  if (in.whole() != stock->usual().muscles.size()) refuse("the saved body has other muscles");
+  std::vector<Packed> packed;
+  for (const auto& muscle : stock->usual().muscles) {
+    auto& m = packed.emplace_back();
+    if (in.whole() != muscle.path.size()) refuse("the saved body has another " + muscle.name);
+    for (std::size_t k = 0; k < muscle.path.size(); ++k) { Vec p; p.x = in.real(); p.y = in.real(); p.z = in.real(); m.path.push_back(p); }
+    m.length = in.real();
+    std::array<std::int32_t, kAround> last{};
+    for (std::size_t i = 0; i < kRadii; ++i) m.radius.push_back(static_cast<float>(last[i % kAround] += in.small()) * Packed::kStep);
+  }
+  if (!in.in.empty()) refuse("the saved body has extra bytes");
+  auto grown = Living::Self::make(*stock, *reading.genome, expressed.limbs, each, packed);
+  Breath breath(grown->solver.body(), expressed.breath);
+  auto reach = breath.reach(grown->rest, stock->scan().index, stock->scan().weight);
+  return Living(std::unique_ptr<Living::Self>(new Living::Self{std::move(stock), std::move(*reading.genome), std::move(expressed), std::move(grown), std::move(each), std::move(breath), std::move(reach), {}, {}, {}, {}, {}}));
+}
 
 Living grow(std::shared_ptr<const Stock> stock, const dna::Genome& genome, Solver::Each each) {
   if (!stock) throw std::invalid_argument("grow: no stock");
@@ -194,11 +269,11 @@ Frame Living::frame(const Motion& motion) {
     g.solver.move({});
   }
   // A still picture, or one too small to see folds, is no part of a movement.
-  const bool bare = motion.level == Level::skinning, moving = motion.dt > 0 && !bare;
+  const bool bare = motion.level == Level::skinning, moving = motion.dt > 0 && !bare && motion.skin;
   if (!moving || !motion.viscous) s.flow = {};
   if (!moving || !motion.shake) s.inertia.reset();
   if (bare) g.solver.solve(s.poses, motion.level);                   // only for the places of the bones
-  const int touched = dress(g.solver, g.link, s.poses, s.skin, {s.expressed.genes(), s.tension, motion.solids, motion.level, motion.dt, motion.viscous ? &s.flow : nullptr, motion.shake ? &s.inertia : nullptr});
+  const int touched = dress(g.solver, g.link, s.poses, s.skin, {s.expressed.genes(), s.tension, motion.solids, motion.level, motion.dt, motion.viscous ? &s.flow : nullptr, motion.shake ? &s.inertia : nullptr, motion.skin});
   return {s.skin, s.stock->scan().triangles, bare ? std::span<const Shape>{} : g.solver.shapes(), s.poses, g.solver.bone_poses(), touched};
 }
 

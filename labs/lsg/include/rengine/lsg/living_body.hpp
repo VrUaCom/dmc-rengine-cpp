@@ -238,6 +238,9 @@ struct Within { const Skin* skin{}; std::span<const float> now{}; };
 // every path. Empty when nothing does.
 struct Give { std::vector<Pose> bones; std::vector<std::vector<Vec>> points; };
 
+// One muscle as it was packed: its guides at rest, its length, and 24 x 24 radii in steps of 2 um. Kept, it saves the packing.
+struct Packed { static constexpr float kStep = .002f; std::vector<Vec> path; float length{}; std::vector<float> radius; };
+
 class Solver {
 public:
   // Runs work(0..count-1) in any order; an engine can pass its own job system. The result does not depend on it.
@@ -252,6 +255,9 @@ public:
   // Packs the resting muscles: each grows to its neighbours, the bones and the fat under the skin.
   // The packed shape and volume become the rest state. fat is the thickness of the layer in mm.
   void pack(std::span<const Pose> rest, std::span<const float> skin, std::span<const int> triangles, float fat);
+  // What pack() found, and the short way back to it for the same body and skin. Empty before pack().
+  std::vector<Packed> packed() const;
+  void unpack(std::span<const Packed> packed, std::span<const Pose> rest, std::span<const float> skin, std::span<const int> triangles, float fat);
   // Depth of a point outside (positive) or inside the solved muscles and bones.
   float distance(Vec p) const noexcept;
   // hint: section to start from, updated; saves the search along the whole muscle.
@@ -312,6 +318,8 @@ private:
   Give give_;
   std::vector<Shape> shapes_;
   struct Rest { float length{}, volume{}; std::vector<float> area, radius; };
+  static void weigh(Rest&);
+  void settle(std::span<const Pose> rest, std::span<const float> skin, std::span<const int> triangles);
   std::vector<Rest> rest_;                       // kRestSections x kRestRays once packed
   std::vector<float> wall_;                      // outer limit while packing
   struct Touch { int a, b; float s, u, gap; };   // section s of a (0..1) lies on place u of b at rest, that far from its path

@@ -1,0 +1,31 @@
+// The engine in the archive of the page: it wakes, moves, follows the genes, and every muscle has a name for people.
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {gunzipSync} from 'node:zlib'
+import {start,split} from './engine-core.js'
+import {called,zones} from './muscle-names.js'
+import {load} from './check-load.mjs'
+import {meat} from './meat.js'
+const {wanted,stance,D,JOINTS}=await load("export {wanted} from './engine-genes.js';export {stance,JOINTS} from './stance.js';export {D} from './dna.js'")
+const scan=JSON.parse(readFileSync('ada.json')),files=split(gunzipSync(readFileSync('native/living.gz'))),e=await start({...files,scan})
+const fresh=()=>e.wake(files.usual);fresh()
+const {muscles,bones}=e.names();assert(muscles.length>700&&bones.length>250)
+const seen=new Set();for(const m of muscles){const name=called(m.name);assert(name,'no name for '+m.name);assert(zones[m.group],m.group);assert(!seen.has(name+m.name.endsWith(' R')),name);seen.add(name+m.name.endsWith(' R'));for(const b of [m.from,m.to])assert(!b||bones.includes(b),b)}
+const table=e.geneNames();assert.equal(e.genes(wanted(table)),false,'the usual DNA is the packed body')
+assert(e.meat().every((mm,i)=>Math.abs(mm-meat[i])<.26||mm>63))
+const still=e.show({level:1}),size=v=>v.reduce((s,x)=>s+x,0);assert(still.points.every(Number.isFinite))
+// A raised arm takes the muscles of both shoulders along and leaves the calves where they are; nothing gains or loses volume.
+const up=e.show({level:1,pose:stance({arm:80,bend:60})}),each=still.sections*still.rays+2,way=name=>{const m=muscles.findIndex(a=>a.name===name);let d=0;for(let i=3*each*m;i<3*each*(m+1);i++)d=Math.max(d,Math.abs(up.points[i]-still.points[i]));return d}
+for(const s of ['',' R']){assert(way('biceps long'+s)>100);assert(way('deltoid middle'+s)>20);assert(way('soleus'+s)<1)}
+assert(Math.abs(size(up.volumes)/size(still.volumes)-1)<.02)
+assert.deepEqual(e.show({level:1}).points,still.points,'the same pose is the same picture')
+for(const mode of ['walk','squat','box']){const pose=stance({mode,moment:.3});assert.equal(pose.length,12*JOINTS);assert(e.show({level:2,pose}).points.every(Number.isFinite),mode)}
+const full=e.show({level:1,depth:1,effort:1});assert(full.points.some((x,i)=>Math.abs(x-still.points[i])>5),'breath')
+// Size follows at once, length asks for packing.
+D.muscle=150;assert.equal(e.genes(wanted(table)),false);assert(size(e.show({level:1}).volumes)>1.3*size(still.volumes));D.muscle=100
+D.legs=108;assert.equal(e.genes(wanted(table)),true);D.legs=100;assert.equal(e.genes(wanted(table)),false)
+const surfaces=e.bones(bones.length,5);let open=0
+for(const {pos,tri} of surfaces){assert(tri.length&&pos.every(Number.isFinite));const edge=new Map();for(let t=0;t<tri.length;t+=3)for(let k=0;k<3;k++){const a=tri[t+k],b=tri[t+(k+1)%3],key=a<b?a+','+b:b+','+a;edge.set(key,(edge.get(key)??0)+(a<b?1:-1))}for(const n of edge.values())if(n)open++}
+assert.equal(open,0,'bones are closed')
+const broken=files.usual.slice();broken[5000]^=1;assert.throws(()=>e.wake(broken),/damaged/)
+console.log(muscles.length,'muscles and',bones.length,'bones of the engine: named, moved, breathing, grown; archive',(readFileSync('native/living.gz').length/1e6).toFixed(2),'MB')

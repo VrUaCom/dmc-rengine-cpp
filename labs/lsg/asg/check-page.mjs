@@ -49,7 +49,16 @@ async function visit(width,height){
  await open();assert.equal(await code(),child,'kept after a restart')
  const cost=await ask(async()=>{const bar=document.getElementById('geneBar'),gaps=[];let last=performance.now(),on=true;const tick=()=>{const t=performance.now();gaps.push(t-last);last=t;if(on)requestAnimationFrame(tick)};requestAnimationFrame(tick);for(let i=0;i<40;i++){bar.value=150+i;bar.oninput();await new Promise(r=>setTimeout(r,40))}on=false;bar.onchange();return [gaps.length,1000*gaps.length/gaps.reduce((a,b)=>a+b)]})
  for(const id of ['#test','#inspect','#genes'])await page.click(id),await page.waitForTimeout(700)
- for(const n of ['М’язи','Скелет','Ваги','Форма']){await page.click('#nav button:text-is("'+n+'")');await page.waitForTimeout(500)}
+ // The bodies of the engine: all muscles, one of them with its bones, a pose, and the DNA of the page.
+ const body=()=>ask(()=>asgAnatomy()),settled=()=>page.waitForFunction(()=>asgAnatomy().state==='ready'&&asgAnatomy().still&&asgAnatomy().level===14,null,{timeout:40000})
+ assert.equal(await ask(()=>document.querySelectorAll('[id]').length-new Set([...document.querySelectorAll('[id]')].map(e=>e.id)).size),0,'every id is one')
+ await page.fill('#code',usual);await page.click('#useCode');await page.waitForTimeout(400);await page.click('#inspect');await settled();const first=await body();assert.equal(first.muscles,732);assert.equal(first.visible,732)
+ await page.selectOption('#zone','shoulders');assert((await body()).visible<100);await page.selectOption('#oneMuscle',{label:'Дельта, середина · Л'});const delta=await body();assert.equal(delta.muscle,'deltoid middle');assert.match(await page.textContent('#muscleData'),/Плечова/);assert(await page.isVisible('#label'))
+ await page.click('#only');assert.equal((await body()).visible,1);await page.fill('#arm','30');await settled();const raised=await body();assert(raised.length<.9*delta.length,'it shortens');assert(Math.abs(raised.volume/delta.volume-1)<.02,'and keeps its volume')
+ await page.click('#rest');await page.selectOption('#stance','walk');await page.click('#play');const at=await page.inputValue('#moment');await page.waitForTimeout(1500);assert.notEqual(await page.inputValue('#moment'),at,'it walks');await page.click('#play');await settled()
+ for(const n of ['Скелет','Груди','Плече','Спина','М’язи']){await page.click('#nav button:text-is("'+n+'")');await page.waitForTimeout(300)}
+ const c=await page.locator('#view canvas').first().boundingBox();found=false;for(let y=.55;y<.75&&!found;y+=.04){await page.mouse.click(c.x+c.width*.46,c.y+c.height*y);found=await ask(()=>!!(asgAnatomy().muscle||asgAnatomy().bone))}assert(found,'a touch finds a muscle or a bone')
+ await page.click('#nav button:text-is("Форма")');await page.fill('#geneBar','185');await page.waitForTimeout(500)
  assert(await page.isVisible('#helix'));assert.deepEqual(errors,[])
  console.log(width+'x'+height,'strand holds; while a gene is pulled:',cost[1].toFixed(1),'frames a second in software');await context.close()
 }

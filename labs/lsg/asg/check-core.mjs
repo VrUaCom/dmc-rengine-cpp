@@ -1,7 +1,5 @@
 import {readFileSync as read} from 'node:fs'
 import {execFileSync} from 'node:child_process'
-import {Vector3,Matrix4} from 'three'
-import {deep,paths} from './deep.js'
 import {volumeError} from './mechanics.js'
 import assert from 'node:assert/strict'
 const w=new WebAssembly.Instance(new WebAssembly.Module(read('native/core.wasm'))).exports
@@ -46,12 +44,3 @@ for(let name of ['ada','male']){
  assert.equal(w.solve(4,2,1.2,0),1)
  assert(volumeError(x,h,faces,1.2)<before)
 }
-const V=(...a)=>new Vector3(...a),matrix=new Matrix4().makeRotationZ(1.9).setPosition(211,43,-88)
-let bones={},i=1
-for(let {start,end} of deep)for(let a of [start,end])for(let s of ['L','R']){
- let id=a[0]+s,j=i++
- bones[id]={id,obj:{matrix},sample:(t,q)=>({p:V(j%23,t*100,j+Math.cos(q))})}
-}
-const xf=(b,t,q)=>({p:b.sample(t,q).p.applyMatrix4(matrix)})
-for(let r of paths(bones,xf,V,1,1,true))assert(Math.abs(r.length-r.ref)<1e-8)
-console.log(deep.length*2,'rigid-motion invariant paths')

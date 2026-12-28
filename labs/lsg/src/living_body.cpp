@@ -822,6 +822,41 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
   }
 }
 
+void Solver::weigh(Rest& r) {
+  r.area.assign(kRestSections, 0); r.volume = 0;
+  for (int i = 0; i < kRestSections; ++i)
+    for (int j = 0; j < kRestRays; ++j)
+      r.area[i] += .5f * std::sin(2 * kPi / kRestRays) * r.radius[i * kRestRays + j] * r.radius[i * kRestRays + (j + 1) % kRestRays];
+  const float step = r.length / (kRestSections - 1);
+  for (int i = 0; i < kRestSections; ++i) r.volume += r.area[i] * step * (i && i < kRestSections - 1 ? 1.f : .5f);
+}
+std::vector<Packed> Solver::packed() const {
+  std::vector<Packed> out;
+  for (std::size_t m = 0; m < rest_.size(); ++m) {
+    if (rest_[m].radius.size() != static_cast<std::size_t>(kRestSections * kRestRays)) return {};
+    Packed one{{}, rest_[m].length, rest_[m].radius};
+    for (const auto& p : body_.muscles[m].path) one.path.push_back(p.rest);
+    out.push_back(std::move(one));
+  }
+  return out;
+}
+void Solver::unpack(std::span<const Packed> packed, std::span<const Pose> poses, std::span<const float> skin, std::span<const int> tri, float fat) {
+  if (packed.size() != rest_.size()) throw std::invalid_argument("unpack: other muscles");
+  for (std::size_t m = 0; m < packed.size(); ++m)
+    if (packed[m].path.size() != body_.muscles[m].path.size() || packed[m].radius.size() != static_cast<std::size_t>(kRestSections * kRestRays) || !(packed[m].length > 0))
+      throw std::invalid_argument("unpack: another " + body_.muscles[m].name);
+  give_ = {}; still_.clear(); web_.clear(); wall_.clear(); touches_.clear();
+  fat_ = fat;
+  fit(skin, tri);
+  for (std::size_t m = 0; m < packed.size(); ++m) {
+    for (std::size_t k = 0; k < packed[m].path.size(); ++k) body_.muscles[m].path[k].rest = packed[m].path[k];
+    rest_[m] = {packed[m].length, 0, {}, packed[m].radius};
+    weigh(rest_[m]);
+  }
+  solve(poses, Level::full);
+  settle(poses, skin, tri);
+}
+
 void Solver::pack(std::span<const Pose> poses, std::span<const float> skin, std::span<const int> tri, float fat) {
   give_ = {};
   for (auto& r : rest_) r = {};
@@ -980,14 +1015,6 @@ void Solver::pack(std::span<const Pose> poses, std::span<const float> skin, std:
   wall_ = std::move(wall);
   solve(poses, Level::full);
   wall_.clear();
-  const auto weigh = [&](Rest& r) {
-    r.area.assign(kRestSections, 0); r.volume = 0;
-    for (int i = 0; i < kRestSections; ++i)
-      for (int j = 0; j < kRestRays; ++j)
-        r.area[i] += .5f * std::sin(2 * kPi / kRestRays) * r.radius[i * kRestRays + j] * r.radius[i * kRestRays + (j + 1) % kRestRays];
-    const float step = r.length / (kRestSections - 1);
-    for (int i = 0; i < kRestSections; ++i) r.volume += r.area[i] * step * (i && i < kRestSections - 1 ? 1.f : .5f);
-  };
   for (std::size_t m = 0; m < shapes_.size(); ++m) {
     auto& r = rest_[m];
     const auto& a = shapes_[m];
@@ -1028,6 +1055,13 @@ void Solver::pack(std::span<const Pose> poses, std::span<const float> skin, std:
     if (clean) break;
     solve(poses, Level::full);
   }
+  // Radii are kept in whole steps, so that a body from packed() is this one to the last bit.
+  for (auto& r : rest_) { for (auto& x : r.radius) x = std::round(x / Packed::kStep) * Packed::kStep; weigh(r); }
+  solve(poses, Level::full);
+  settle(poses, skin, tri);
+}
+// What follows from the packed muscles alone.
+void Solver::settle(std::span<const Pose> poses, std::span<const float> skin, std::span<const int> tri) {
   hollow_.assign(shapes_.size(), 0);
   {
     const Shell shell(skin, tri);

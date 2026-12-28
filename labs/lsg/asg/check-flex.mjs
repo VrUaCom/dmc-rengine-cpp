@@ -3,13 +3,12 @@ import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {load} from './check-load.mjs'
 import {topology} from './surface.js'
-import {atlas} from './atlas.js'
 const {pose,makeRig,prepare,modes,skeleton,landmarks,CHEST,HEAD,HAND,TOES,SPINE,finger,hand}=await load("export * from './motion.js';export * from './bones.js';export * from './flex.js'")
 const reference=JSON.parse(readFileSync('ada.json'))
 for(const sex of ['ada','male']){
  const {v,J,tri}=JSON.parse(readFileSync(sex+'.json')),graph=topology(tri,v.length/3)
  const marks=landmarks(skeleton({sex,warp:p=>p,scale:1,thick:1})),rig=makeRig(n=>J[n],1,marks),z=new Float32Array(graph.length)
- const r=prepare(rig,reference.v,v,new Float32Array(v.length),graph,z,atlas(reference.v,graph),z,1)
+ const r=prepare(rig,reference.v,v,new Float32Array(v.length),graph,z,z,1)
  const nod=m=>Math.atan2(m.elements[6],m.elements[5]),angle=(a,b)=>nod(b.clone().multiply(a.clone().invert()))
  // Forward bend: hips and spine share it, every lumbar joint bends a little, the chest stays stiff.
  const bend=pose(rig,'bend',.5,1).mats,lumbar=[0,1,2,3,4].map(i=>angle(i?bend[SPINE+i-1]:bend[0],bend[SPINE+i]))

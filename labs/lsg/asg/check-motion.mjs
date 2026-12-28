@@ -2,13 +2,12 @@ import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {load} from './check-load.mjs'
 import {topology,response} from './surface.js'
-import {atlas} from './atlas.js'
 const {modes,rate,spring,ripple,crossings,coefficients,prepare,pose,makeRig,transmission,skeleton,landmarks}=await load("export * from './motion.js';export * from './bones.js';export {landmarks} from './flex.js'")
 const read=n=>JSON.parse(readFileSync(n+'.json'))
 for(const name of ['ada','male']){
  const {v,J,tri}=read(name),canonical=read('ada').v,graph=topology(tri,v.length/3)
  const rig=makeRig(n=>J[n],1,landmarks(skeleton({sex:name,warp:p=>p,scale:1,thick:1}))),z=new Float32Array(graph.length)
- const r=prepare(rig,canonical,v,new Float32Array(v.length),graph,z,atlas(canonical,graph),z,1)
+ const r=prepare(rig,canonical,v,new Float32Array(v.length),graph,z,z,1)
  for(let m of Object.keys(modes)){
   for(let tempo of [.45,1,1.6])for(let i=0;i<=100;i++){
    const p=pose(rig,m,i/100,tempo)
