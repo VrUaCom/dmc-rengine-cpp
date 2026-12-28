@@ -1,21 +1,23 @@
 import {Vector3,Matrix4,Quaternion} from 'three'
 import {travel} from './surface.js'
+import {stride,pelvis,gaits,table,STRETCH} from './gait.js'
 import {column,fingers,toes,roll,skinning,rot,SPINE,CHEST} from './flex.js'
 const V=(...a)=>new Vector3(...a),tau=2*Math.PI,{sin,cos,max,min,exp,sqrt}=Math
 const clip=x=>max(0,min(1,x)),smooth=x=>clip(x)**2*(3-2*clip(x))
 export const modes={
- idle:['Спокій',0],walk:['Ходьба',108],run:['Біг',166],sprint:['Спринт',200],
- knees:['Високі коліна',128],march:['Марш',102],sit:['Сісти й встати',14],chair:['Сидіння',0],
+ idle:['Спокій',0],walk:['Ходьба',108],run:['Біг',166],sprint:['Спринт',236],
+ knees:['Високі коліна',148],march:['Марш',102],sit:['Сісти й встати',14],chair:['Сидіння',0],
  squat:['Присідання',22],lunge:['Випади',30],jump:['Стрибки',46],bounce:['Підйоми на носки',50],
  bend:['Нахили',20],sway:['Перенесення ваги',30],arms:['Підйоми рук',28],box:['Удари руками',72]
 }
-const gait=['walk','run','sprint','knees','march']
+const gait=gaits,LAND=.66,AIR=.34                   // a jump: when the feet leave and when they are back
 const transform=(from,to,q)=>new Matrix4().makeTranslation(...to.toArray()).multiply(new Matrix4().makeRotationFromQuaternion(q)).multiply(new Matrix4().makeTranslation(...from.clone().negate().toArray()))
 const orient=(a,b,c,d)=>transform(a,c,new Quaternion().setFromUnitVectors(b.clone().sub(a).normalize(),d.clone().sub(c).normalize()))
 const LUNGE=560,X=V(1,0,0),Y=V(0,1,0),Z=V(0,0,1)
 // Part of the forward lean made by the hips; the lumbar spine bends for the rest.
 const HIPS={walk:.3,run:.55,sprint:.55,knees:.3,march:.3,sit:.8,chair:.8,squat:.85,lunge:.6,jump:.8,bend:.58,box:.4}
-const CURL={idle:0,walk:.3,run:.72,sprint:.1,knees:.6,march:.85,sit:.18,chair:.18,squat:.12,lunge:.35,jump:.3,bounce:.25,bend:.25,sway:.28,arms:.05,box:1}
+const CURL={idle:.22,walk:.3,run:.62,sprint:.2,knees:.5,march:.8,sit:.15,chair:.15,squat:.12,lunge:.35,jump:.3,bounce:.25,bend:.25,sway:.28,arms:.05,box:1}
+const bump=(p,a,b,c,d)=>smooth((p-a)/(b-a))*(1-smooth((p-c)/(d-c)))
 /** joint(name) gives body joints; marks are the landmarks() of the skeleton in the same space. */
 export function makeRig(joint,k,marks){
  const sides=[1,-1].map(d=>{
@@ -26,81 +28,96 @@ export function makeRig(joint,k,marks){
  const center=sides[0].H.clone().lerp(sides[1].H,.5)
  // Leg movements are set for a leg of 810 mm and grow with the real one.
  const leg=k*sides.reduce((s,a)=>s+a.th+a.shin,0)/(2*810*k)
- return {sides,center,k,leg,marks}
+ return {sides,center,k,leg,marks,pace:m=>rate(m),strides:new Map()}
+}
+/** The stride of one body at one tempo, kept until another is asked for. */
+function strideOf(rig,mode,tempo){
+ const key=mode+tempo.toFixed(2);let s=rig.strides.get(key)
+ if(!s){if(rig.strides.size>12)rig.strides.clear();s=stride(rig,mode,+tempo.toFixed(2),(height,p)=>trunk(rig,s0(mode),p,height));rig.strides.set(key,s)}
+ return s
+}
+const s0=mode=>table[mode]
+// Pelvis of a stride. The hips take part of the lean.
+function trunk(rig,g,p,height){
+ const b=pelvis(g,p),root=rig.center.clone().add(V(b.side*rig.leg,height,0))
+ return transform(rig.center,root,rot(Y,b.turn).multiply(rot(Z,b.tilt)).multiply(rot(X,g.lean*.4)))
 }
 export function pose(rig,mode,phase,tempo){
- const {sides,center,leg,marks}=rig, p=phase%1,t=p*tau,u=.5-.5*cos(t),g=gait.includes(mode),fast=mode==='run'||mode==='sprint',sprint=mode==='sprint'
- const stride=(sprint?303:fast?242:mode==='knees'?38:mode==='march'?134:167)*min(1.18,.63+.37*tempo)
- let down=0,back=0,lean=0,side=0,yaw=0,turn=0,tilt=0,up=0,lift=0,reach=0,heel=0,point=0
- if(g){
-  down=fast?(sprint?117:92)+46*sin(2*t+.45):36+14*cos(2*t)
-  lean=sprint?.34:fast?.21:.07;
-  // Weight goes over the standing leg, the other hip drops, and the chest turns against the pelvis.
-  side=(fast?13:24)*sin(t+.4);tilt=.055*sin(t+.4);turn=-.09*cos(t);yaw=.105*cos(t)
+ const {sides,center,leg,marks}=rig, p=phase%1,t=p*tau,u=.5-.5*cos(t),g=gait.includes(mode),walking=g?strideOf(rig,mode,tempo):null
+ let down=0,back=0,lean=0,side=0,yaw=0,turn=0,tilt=0,up=0,lift=0,reach=0,heel=0,bent=.22,spread=.15,inward=.1
+ if(g){const b=pelvis(walking.g,p);lean=walking.g.lean;side=b.side;tilt=b.tilt;turn=b.turn;yaw=b.yaw}
+ if(mode==='sit'||mode==='chair'){
+  // The trunk leans over the feet first, then the hips go down and back; the hands come to rest on the thighs.
+  let s=mode==='chair'?1:smooth((u-.08)/.7);down=402*s;back=385*s;lean=.09*s+.72*sin(Math.PI*s)**1.2;reach=.3*s+.08*sin(Math.PI*s);bent=.22+.42*s;inward=.1+.12*s
  }
- if(mode==='sit'||mode==='chair'){let s=mode==='chair'?1:smooth((u-.04)/.73);down=402*s;back=385*s;lean=.09*s+.5*sin(Math.PI*s);reach=.82*s}
- if(mode==='squat'){down=405*u;back=197*u;lean=.63*u;reach=1.48*u}
+ if(mode==='squat'){down=405*u;back=197*u;lean=.63*u;reach=1.5*u;bent=.22-.1*u}
  // Lunge: each half cycle one foot steps out, holds and returns while the other stays planted.
- const half=2*p%1,step=mode==='lunge'?smooth(half/.3)-smooth((half-.7)/.3):0,ahead=p<.5?0:1
- if(mode==='lunge'){down=265*step;back=-LUNGE*.5*step;lean=.12*step}
+ const half=2*p%1,step=mode==='lunge'?smooth(half/.38)-smooth((half-.62)/.38):0,ahead=p<.5?0:1
+ if(mode==='lunge'){down=265*step;back=-LUNGE*.5*step;lean=.1*step;bent=.22+.5*step;reach=.12*step}
  if(mode==='jump'){
-  let flight=p>=.32&&p<.72
-  up=flight?218*4*(p-.32)*(.72-p)/.16:0
-  down=p<.32?208*sin(Math.PI*p/.32)**2:p>=.72?181*sin(Math.PI*(p-.72)/.28)**2:0
-  back=down*.4;lean=down*.002;lift=flight?1.66*sin(Math.PI*(p-.32)/.4):0;point=flight?.55*sin(Math.PI*(p-.32)/.4):0
+  // Down slowly, up fast, the arms swing back and then up in front; the fall is a free one.
+  const fly=p>=AIR&&p<LAND,w=(p-AIR)/(LAND-AIR),time=(LAND-AIR)/rate('jump')/tempo
+  up=fly?min(330,9810/8*time*time)*4*w*(1-w):0
+  down=p<AIR?235*smooth(p/.2)*(1-smooth((p-.2)/(AIR-.2))):p>=LAND?190*smooth((p-LAND)/.09)*(1-smooth((p-LAND-.09)/(.98-LAND-.09))):0
+  heel=.75*(p<AIR?smooth((p-.27)/(AIR-.27)):fly?1-.35*smooth((w-.5)/.5):.65*(1-smooth((p-LAND)/.05)))
+  lean=down*.0026;back=down*.42
+  reach=-.85*bump(p,.02,.17,.2,.3)+2.75*bump(p,.2,.47,.5,.84);bent=.3+.5*bump(p,.2,.27,.3,.4)+.25*bump(p,.6,.7,.75,.95)
  }
- if(mode==='bounce'){heel=.62*u;const d=roll(marks.sides[0],sides[0].A,heel);up=d.y/leg;back=-d.z/leg}
- if(mode==='bend'){lean=u*1.3;back=144*u;down=54*u}
- if(mode==='sway'){side=94*sin(t);down=36*sin(t)**2;tilt=-.09*sin(t)}
+ if(mode==='bounce')heel=.62*u
+ if(heel){const d=roll(marks.sides[0],sides[0].A,heel);up+=d.y/leg;back-=d.z/leg}
+ if(mode==='bend'){lean=u*1.45;back=150*u;down=26*u;reach=.1*u}
+ if(mode==='sway'){side=82*sin(t);down=16*sin(t)**2;tilt=-.06*sin(t);yaw=.05*sin(t)}
  if(mode==='arms')lift=2.85*u
- if(mode==='box'){yaw=-.46*sin(t);turn=-.17*sin(t);down=65;lean=.14}
+ // Boxing: the hands guard the chin; a straight from the left, one from the right, each out fast and back at once.
+ const blow=mode==='box'?[bump(p,.06,.17,.2,.36),bump(p,.52,.64,.67,.86)]:[0,0]
+ if(mode==='box'){yaw=.2-.3*blow[0]+.62*blow[1]-.0;turn=.12-.06*blow[0]+.26*blow[1];down=52+10*(blow[0]+blow[1]);lean=.13+.05*(blow[0]+blow[1]);back=-14*(blow[0]+blow[1])}
  const root=center.clone().add(V(side,up-down,-back).multiplyScalar(leg))
- const hips=HIPS[mode]??.5,arch=mode==='arms'?-.12*u:mode==='jump'?-.09*lift:0
- const torso=transform(center,root,rot(Y,turn).multiply(rot(Z,tilt)).multiply(rot(X,lean*hips)))
+ const hips=HIPS[mode]??.5,arch=mode==='arms'?-.12*u:mode==='jump'?-.1*bump(p,.3,.4,.5,.62):0
+ const torso=g?trunk(rig,walking.g,p,walking.height(p)):transform(center,root,rot(Y,turn).multiply(rot(Z,tilt)).multiply(rot(X,lean*hips)))
+ if(g)root.copy(center).applyMatrix4(torso)
  // The head keeps looking ahead; in a deep bend it only partly comes up.
  const look=max(-.8,-lean*(mode==='bend'?.25:.8)-arch)
  const spine=column(marks.spine,torso,[lean*(1-hips)+arch,yaw-turn,-tilt*(mode==='sway'?2:1.1)],[look,-yaw*.9,mode==='sway'?.5*tilt:0])
  const chest=spine[CHEST-SPINE],mats=[torso],feet=[],forces=[],hands=[],tips=[]
  for(let i=0;i<2;i++){
   const {d,H,K,A,S,E,W,th,shin,upper,lower}=sides[i]
-  let q=(p+.5*i)%1,stance=fast?.37:.61,sw=clip((q-stance)/(1-stance))
-  let footZ=0,footY=0,pitch=heel,toe=heel
-  if(g){
-   footZ=stride*(q<stance?1-2*q/stance:-cos(Math.PI*sw))
-   footY=(sprint?315:fast?234:mode==='knees'?279:mode==='march'?120:62)*sin(Math.PI*sw)**1.55
-   // Heel strike, flat foot, then the heel rises over the ball of the foot.
-   const push=sprint?.85:fast?.75:mode==='knees'?.45:mode==='march'?.5:.62,strike=mode==='walk'||mode==='march'?.28:0
-   if(q<stance){pitch=push*smooth((q/stance-.58)/.42)-strike*(1-smooth(q/.1));toe=max(0,pitch)}
-   else {pitch=push*(1-smooth(sw/.55))-strike*smooth((sw-.55)/.45);toe=push*(1-smooth(sw/.35))}
-   if(fast){footZ-=110*sin(tau*sw);pitch+=.35*sin(Math.PI*sw)**2}
-   if(mode==='knees')footZ+=170*sin(Math.PI*sw)**2
+  let footZ=0,footY=0,pitch=heel,toe=heel,contact,ank
+  if(g){const s=walking.step(i,p);({pitch,toe,contact}=s);footY=s.raise;ank=s.at}
+  else{
+   if(mode==='lunge'&&i===ahead){footZ=LUNGE*step;footY=70*max(0,sin(Math.PI*clip(half/.38)),sin(Math.PI*clip((half-.62)/.38)))}
+   if(mode==='lunge'&&i!==ahead)pitch=toe=.8*step
+   if(mode==='jump'){const fly=p>=AIR&&p<LAND;footY=fly?up-roll(marks.sides[0],sides[0].A,heel).y/leg:0;toe=heel*(fly?1-.7*sin(Math.PI*(p-AIR)/(LAND-AIR)):1)}
+   if(mode==='box')footZ=130*d
+   contact=footY<.1
+   ank=A.clone().add(V(0,footY,footZ).multiplyScalar(leg)).add(roll(marks.sides[i],A,pitch))
   }
-  if(mode==='lunge'&&i===ahead){footZ=LUNGE*step;footY=70*max(0,sin(Math.PI*clip(half/.3)),sin(Math.PI*clip((half-.7)/.3)))}
-  if(mode==='lunge'&&i!==ahead)pitch=toe=.8*step
-  if(mode==='jump'){footY=up;pitch=point}
-  const hip=H.clone().applyMatrix4(torso),ank=A.clone().add(V(0,footY,footZ).multiplyScalar(leg))
-  if(!point)ank.add(roll(marks.sides[i],A,pitch))
+  const hip=H.clone().applyMatrix4(torso)
   // Analytic two-link IK, knee pole points anteriorly.
   let line=ank.clone().sub(hip),length=line.length(),dir=line.normalize()
+  // The last of the reach comes slowly, so a knee does not snap straight.
+  if(g){const a=STRETCH*(th+shin),b=.9985*(th+shin)-a;if(length>a)length=a+b*(1-Math.exp((a-length)/b))}
   let d1=min(th+shin-.001,max(Math.abs(th-shin)+.001,length))
   const along=(th*th-shin*shin+d1*d1)/(2*d1)
-  let pole=V(.055*d,0,1);pole.addScaledVector(dir,-pole.dot(dir)).normalize()
+  let pole=V((g?.02:.055)*d,0,1).applyAxisAngle(Y,g?turn*.5:0);pole.addScaledVector(dir,-pole.dot(dir)).normalize()
   let knee=hip.clone().addScaledVector(dir,along).addScaledVector(pole,sqrt(max(0,th*th-along*along)))
-  if(length>d1)ank.copy(hip).addScaledVector(dir,d1)
+  if(length>d1||g)ank.copy(hip).addScaledVector(dir,d1)
   const foot=transform(A,ank,rot(X,pitch))
   mats.push(orient(H,K,hip,knee),orient(K,A,knee,ank),foot);tips.push(toes(marks.sides[i],foot,toe))
-  feet.push({ank,hip,knee,contact:g?q<stance:footY<.1,raise:footY,ball:marks.sides[i].ball.clone().applyMatrix4(foot),heel:marks.sides[i].heel.clone().applyMatrix4(foot)})
-  forces.push(clip(.09+down/545+footY/540+(fast?.23:0)+(g?.35*max(0,1-q*7):0)))
-  let armSwing=g?-(fast?1.04:.56)*d*cos(t):reach,elbow=g?(fast?1.34:.39):.22
-  if(mode==='box'){let punch=.5+.5*d*sin(t);armSwing=.18+1.39*punch;elbow=2.1*(1-punch)}
-  if(mode==='chair'||mode==='sit')elbow=.25
-  const shoulder=S.clone().applyMatrix4(chest),spread=.16+lift
-  function aim(a){return V(d*sin(spread),-cos(spread)*cos(a),cos(spread)*sin(a))}
-  const mid=shoulder.clone().addScaledVector(aim(armSwing),upper)
-  const wrist=mid.clone().addScaledVector(aim(armSwing+elbow),lower)
+  feet.push({ank,hip,knee,contact,raise:footY,ball:marks.sides[i].ball.clone().applyMatrix4(foot),heel:marks.sides[i].heel.clone().applyMatrix4(foot)})
+  const q=(p+.5*i)%1,st=walking?.g.stance
+  forces.push(clip(g?.12+(q<st?.6*sin(Math.PI*q/st)**.7*(mode==='walk'?.7:1):.2*sin(Math.PI*(q-st)/(1-st))):.09+down/545+.7*blow[i]+footY/540))
+  let swing=reach,elbow=bent,fan=spread+lift,fold=inward
+  // Arms go against the legs; the elbow opens behind and closes in front.
+  if(g){const {arm,elbow:e,inward:w}=walking.g,c=-d*cos(t-.12),k=min(1.15,.55+.45*tempo);swing=arm[0]+arm[1]*k*c;elbow=e[0]+e[1]*c;fan=.14;fold=w*(.6+.4*c)}
+  if(mode==='arms'){elbow=.22*(1-.6*u);fold=0}
+  if(mode==='box'){const b=blow[i];swing=.55+.98*b;elbow=2.05*(1-b)+.06;fan=.2-.22*b;fold=.42*(1-b)+.05}
+  const shoulder=S.clone().applyMatrix4(chest)
+  const aim=(a,out)=>V(d*sin(out),-cos(out)*cos(a),cos(out)*sin(a)),carry=g?yaw*.5:mode==='box'?yaw*.35:0
+  const mid=shoulder.clone().addScaledVector(aim(swing+lean*(mode==='bend'?0:.25),fan).applyAxisAngle(Y,carry),upper)
+  const wrist=mid.clone().addScaledVector(aim(swing+elbow+lean*(mode==='bend'?0:.25),fan-fold).applyAxisAngle(Y,carry),lower)
   const fore=orient(E,W,mid,wrist)
   mats.push(orient(S,E,shoulder,mid),fore)
-  hands.push(...fingers(marks.sides[i],W,fore,(CURL[mode]??.2)*(g&&!fast?1+.2*d*cos(t):1),mode==='box'||mode==='idle'?0:-.12-(g?.1*d*sin(t):0)))
+  hands.push(...fingers(marks.sides[i],W,fore,CURL[mode]??.25,mode==='box'?0:-.06-(g?.06*d*sin(t):0)))
  }
  mats.push(...spine,...hands,...tips)
  return {mats,feet,forces,root,chest}
@@ -122,7 +139,7 @@ export function crossings(mode,from,to){
  if(gait.includes(mode)){
   for(let n=Math.floor(2*from)+1;n<=Math.floor(2*to);n++)hits.push({leg:n%2,p:n/2})
  }else if(mode==='jump'){
-  for(let n=Math.floor(from-.72)+1;n<=Math.floor(to-.72);n++)for(let leg of [0,1])hits.push({leg,p:n+.72})
+  for(let n=Math.floor(from-LAND)+1;n<=Math.floor(to-LAND);n++)for(let leg of [0,1])hits.push({leg,p:n+LAND})
  }
  return hits
 }

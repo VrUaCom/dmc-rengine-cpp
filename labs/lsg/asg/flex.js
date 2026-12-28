@@ -20,9 +20,8 @@ export function landmarks(bones){
   const chains=Array.from({length:5},(_,i)=>i?[first('f'+i+1+s),first('f'+i+2+s),first('f'+i+3+s),last('f'+i+3+s)]:[first('mc0'+s),first('f01'+s),first('f02'+s),last('f02'+s)])
   const roots=Array.from({length:5},(_,i)=>first('mc'+i+s))
   const e=c=>c[1].clone().sub(c[0]).normalize(),across=chains[1][0].clone().sub(chains[4][0]).normalize()
-  // The resting fingers already curve towards the palm, which gives the direction of flexion.
-  const curve=V();for(const c of chains.slice(1))curve.add(c[3].clone().sub(c[2]).normalize()).sub(e(c))
-  if(across.clone().cross(e(chains[2])).dot(curve)<0)across.negate()
+  // Which way the palm looks is a matter of the side alone: from little finger to index, across the fingers, is the back of a left hand.
+  if(s==='L')across.negate()
   const palm=across.clone().cross(e(chains[2])).normalize()
   const goal=chains[4][0].clone().addScaledVector(palm,.25*chains[2][0].distanceTo(roots[2]))
   const axes=chains.map((c,i)=>i?across.clone().addScaledVector(e(c),-across.dot(e(c))).normalize():e(c).cross(goal.clone().sub(c[1])).normalize())

@@ -26,6 +26,29 @@ for(const name of ['ada','male']){
   r.animate(m,.45,.5,.05,1,0,1)
   assert(r.out.every(Number.isFinite))
  }
+ // People do not creep: the standing leg is nearly straight, the free knee folds, the heel comes first and the toes leave last.
+ const bend=(f,s)=>180-Math.acos(Math.max(-1,Math.min(1,f.hip.clone().sub(f.knee).normalize().dot(f.ank.clone().sub(f.knee).normalize()))))*180/Math.PI
+ const sample=(m,n=200)=>Array.from({length:n},(_,i)=>pose(rig,m,i/n,1)),range=a=>[Math.min(...a),Math.max(...a)]
+ for(const [m,straight,folded,width,step] of [['walk',12,[55,72],[90,220],[520,900]],['run',30,[85,115],[50,180],[500,1500]],['sprint',28,[105,140],[40,160],[500,1700]],['march',14,[70,105],[90,220],[400,900]],['knees',22,[90,125],[90,220],[0,40]]]){
+  const all=sample(m),left=all.map(p=>p.feet[0]),stand=left.filter(f=>f.contact),k=left.map(f=>bend(f))
+  const least=Math.min(...stand.map(f=>bend(f))),most=Math.max(...k);assert(least<straight,m+' creeps on bent knees '+least);assert(most>folded[0]&&most<folded[1],m+' folds the knee by '+most)
+  const apart=(stand.reduce((s,f)=>s+f.ank.x,0)/stand.length)*2;assert(apart>width[0]&&apart<width[1],m+' walks '+apart+' mm wide')
+  const z=range(stand.map(f=>f.ank.z)),way=z[1]-z[0];assert(way>=step[0]*.6&&way<step[1],m+' goes '+way+' under the body')
+  const hips=range(all.map(p=>p.root.y));assert(hips[1]-hips[0]>12&&hips[1]-hips[0]<110,m+' bobs by '+(hips[1]-hips[0]))
+  const air=all.filter(p=>p.feet.every(f=>!f.contact)).length/all.length;assert(['run','sprint'].includes(m)?air>.2:m==='knees'?air>.1:air===0,m+' flies '+air)
+  if(m==='walk'){const f=pose(rig,m,0,1).feet[0];assert(f.heel.y<f.ball.y-15,'heel first');const e=pose(rig,m,.58,1).feet[0];assert(e.ball.y<e.heel.y-40,'toes last')}
+ }
+ // Fingers close towards the palm and the palms of hanging hands look at the thighs, on both sides.
+ for(const i of [0,1]){
+  const m=rig.marks.sides[i],p=pose(rig,'walk',.25,1),palm=m.palm.clone().transformDirection(p.mats[5+5*i]);assert(palm.x*rig.sides[i].d<-.6,name+' palm '+palm.x)
+  const tip=c=>m.chains[2][3].clone().applyMatrix4(c);const hand=36+16*i,open=tip(p.mats[hand]),closed=tip(p.mats[hand+1+3*2+2]);assert(closed.sub(open).dot(palm)>5,name+' fingers bend back')
+ }
+ // Nothing jumps: joints of every exercise change their speed little by little.
+ for(const m of Object.keys(modes)){
+  const n=400,P=Array.from({length:n+3},(_,i)=>pose(rig,m,i/n%1,1)),dt=(rate(m)?1/rate(m):1)/n
+  const track=p=>[p.root,...p.feet.flatMap(f=>[f.knee,f.ank]),...rig.sides.flatMap((s,i)=>[s.W.clone().applyMatrix4(p.mats[5+5*i])])],T=P.map(track)
+  for(let i=1;i<T.length;i++)T[i].forEach((v,j)=>{const speed=v.distanceTo(T[i-1][j])/dt;assert(speed<12500,m+' '+i/n+' part '+j+' moves at '+speed+' mm/s')})
+ }
  // +Z is anterior: every leaning exercise must carry the shoulders in front of the hips.
  for(const [m,phase,least] of [['bend',.5,300],['squat',.5,200],['sprint',0,100],['run',0,60],['walk',0,20],['sit',.35,30],['box',0,40]]){
   const {mats,chest}=pose(rig,m,phase,1),mid=(a,k)=>rig.sides.map(s=>s[k].clone().applyMatrix4(a)).reduce((a,b)=>a.add(b)).multiplyScalar(.5)
@@ -66,7 +89,7 @@ for(const m of ['walk','run','sprint']){
  assert.equal(hits.length,modes[m][1])
  assert(hits.every((e,i)=>e.leg===(i+1)%2))
 }
-assert.equal(crossings('jump',.7,.74).length,2)
+assert.equal(crossings('jump',.64,.68).length,2)
 assert.equal(ripple(500,.4,10,.5,0),0)
 const residual=q=>{const s={x:0,v:100};let sum=0;for(let i=0;i<120;i++)sum+=spring(s,1/120,0,q)**2;return sum}
 assert(residual(1)<residual(0))
