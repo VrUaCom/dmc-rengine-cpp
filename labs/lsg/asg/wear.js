@@ -1,3 +1,4 @@
+import {BufferAttribute,BufferGeometry,Mesh,MeshStandardMaterial} from 'three'
 // A plain training suit over the grown body: a taut film that lies on what stands out and spans what is hollow.
 const clip=x=>Math.max(0,Math.min(1,x))
 /** mm from p to the line a-b, both ends round. */
@@ -51,7 +52,7 @@ function span(position,ids,edge,trunk,graph){
 /** Puts the points under the suit where the cloth is: around the trunk first, then as a film over the hollows, then evened without loss of volume. */
 export function dress(position,normal,edge,trunk,graph,taut=45,even=20){
  const ids=[];edge.forEach((d,i)=>{if(d>0)ids.push(i)})
- span(position,ids,edge,trunk,graph)
+ if(trunk)span(position,ids,edge,trunk,graph)
  const next=new Float32Array(3*ids.length)
  for(let pass=0;pass<taut+2*even;pass++){
   const film=pass<taut,step=film?.8:(pass-taut)%2?-.63:.6
@@ -65,6 +66,15 @@ export function dress(position,normal,edge,trunk,graph,taut=45,even=20){
   for(let n=0;n<ids.length;n++)for(let a=0;a<3;a++)position[3*ids[n]+a]=next[3*n+a]
  }
 }
+/** Without the suit the body is a mannequin: its forms and volume, but no small detail where the suit was. */
+export function mannequin(position,normal,edge,graph){
+ // Where the points stand close together there is only detail: that skin is drawn flat between its surroundings.
+ const ids=[],wide=i=>{let l=0;for(const j of graph[i])l+=Math.hypot(position[3*j]-position[3*i],position[3*j+1]-position[3*i+1],position[3*j+2]-position[3*i+2]);return l/graph[i].length}
+ edge.forEach((d,i)=>{if(d>0)ids.push(i)})
+ const l=ids.map(wide),usual=l.slice().sort((a,b)=>a-b)[l.length>>1],fine=ids.map((i,n)=>[i,clip(3.2-5*l[n]/usual)*clip(edge[i]/15)]).filter(f=>f[1]>0)
+ for(let pass=0;pass<150;pass++)for(const [i,k] of fine)for(let a=0;a<3;a++){let s=0;for(const j of graph[i])s+=position[3*j+a];position[3*i+a]+=k*(s/graph[i].length-position[3*i+a])}
+ dress(position,normal,edge,null,graph,0,60)
+}
 /** Draws the suit in the pixel, so that its edge is a clean line and not a blur over a triangle. */
 export function sew(material,show){
  material.onBeforeCompile=s=>{
@@ -74,4 +84,40 @@ export function sew(material,show){
    float w=max(fwidth(vSuit),.001),cloth=suitShown*smoothstep(-w,w,vSuit),hem=cloth*(1.-smoothstep(5.-w,5.+w,vSuit));
    diffuseColor.rgb=mix(mix(diffuseColor.rgb,vec3(.085,.16,.27),cloth),vec3(.3,.5,.56),hem);`)
  }
+}
+/** The cloth as a clear sheet of its own over the bare body. take() learns how it lies, follow() keeps it so on the moving body. */
+export function overlay(body,edge,graph){
+ const ids=[],n=edge.length,lies=new Float32Array(3*n),on=new Int32Array(n);edge.forEach((d,i)=>{if(d>-59)ids.push(i)})
+ const geometry=new BufferGeometry(),place=new BufferAttribute(new Float32Array(3*n),3),normal=new BufferAttribute(new Float32Array(3*n),3)
+ geometry.setAttribute('position',place);geometry.setAttribute('normal',normal);geometry.setAttribute('suit',new BufferAttribute(edge,1));geometry.setIndex(body.index)
+ const material=new MeshStandardMaterial({color:0xffffff,transparent:true,opacity:.38,depthWrite:false,roughness:.55,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-600});sew(material,{value:1})
+ const paint=material.onBeforeCompile;material.onBeforeCompile=s=>{paint(s);s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>','if(vSuit<0.)discard;\n#include <color_fragment>').replace('vec3(.085,.16,.27)','vec3(1.,.55,.16)').replace('vec3(.3,.5,.56)','vec3(1.,.9,.7)')}
+ const mesh=new Mesh(geometry,material);mesh.frustumCulled=false;mesh.renderOrder=4;mesh.visible=false
+ // At a point of the body: out of the skin, along it to a neighbour, and across.
+ const F=new Float32Array(9)
+ function frame(i){
+  const p=body.attributes.position.array,N=body.attributes.normal.array,j=3*graph[i][0],q=3*i
+  let x=N[q],y=N[q+1],z=N[q+2],a=p[j]-p[q],b=p[j+1]-p[q+1],c=p[j+2]-p[q+2];const d=a*x+b*y+c*z;a-=d*x;b-=d*y;c-=d*z;const l=Math.hypot(a,b,c)||1;a/=l;b/=l;c/=l
+  F[0]=x;F[1]=y;F[2]=z;F[3]=a;F[4]=b;F[5]=c;F[6]=y*c-z*b;F[7]=z*a-x*c;F[8]=x*b-y*a
+ }
+ return {mesh,
+  // Each point of the cloth goes with the point of the body nearest to it, so the gap is the true one.
+  take(cloth){
+   const p=body.attributes.position.array;let out=0,press=0
+   for(const i of ids){
+    const x=cloth[3*i],y=cloth[3*i+1],z=cloth[3*i+2];let best=Infinity
+    for(const j of ids){const a=p[3*j]-x,b=p[3*j+1]-y,c=p[3*j+2]-z,d=a*a+b*b+c*c;if(d<best){best=d;on[i]=j}}
+    const q=3*on[i],a=x-p[q],b=y-p[q+1],c=z-p[q+2];frame(on[i])
+    for(let k=0;k<3;k++)lies[3*i+k]=a*F[3*k]+b*F[3*k+1]+c*F[3*k+2]
+    if(edge[i]>0){out=Math.max(out,lies[3*i]);press=Math.max(press,-lies[3*i])}
+   }
+   return {out,press}
+  },
+  follow(){
+   if(!mesh.visible)return
+   const p=body.attributes.position.array,x=place.array
+   // Where the cloth presses the body in it is drawn right on the skin, or the skin would hide it.
+   for(const i of ids){const q=3*on[i],h=Math.max(2.5,lies[3*i]);frame(on[i]);for(let a=0;a<3;a++)x[3*i+a]=p[q+a]+h*F[a]+lies[3*i+1]*F[3+a]+lies[3*i+2]*F[6+a]}
+   place.needsUpdate=true;geometry.computeVertexNormals()
+  }}
 }

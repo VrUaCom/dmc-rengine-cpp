@@ -12,7 +12,7 @@ import data from './ada.json'
 import {D,defaults,ranges,load,model,warp,scale,reshape} from './dna.js'
 import {chain,chapters,read,write,encode,decode,apply,mutate,isDefault} from './code.js'
 import {helix,colour} from './helix.js'
-import {suitEdge,suitTrunk,dress,sew} from './wear.js'
+import {suitEdge,suitTrunk,dress,sew,overlay,mannequin} from './wear.js'
 const $=s=>document.getElementById(s),host=$('view'),V=(...v)=>new T.Vector3(...v),P=a=>V(...a),pi=Math.PI,rad=pi/180,{sin,cos}=Math
 import {renderer} from './cpu.js'
 const r=renderer()
@@ -145,10 +145,12 @@ function initWeights(){
 initWeights()
 originalWeights=weights.map(w=>w.map(a=>a.b.id))
 const shell=body.material, suit=mat(0x56b6ba),ghost=mat(0xffffff,{transparent:true,opacity:.3,depthWrite:false,side:T.FrontSide,vertexColors:true})
-let xray=false,worn=true
-try{worn=localStorage.asgWorn!=='0'}catch{}
+let xray=false,suitMode='on'
+try{if(['clear','off'].includes(localStorage.asgSuit))suitMode=localStorage.asgSuit}catch{}
+const suited=()=>solid&&focus!=='map'
 const cloth=suitEdge(data.v,data.J),around=suitTrunk(data.v,data.J),clothShown={value:0}
 skinGeometry.setAttribute('suit',new T.BufferAttribute(cloth,1));sew(suit,clothShown)
+const film=overlay(skinGeometry,cloth,graph);scene.add(film.mesh)
 function skin(){
  body.visible=solid||S.skin||S.heat;if(!body.visible)return
  let g=skinGeometry.attributes,v=V(),tmp=V(),c=new T.Color(),peak=0,total=0
@@ -163,7 +165,12 @@ function skin(){
   if(S.heat)c.setHSL(.65-.64*Math.sqrt(w),.84,.22+.38*Math.sqrt(w));else c.set(0x67d9ff)
   g.color.setXYZ(i,c.r,c.g,c.b)
  }
- if(solid&&worn&&focus!=='map'){skinGeometry.computeVertexNormals();dress(g.position.array,g.normal.array,cloth,around,graph)}
+ if(suited()){
+  skinGeometry.computeVertexNormals()
+  const laid=suitMode==='on'?g.position.array:g.position.array.slice();if(suitMode!=='off')dress(laid,g.normal.array,cloth,around,graph)
+  if(suitMode!=='on')mannequin(g.position.array,g.normal.array,cloth,graph)
+  if(suitMode==='clear'){skinGeometry.computeVertexNormals();const {out,press}=film.take(laid);$('gap').textContent=`відходить до ${Math.round(out)} мм, притискає до ${Math.round(press)} мм`}
+ }
  g.color.needsUpdate=g.position.needsUpdate=true
  look()
  if(solid){core.configure(depths,1.15*scale());skinGeometry.computeVertexNormals();rest=g.position.array.slice();N=g.normal.array.slice();inner=rest.map((x,i)=>x-N[i]*depths[Math.floor(i/3)]);body.geometry.computeBoundingSphere();suit.roughness=.86-.45*D.tone/100}
@@ -195,7 +202,8 @@ function poseBones(of){
 // Body in motion with the skeleton inside: the same bones, moved by the segment matrices of the exercise.
 const seeThrough=()=>solid&&xray&&!($('lab').hidden&&$('dna').hidden)
 function look(){
- clothShown.value=worn&&focus!=='map'?1:0
+ clothShown.value=suited()&&suitMode==='on'?1:0;film.mesh.visible=suited()&&suitMode==='clear';$('suits').hidden=!suited();$('gap').hidden=suitMode!=='clear'
+ for(const b of $('suits').querySelectorAll('button')){const on=b.dataset.suit===suitMode;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)}
  skeleton.visible=S.bones||seeThrough()
  body.material=!solid?shell:seeThrough()?ghost:suit
 }
@@ -261,7 +269,7 @@ function update(){
  render()
 }
 function render(){
- showLOD();if(marker.visible)marker.quaternion.copy(camera.quaternion);r.render(scene,camera)
+ showLOD();film.follow();if(marker.visible)marker.quaternion.copy(camera.quaternion);r.render(scene,camera)
  let a=anchors[active],p=(S.pins?xf(bones[a[0]],a[1],a[2]*rad).p:xf(bones[selected],.5,0).c).project(camera),l=$('label')
  l.textContent=S.pins?a[3]:bones[selected].name
  let x=(p.x+1)*host.clientWidth/2,y=(1-p.y)*host.clientHeight/2
@@ -451,7 +459,7 @@ function initDNA(){
  $('undo').onclick=()=>{if(past.length<2)return;past.pop();use(past.at(-1));say('')}
  $('copyCode').onclick=async()=>{try{await navigator.clipboard.writeText(code());say('Код скопійовано')}catch{$('code').focus();$('code').select();say('Код виділено, скопіюйте його')}}
  $('useCode').onclick=()=>{const wrong=use($('code').value);$('code').blur();if(wrong)say(wrong,true);else{keep();say('Код застосовано')}}
- $('worn').checked=worn;$('worn').onchange=()=>{worn=$('worn').checked;try{localStorage.asgWorn=worn?'1':'0'}catch{}update()}
+ for(const b of $('suits').querySelectorAll('button'))b.onclick=()=>{suitMode=b.dataset.suit;try{localStorage.asgSuit=suitMode}catch{}clearShot();runner=null;update();if(walk){paused=false;$('pause').classList.remove('on');run()}}
  // A touch on the body turns the strand to the genes of the bones beneath.
  touchBody=i=>{const g=chain.find(g=>g.group===genes.groupOf(weights[i][0].b.scan));if(g)strand.go(g)}
  for(const box of ['morph','sizes'])$(box).addEventListener('change',keep)

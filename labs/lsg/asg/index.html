@@ -11,6 +11,8 @@ aside{width:350px;padding:0 16px 16px}#tabs{display:flex;position:sticky;top:0;p
 @media(max-width:690px){#lod{top:12px;right:10px;font-size:10px}#mapText{font-size:10px;max-width:115px}nav{gap:3px}nav button{font-size:10px;padding:7px 4px}#hud{max-width:75%}#zoom{right:7px;bottom:65px}#zoom button{padding:5px 9px}.caption{max-width:32%}}
 #deepView{width:100%;margin-bottom:7px;color:#90f3dc}#deepData,#solver{font-size:12px;color:#9ebaca;line-height:1.45}#solver{border-top:1px solid #274257;margin:8px 0;padding-top:8px}#solver strong{color:#65dfcb}#deepData .row{margin:5px 0}#deepData b{font-size:11px;text-align:right}#solver .row{margin:4px 0}#deepData p{margin:5px 0}
 #signal,#legend{font-size:12px;line-height:1.55;margin:6px 0;color:#a8c6da;font-variant-numeric:tabular-nums}#dyn{display:flex}#dyn button{flex:1;padding:8px 3px;font-size:12px}#motionControls .row{margin:7px 0 0}
+#suits{position:absolute;top:122px;right:14px;display:grid;gap:5px;text-align:center}#suits[hidden]{display:none}#suits button{font-size:12px;padding:7px 10px}#gap{letter-spacing:0;max-width:112px;line-height:1.4}
+@media(max-width:690px){#suits{top:44px;right:7px}#suits button{font-size:11px;padding:7px 8px}#gap{font-size:10px;max-width:88px}}
 #helix{height:330px;touch-action:none;cursor:grab;border-radius:10px;background:radial-gradient(ellipse at 50% 50%,#17334a,#0b1825 72%)}#helix:active{cursor:grabbing}#helix:focus-visible{outline:2px solid #5ce1d4}
 #chapters{display:flex;gap:6px;overflow-x:auto;padding-bottom:9px;scrollbar-width:thin}#chapters button{flex:none;font-size:12px;padding:8px 10px;border-color:var(--hue)}#chapters button.on{background:var(--hue);color:#081621}
 #rung{padding:6px 0 4px}#rung .row{margin:4px 0}#rung .row span{font-size:15px;color:#eef6fa}#dna #geneBar{height:26px}
@@ -19,13 +21,13 @@ aside{width:350px;padding:0 16px 16px}#tabs{display:flex;position:sticky;top:0;p
 #dna details{border-top:1px solid #294052;padding:10px 0}#dna summary{cursor:pointer;color:#b5c8d6;padding:4px 0}
 @media(max-width:690px){#helix{height:150px}#rung{padding:2px 0}#chapters{padding-bottom:6px}aside{height:52%}}</style>
 <header><svg width="25" height="32" viewBox="0 0 24 32" fill="none" stroke="#62e7d7" stroke-width="2"><path d="M3 1C3 16 21 16 21 31M21 1C21 16 3 16 3 31M5 6H19M5 26H19M9 10H15M9 22H15"/></svg><strong>HUMAN <em>DNA</em></strong><small>RENGINE　/　LIVING SURFACE GENOME</small><span style="flex:1"></span><span class="tag">DNA · 08</span><button id="native" hidden>LSG Vulkan ↗</button><button id="reset">Вид ↺</button></header>
-<main><div id="view"><div class="caption"><small>ASG　/　08</small><div id="title"></div><small id="sub"></small><div id="mapText"></div></div><div id="readout"></div><div id="label"></div><div id="lod"></div><div id="zoom"><button id="plus" aria-label="Наблизити">+</button><button id="minus" aria-label="Віддалити">−</button></div><div id="hud"></div><nav id="nav"></nav></div>
+<main><div id="view"><div class="caption"><small>ASG　/　08</small><div id="title"></div><small id="sub"></small><div id="mapText"></div></div><div id="readout"></div><div id="label"></div><div id="lod"></div><div id="suits" role="group" aria-label="Костюм"><button data-suit="on">Костюм</button><button data-suit="clear">Прозорий</button><button data-suit="off">Без</button><small id="gap"></small></div><div id="zoom"><button id="plus" aria-label="Наблизити">+</button><button id="minus" aria-label="Віддалити">−</button></div><div id="hud"></div><nav id="nav"></nav></div>
 <aside><div id="tabs"><button id="genes">ДНК</button><button id="inspect">Анатомія</button><button id="test">Фізика</button></div>
 <div id="dna"><div id="chapters" role="group" aria-label="Частина ДНК"></div>
 <canvas id="helix" tabindex="0" role="application" aria-label="Спіраль ДНК. Стрілки вгору та вниз вибирають ген, ліворуч і праворуч змінюють його"></canvas>
 <div id="rung"><div class="row"><span id="geneName"></span><output id="geneOut"></output></div><input type="range" id="geneBar" aria-label="Значення гена"></div>
 <div class="acts"><button id="undo">↶ Назад</button><button id="mutate">Мутація</button><button id="plainGene">Скинути ген</button></div>
-<div class="checks"><label><input type="checkbox" id="xrayDNA"> Скелет</label><label><input type="checkbox" id="worn"> Костюм</label></div>
+<div class="checks"><label><input type="checkbox" id="xrayDNA"> Скелет</label></div>
 <h3>КОД ЛЮДИНИ</h3><textarea id="code" rows="4" spellcheck="false" autocapitalize="characters" aria-label="Код ДНК"></textarea>
 <div class="acts"><button id="copyCode">Копіювати</button><button id="useCode">Застосувати код</button></div><p id="codeSay" role="status"></p>
 <h3>ПРОФІЛЬ ТІЛА</h3><select id="sex" aria-label="Основа тіла"><option value="ada">Жіночий · Ада</option><option value="male">Чоловічий · LSG 0</option></select><div id="meters"></div>

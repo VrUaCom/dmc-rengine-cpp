@@ -11,6 +11,10 @@ async function visit(width,height){
  const ask=(f,a)=>page.evaluate(f,a),gene=()=>ask(()=>asgStrand.gene()),read=id=>ask(id=>asgStrand.read(id),id),code=()=>ask(()=>asgStrand.code()),box=()=>page.locator('#helix').boundingBox()
  const drag=async(dx,dy)=>{const b=await box(),x=b.x+b.width/2,y=b.y+b.height/2;await page.mouse.move(x,y);await page.mouse.down();for(let i=1;i<=6;i++)await page.mouse.move(x+dx*i/6,y+dy*i/6);await page.mouse.up();await page.waitForTimeout(500)}
  const usual=await code(),tall=await ask(()=>asgStrand.height())
+ // The suit on the usual body: worn, clear over the mannequin, off; the choice is kept.
+ assert.equal(await page.getAttribute('[data-suit=on]','aria-pressed'),'true');assert(await page.isHidden('#gap'))
+ await page.click('[data-suit=clear]');const [out,press]=(await page.textContent('#gap')).match(/\d+/g).map(Number);assert(Math.abs(out-58)<4&&Math.abs(press-14)<4,'gap '+out+' '+press)
+ await open();assert.equal(await page.getAttribute('[data-suit=clear]','aria-pressed'),'true');await page.click('[data-suit=off]');assert(await page.isHidden('#gap'));await page.click('[data-suit=on]')
  assert.equal(await gene(),'height');await drag(40,0)
  assert(await read('height')>178);assert(await ask(()=>asgStrand.height())>tall*1.03,'the body follows')
  await page.click('#undo');await page.waitForTimeout(300);assert.equal(await code(),usual);assert(await page.isDisabled('#undo'))
