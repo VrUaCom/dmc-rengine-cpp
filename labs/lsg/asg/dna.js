@@ -1,7 +1,7 @@
 import male from './male.json'
 import ada from './ada.json'
 import {muscleGroups} from './atlas.js'
-import {busted,forms,formGenes} from './form.js'
+import {busted,forms,formGenes,sheet,walled} from './form.js'
 export const ranges=[
  ['height','Зріст',145,210,171,' см'],
  ['pelvis','Ширина таза',80,125,100,'%'],
@@ -122,10 +122,41 @@ function normalsOf(p,tri){
  for(let i=0;i<N.length;i+=3){const l=Math.hypot(N[i],N[i+1],N[i+2])||1;for(let k=0;k<3;k++)N[i+k]/=l}
  return N
 }
+function beneath(bind,src,aim,normals,wanted,depth,graph,female,breast){
+ const under=new Float32Array(src.length);for(let i=0;i<src.length;i++)under[i]=normals[i]*depth[Math.floor(i/3)]
+ if(!female)return under
+ const wall=walled(src,ada.v,graph,true),tri=model().tri,full=9*Math.sqrt(D.muscle*D.m_chest)/100
+ // The wall comes from a scan with breasts, so its relief is smoothed; what lies on it changes as gently.
+ const n=graph.length,here=Float32Array.from({length:n},(_,i)=>smooth(0,14,Math.max(breast[i],Math.hypot(src[3*i]-wall[3*i],src[3*i+1]-wall[3*i+1],src[3*i+2]-wall[3*i+2]))))
+ let out=Float32Array.from({length:n},(_,i)=>(wanted[i]+full*here[i]*sheet(D,Math.abs(wall[3*i]),wall[3*i+1],wall[3*i+2]))*scale()-depth[i]),flat=normalsOf(wall,tri)
+ for(let pass=0;pass<16;pass++){
+  const o=out.slice(),f=flat.slice()
+  for(let i=0;i<n;i++){if(!here[i])continue;const near=graph[i];let s=0;for(const j of near)s+=o[j];out[i]=o[i]+.6*here[i]*(s/near.length-o[i]);for(let k=0;k<3;k++){let q=0;for(const j of near)q+=f[3*j+k];flat[3*i+k]=f[3*i+k]+.6*here[i]*(q/near.length-f[3*i+k])}}
+ }
+ for(let i=0;i<n;i++){const l=Math.hypot(flat[3*i],flat[3*i+1],flat[3*i+2])||1;for(let k=0;k<3;k++)flat[3*i+k]/=l}
+ for(let i=0;i<src.length;i+=3){
+  const usual=Math.hypot(src[i]-wall[i],src[i+1]-wall[i+1],src[i+2]-wall[i+2]),far=Math.max(breast[i/3],usual,Math.hypot(aim[i]-wall[i],aim[i+1]-wall[i+1],aim[i+2]-wall[i+2]));if(far<.05)continue
+  // From the edge of the breast inwards the muscle has the form of the wall, a little fuller where the muscle is thick.
+  const on=smooth(0,14,far),w=warp([wall[i],wall[i+1],wall[i+2]])
+  for(let k=0;k<3;k++)under[i+k]+=on*(bind[i+k]-w[k]-flat[i+k]*out[i/3]-under[i+k])
+ }
+ // No ledge where the wall meets the flank and the armpit: the surface runs on smoothly over some fingers' width.
+ let ring=here.slice();for(let pass=0;pass<7;pass++){const r=ring;ring=r.map((x,i)=>{let m=x;for(const j of graph[i])m=Math.max(m,.86*r[j]);return m})}
+ const own=[];for(let i=0;i<n;i++)if(ring[i]>.3)own.push(i)
+ const at=under.map((x,i)=>bind[i]-x),to=at.slice()
+ for(let pass=0;pass<30;pass++){
+  for(const i of own){const near=graph[i],w=.6*smooth(.3,.8,ring[i]);for(let k=0;k<3;k++){let q=0;for(const j of near)q+=at[3*j+k];to[3*i+k]=at[3*i+k]+w*(q/near.length-at[3*i+k])}}
+  for(const i of own)for(let k=0;k<3;k++)at[3*i+k]=to[3*i+k]
+ }
+ for(const i of own)for(let k=0;k<3;k++)under[3*i+k]=bind[3*i+k]-at[3*i+k]
+ return under
+}
+/** layerDepth: mm of skin and fat over the muscle, without the breast. The result has the breast apart, and `under`: the way from
+ *  the skin to the muscle at every point, through the breast to the wall of the chest. */
 export function reshape(bind,normals,atlas,layerDepth){
  const {v:src,tri}=model(),female=D.sex!=='male',{aim,breast}=busted(D,src,ada.v,atlas.graph,female,tri),anew=aim.some((x,i)=>x!==src[i])
  if(anew)normals=normalsOf(aim,tri)
- const gains=new Float32Array(src.length/3),size=muscleSize(atlas),fats=fatUnder(atlas),soft=new Float32Array(src.length/3),hold=new Float32Array(src.length/3)
+ const gains=new Float32Array(src.length/3),wanted=new Float32Array(src.length/3),size=muscleSize(atlas),fats=fatUnder(atlas),soft=new Float32Array(src.length/3),hold=new Float32Array(src.length/3)
  // A muscle of twice the volume is as long as before, so it is thicker by the root of two.
  const thicker=muscleGroups.map(([id,,mm])=>mm*(Math.sqrt(D.muscle*D['m_'+id])/100-Math.sqrt(D.muscle/100)))
  for(let i=0;i<src.length;i+=3){
@@ -149,7 +180,7 @@ export function reshape(bind,normals,atlas,layerDepth){
   soft[i/3]=tissue;hold[i/3]=flesh
   thicker.forEach((mm,g)=>{if(mm)gain+=mm*atlas.shares[g][i/3]*flesh})
   layerDepth[i/3]=(1.15+Math.max(0,tissue-relief*(1-visible)*.42))*scale()
-  gains[i/3]=gain*scale()
+  gains[i/3]=gain*scale();wanted[i/3]=gain
   for(let j=0;j<3;j++)bind[i+j]=p[j]
  }
  unfold(bind,normals,gains,tri,60,anew?aim:null)
@@ -158,5 +189,5 @@ export function reshape(bind,normals,atlas,layerDepth){
  const form=forms(D,src,ada.v,atlas.graph,female,normals),one=new Float32Array(src.length/3).fill(scale())
  if(form.way.some(x=>x)){unfold(bind,form.way,one,tri,90,aim);for(let i=0;i<src.length;i++)bind[i]+=form.way[i]*one[Math.floor(i/3)]}
  drape(bind,normals,atlas,soft,hold,tri,aim)
- return {hold,aim,breast:breast.map(x=>x*scale()),glute:form.glute.map(x=>x*scale())}
+ return {hold,aim,under:beneath(bind,src,aim,normals,wanted,layerDepth,atlas.graph,female,breast),breast:breast.map(x=>x*scale()),glute:form.glute.map(x=>x*scale())}
 }

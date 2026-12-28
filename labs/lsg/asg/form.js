@@ -90,6 +90,11 @@ function stands(v,usual,graph,female){
  o={glute:standing(v,usual,graph,(x,y,z)=>z<-75&&x>3&&oval(kGlute,x,y)),breast:female?standing(v,usual,graph,(x,y,z)=>z>-15&&x>5&&oval({x:108,y:1240,wide:104,up:158,low:96},x,y)):null}
  kept.set(v,o);return o
 }
+/** The wall of the body: the scan without its breasts. The muscle of the chest lies on it, and is the same for everybody. */
+export function walled(v,usual,graph,female){
+ if(!female)return v
+ const o=stands(v,usual,graph,true).breast;return Float32Array.from(v,(x,i)=>x-o[i])
+}
 /** How the muscle lies on the chest, 0..1 and more where it is full: x from the breastbone, y up. */
 export function sheet(D,x,y,z){
  const low=1262-D.pc_low+.52*Math.max(0,x-45),high=1398+D.pc_high,end=180+D.pc_arm
