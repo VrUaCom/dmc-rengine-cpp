@@ -64,6 +64,16 @@ void Solver::ride(std::size_t m, std::span<const Pose> poses, int sections, int 
   out.length = from.length; out.rest_length = from.rest_length; out.target = from.target; out.volume = from.volume;
   out.sections.resize(static_cast<std::size_t>(sections));
   out.radius.resize(static_cast<std::size_t>(sections * rays));
+  // Breathing moves it on as well: every place along it goes as the points of its path do.
+  const auto* give = give_.points.empty() ? nullptr : &give_.points[m];
+  std::vector<float> run;
+  if (give) { run.push_back(0); for (std::size_t i = 1; i < path.size(); ++i) run.push_back(run.back() + norm(path[i].rest - path[i - 1].rest)); }
+  const auto given = [&](float t) {
+    if (!give) return Vec{};
+    std::size_t k = 0;
+    while (k + 2 < run.size() && run[k + 1] < t * run.back()) ++k;
+    return (*give)[k] + ((*give)[k + 1] - (*give)[k]) * std::clamp((t * run.back() - run[k]) / std::max(1e-3f, run[k + 1] - run[k]), 0.f, 1.f);
+  };
   for (int i = 0; i < sections; ++i) {
     const float t = f(i) / f(sections - 1), row = t * f(whole - 1);
     const int k = std::min(whole - 2, static_cast<int>(row));
@@ -72,7 +82,7 @@ void Solver::ride(std::size_t m, std::span<const Pose> poses, int sections, int 
     const auto carried = [&](Vec p) { const Vec x = apply(a, p); return two ? x + (apply(b, p) - x) * t : x; };
     const auto turned = [&](Vec v) { const Vec x = turn(a, v); return two ? x + (turn(b, v) - x) * t : x; };
     auto& s = out.sections[i];
-    s.centre = carried(u.centre + (w.centre - u.centre) * q);
+    s.centre = carried(u.centre + (w.centre - u.centre) * q + given(t));
     s.along = unit(turned(u.along + (w.along - u.along) * q));
     s.side = turned(u.side + (w.side - u.side) * q);
     s.side = unit(s.side - s.along * dot(s.side, s.along));
@@ -127,6 +137,13 @@ void Solver::each(int count, const std::function<void(int)>& work) const {
   else for (int i = 0; i < count; ++i) work(i);
 }
 
+void Solver::move(Give give) {
+  if (!give.bones.empty() && give.bones.size() != body_.bones.size()) throw std::invalid_argument("give: bones differ");
+  if (!give.points.empty() && give.points.size() != body_.muscles.size()) throw std::invalid_argument("give: muscles differ");
+  for (std::size_t m = 0; m < give.points.size(); ++m) if (give.points[m].size() != body_.muscles[m].path.size()) throw std::invalid_argument("give: a path differs");
+  give_ = std::move(give);
+}
+
 void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::span<const float> tension, std::span<const Solid> solids, Within within) {
   tension_.assign(tension.begin(), tension.end());
   solids_.assign(solids.begin(), solids.end());
@@ -136,6 +153,11 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
   bone_grow_ = genes.bone;
   bone_poses_.clear();
   for (const auto& b : body_.bones) bone_poses_.push_back(poses[b.joint]);
+  for (std::size_t b = 0; b < give_.bones.size(); ++b) {           // first the movement at rest, then the joint
+    const Pose joint = bone_poses_[b]; const Pose& own = give_.bones[b];
+    for (std::size_t r = 0; r < 3; ++r) bone_poses_[b].row[r] = own.row[0] * joint.row[r].x + own.row[1] * joint.row[r].y + own.row[2] * joint.row[r].z;
+    bone_poses_[b].move = apply(joint, own.move);
+  }
   const float seam = kFascia * std::clamp(genes.fat, .5f, 4.f);    // fat also lies between muscles
   shapes_.resize(body_.muscles.size());
   if (level == Level::skinning) return;
@@ -144,7 +166,8 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
   for (const auto& h : body_.hinges) turns.emplace_back(h, poses[h.above], poses[h.below]);
   // Where a point of a path stands now.
   const auto stand = [&](const Muscle& muscle, int i) {
-    const auto& point = muscle.path[i];
+    Point point = muscle.path[i];
+    if (!give_.points.empty()) point.rest = point.rest + give_.points[static_cast<std::size_t>(&muscle - body_.muscles.data())][static_cast<std::size_t>(i)];
     const Vec there = apply(poses[point.joint], point.rest);
     if (i == 0 || i + 1 == static_cast<int>(muscle.path.size())) return there;
     for (const auto& h : body_.hinges) {
@@ -800,6 +823,7 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
 }
 
 void Solver::pack(std::span<const Pose> poses, std::span<const float> skin, std::span<const int> tri, float fat) {
+  give_ = {};
   for (auto& r : rest_) r = {};
   still_.clear();
   web_.clear();

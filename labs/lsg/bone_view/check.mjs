@@ -55,6 +55,13 @@ try {
   });
   console.log('pinholes', holes[0], 'in', holes[1], 'pixels of bone');
   assert(holes[1] > 10000 && holes[0] < 30);
+  // Breathing: the breastbone goes up and forwards, the pelvis stays, and the button makes it move.
+  const breath = await page.evaluate(() => { const v = skeletonView, at = id => [...v.bones.find(b => b.id === id).c]; v.setBend(0); v.setAir(0); const a = [at('stern'), at('sac')]; v.setAir(1); const b = [at('stern'), at('sac')]; v.setAir(0); return a.map((p, i) => p.map((x, k) => b[i][k] - x)); });
+  console.log('breath moves the breastbone', breath[0].map(x => x.toFixed(1)).join(' '));
+  assert(breath[0][1] > 8 && breath[0][2] > 4 && Math.hypot(...breath[1]) < .01);
+  await page.click('#air button[data-air="1"]'); await page.waitForTimeout(1500);
+  assert(await page.evaluate(() => skeletonView.air()) > .05);
+  await page.click('#air button[data-air="0"]'); await settle();
   // Proportions: the page must change a bone as the engine does (volumes from tests/bone_shape_tests.cpp), and quickly.
   await page.click('#t-shape');
   await page.click('#poses button:first-child', {force: true, timeout: 1000}).catch(() => {});

@@ -2,6 +2,7 @@
 //   lsg_bone_view asg/ada.json body/ada.bones asg/skeleton.json > bone_view/bones.js
 #include "../../tests/real_poses.hpp"
 #include "rengine/lsg/bone_shape.hpp"
+#include "rengine/lsg/breath.hpp"
 
 #include <array>
 #include <cstdio>
@@ -89,6 +90,22 @@ int main(int argc, char** argv) {
     bones += line;
   }
 
+  // A full breath: every bone that moves turns about its middle (axis times angle) and goes on by so many mm.
+  std::string breath;
+  const Give full = Breath(body.body()).at(1);
+  for (std::size_t i = 0; i < full.bones.size(); ++i) {
+    const auto& b = body.body().bones[i]; const auto& p = full.bones[i];
+    if (b.segment == "wall") continue;
+    const Vec away = real::minus(real::sum(real::turned(p, b.middle), p.move), b.middle);
+    Vec turn{p.row[2].y - p.row[1].z, p.row[0].z - p.row[2].x, p.row[1].x - p.row[0].y};
+    const float s = .5f * std::sqrt(real::dot(turn, turn));
+    if (s < 1e-5f && real::dot(away, away) < 1e-6f) continue;
+    turn = real::scaled(turn, s > 1e-5f ? .5f * std::asin(std::min(1.f, s)) / s : 0.f);
+    std::snprintf(line, sizeof line, "%s\"%s\":[%.5f,%.5f,%.5f,%.3f,%.3f,%.3f]", breath.empty() ? "" : ",", b.name.c_str(), static_cast<double>(turn.x), static_cast<double>(turn.y), static_cast<double>(turn.z),
+                  static_cast<double>(away.x), static_cast<double>(away.y), static_cast<double>(away.z));
+    breath += line;
+  }
+
   // The axes of the long bones, for the page to change their length and thickness as LongBone does.
   std::string limbs;
   for (const auto& b : body.body().bones) {
@@ -120,7 +137,7 @@ int main(int argc, char** argv) {
     }
   }
   std::printf("// Made by tools/lsg_bone_view. Bones adapted from BodyParts3D, (c) The Database Center for Life Science, CC BY 4.0\n");
-  std::printf("window.SKELETON={\"joints\":%d,\"frames\":%d,\"poses\":[%s],\n\"grids\":[%s],\n\"bones\":[%s],\n\"limbs\":{%s},\n\"motion\":\"%s\",\n\"numbers\":\"%s\"};\n", kBodyJoints, kFrames, poses.c_str(), grids.c_str(), bones.c_str(), limbs.c_str(),
+  std::printf("window.SKELETON={\"joints\":%d,\"frames\":%d,\"poses\":[%s],\n\"grids\":[%s],\n\"bones\":[%s],\n\"limbs\":{%s},\n\"breath\":{%s},\n\"motion\":\"%s\",\n\"numbers\":\"%s\"};\n", kBodyJoints, kFrames, poses.c_str(), grids.c_str(), bones.c_str(), limbs.c_str(), breath.c_str(),
               base64(reinterpret_cast<const std::uint8_t*>(frames.data()), frames.size() * 4).c_str(), base64(bytes.data(), bytes.size()).c_str());
   std::fprintf(stderr, "%zu formulas, %zu numbers\n", known.size(), bytes.size());
 }

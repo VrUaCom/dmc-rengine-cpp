@@ -18,7 +18,8 @@ public:
   // index, weight: four per vertex. limbs: one per hinge.
   JointSkin(std::span<const float> rest, std::span<const int> triangles, std::span<const std::uint8_t> index, std::span<const float> weight,
             std::vector<Hinge> hinges, std::span<const Limb> limbs);
-  void pose(std::span<const Pose> poses, std::span<float> skin) const;
+  // reach and depth: how far every vertex goes at rest before the joints move it, as in Breath.
+  void pose(std::span<const Pose> poses, std::span<float> skin, std::span<const Vec> reach = {}, float depth = 0) const;
 
 private:
   struct Near { int vertex; float inside, share; };             // inside: 1 at the joint, 0 at the end of its reach

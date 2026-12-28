@@ -111,7 +111,9 @@ JointSkin::JointSkin(std::span<const float> rest, std::span<const int> tri, std:
   }
 }
 
-void JointSkin::pose(std::span<const Pose> poses, std::span<float> skin) const {
+void JointSkin::pose(std::span<const Pose> poses, std::span<float> skin, std::span<const Vec> reach, float depth) const {
+  if (!reach.empty() && 3 * reach.size() != rest_.size()) throw std::invalid_argument("joint skin: reach differs");
+  const auto home = [&](int v) { return reach.empty() ? at(rest_, v) : at(rest_, v) + reach[z(v)] * depth; };
   const auto put = [&](int v, Vec p) { skin[z(3 * v)] = p.x; skin[z(3 * v + 1)] = p.y; skin[z(3 * v + 2)] = p.z; };
   const auto mix = [&](int v, const std::vector<char>* without) {
     Pose p; p.row = {}; float sum = 0;
@@ -124,12 +126,12 @@ void JointSkin::pose(std::span<const Pose> poses, std::span<float> skin) const {
     }
     return std::pair{p, sum};
   };
-  for (int v = 0; v < static_cast<int>(rest_.size() / 3); ++v) { const Pose p = mix(v, nullptr).first; put(v, turned(p, at(rest_, v)) + p.move); }
+  for (int v = 0; v < static_cast<int>(rest_.size() / 3); ++v) { const Pose p = mix(v, nullptr).first; put(v, turned(p, home(v)) + p.move); }
   for (std::size_t h = 0; h < hinges_.size(); ++h) {
     const Pose& above = poses[z(hinges_[h].above)];
     const Turn turn(hinges_[h], above, poses[z(hinges_[h].below)]);
     for (const auto& [v, inside, part] : near_[h]) {
-      const Vec p = at(rest_, v);
+      const Vec p = home(v);
       const float s = turn.share(p) * part;
       Vec q = turn.place(above, p, s);
       // What bends above the hinge, such as the spine, goes on in what stays with it.

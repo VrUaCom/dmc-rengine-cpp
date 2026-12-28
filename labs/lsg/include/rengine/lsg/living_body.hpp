@@ -236,6 +236,10 @@ private:
 // Skin after Solver::fold(). Muscles then find their place inside it: what a fold takes away flows elsewhere.
 struct Within { const Skin* skin{}; std::span<const float> now{}; };
 
+// What moves within the joints, as breathing does: a movement of every bone in the rest pose, and a way for every point of
+// every path. Empty when nothing does.
+struct Give { std::vector<Pose> bones; std::vector<std::vector<Vec>> points; };
+
 class Solver {
 public:
   // Runs work(0..count-1) in any order; an engine can pass its own job system. The result does not depend on it.
@@ -245,6 +249,8 @@ public:
   // tension, per muscle: 0 is loose, .5 is at ease (also when empty), 1 is hard.
   // solids press the muscles flat; they widen to the sides and keep their volume.
   void solve(std::span<const Pose> poses, Level level, Genes genes = {}, std::span<const float> tension = {}, std::span<const Solid> solids = {}, Within within = {});
+  // Stays until it is called again.
+  void move(Give give);
   // Packs the resting muscles: each grows to its neighbours, the bones and the fat under the skin.
   // The packed shape and volume become the rest state. fat is the thickness of the layer in mm.
   void pack(std::span<const Pose> rest, std::span<const float> skin, std::span<const int> triangles, float fat);
@@ -304,6 +310,7 @@ private:
   float radius_at(const Shape&, int section, Vec p, float& along) const noexcept;
   Body body_;
   std::vector<Pose> bone_poses_;
+  Give give_;
   std::vector<Shape> shapes_;
   struct Rest { float length{}, volume{}; std::vector<float> area, radius; };
   std::vector<Rest> rest_;                       // kRestSections x kRestRays once packed

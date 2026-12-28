@@ -46,6 +46,7 @@ footer>*{pointer-events:auto}
 .gene input{width:100%;height:32px;accent-color:var(--ice)}
 .gene output{font-size:15px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .gene[hidden]{display:none}
+#air{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center}
 #poses{display:flex;gap:6px;overflow-x:auto;max-width:100%;scrollbar-width:none;padding:3px}
 #poses button{flex:none}
 #bend{min-height:36px;width:min(420px,100%)}
@@ -78,7 +79,8 @@ progress{width:min(320px,70vw);accent-color:var(--bone)}
 <label class="gene" id="l-knee"><span>Коліно</span><input type="range" id="g-knee" min="0.8" max="1.3" step="0.01" value="1"><output id="o-knee"></output></label>
 <button id="reset">Повернути як було</button></div>
 <div id="move"><div id="poses" role="group" aria-label="Поза"></div>
-<label id="bend"><span>Згин</span><input type="range" id="amount" min="0" max="1" step="0.005" value="0" aria-label="Наскільки глибока поза"></label></div>
+<label id="bend"><span>Згин</span><input type="range" id="amount" min="0" max="1" step="0.005" value="0" aria-label="Наскільки глибока поза"></label>
+<div id="air" role="group" aria-label="Дихання"><span>Дихання</span><button data-air="0" aria-pressed="true">Ні</button><button data-air="0.3" aria-pressed="false">Спокійне</button><button data-air="1" aria-pressed="false">Глибоке</button></div></div>
 <p id="credit">Кістки: <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/">BodyParts3D</a>, © DBCLS, CC BY 4.0, змінено</p></footer>
 <div id="wait"><p id="stage">Завантажую формули…</p><progress id="bar" max="1" value="0"></progress></div>
 <script src="bones.js"></script>
@@ -239,7 +241,7 @@ const colorOf=b=>COLOR[b.seg]||(/^(cost|disc)/.test(b.id)?[.70,.86,.89]:/^t[ul]\
 const isSoft=b=>!!COLOR[b.seg]||/^(cost|disc)/.test(b.id);
 const NAMES={cat:'Кішка','stretch':'Кішка тягнеться',plank:'Планка','pull-up':'Підтягування',lunge:'Випад'};
 const cam={yaw:.5,pitch:.06,dist:4950,at:[0,0,0]}, FOV=26*Math.PI/180;
-let mode='auto',tint=false,soft=true,pose=4,amount=0,picked=-1,only=false,dirty=true,scale=1,moving=0,shown={ray:0,mesh:0,off:0},ray,plain;
+let air=0,breathing=0,mode='auto',tint=false,soft=true,pose=4,amount=0,picked=-1,only=false,dirty=true,scale=1,moving=0,shown={ray:0,mesh:0,off:0},ray,plain;
 
 /* bone -> world, 4x4 by columns; from cells to mm */
 const J=new Float32Array(12);
@@ -250,6 +252,11 @@ function place(){
   for(const p of PIECES)if(p.shift&&p.gene.length!==1)for(const right of [false,true]){const m=J2(right?twin(p.joint):p.joint),d=[right?-p.shift[0]:p.shift[0],p.shift[1],p.shift[2]],v=[0,1,2].map(i=>m(4*i)*d[0]+m(4*i+1)*d[1]+m(4*i+2)*d[2]);
     for(const j of p.below){const q=right?twin(j):j,w=moved.get(q)||[0,0,0];moved.set(q,w.map((x,i)=>x+v[i]))}}
   for(const b of bones){const o=((pose*D.frames+k)*D.joints+b.joint)*12;for(let i=0;i<12;i++)J[i]=M[o+i]*(1-t)+M[o+i+12*D.joints]*t;
+    // Breathing moves a bone within its joint: turned about its middle, then on.
+    const w=air>0&&D.breath[b.id];if(w){const a=Math.hypot(w[0],w[1],w[2]),q=a*air,c=Math.cos(q),s=Math.sin(q),u=a?[w[0]/a,w[1]/a,w[2]/a]:[1,0,0],g=1-c,C=b.middle;
+      const R=[c+u[0]*u[0]*g,u[0]*u[1]*g-u[2]*s,u[0]*u[2]*g+u[1]*s,u[1]*u[0]*g+u[2]*s,c+u[1]*u[1]*g,u[1]*u[2]*g-u[0]*s,u[2]*u[0]*g-u[1]*s,u[2]*u[1]*g+u[0]*s,c+u[2]*u[2]*g];
+      const f=[0,1,2].map(i=>C[i]+w[3+i]*air-R[3*i]*C[0]-R[3*i+1]*C[1]-R[3*i+2]*C[2]);
+      for(let i=0;i<3;i++){const x=J[4*i],y=J[4*i+1],z=J[4*i+2];for(let j=0;j<3;j++)J[4*i+j]=x*R[j]+y*R[3+j]+z*R[6+j];J[4*i+3]+=x*f[0]+y*f[1]+z*f[2]}}
     const e=moved.get(b.joint);if(e)for(let i=0;i<3;i++)J[4*i+3]+=e[i];
     const m=b.m||(b.m=new Float32Array(16)),A=b.axes,C=b.corner,c=b.cell,r=[];
     // rest: middle + axes^T (corner + cell g)
@@ -294,13 +301,15 @@ let last=0,slow=0,testing=false;
 function resize(){const r=Math.min(devicePixelRatio||1,2.5)*scale,W=Math.max(1,Math.round(canvas.clientWidth*r)),H=Math.max(1,Math.round(canvas.clientHeight*r));if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}}
 function frame(now){requestAnimationFrame(frame);if(testing)return;
   if(stale.size&&(eased||now-changed>220)){for(const p of stale)eased?stretch(p):reshape(p);if(!eased)stale.clear();eased=0;setBend(amount)}
+  // In for two fifths of the time, out for the rest, as breath_curve does; a deep breath takes longer.
+  if(breathing){const t=(now-began)/(breathing>.5?6500:4200)%1;air=breathing*(t<.4?.5-.5*Math.cos(Math.PI*t/.4):.5+.5*Math.cos(Math.PI*((t-.4)/.6)**.75));place();touch()}
   if(anim){const t=Math.min(1,(now-anim.t)/anim.ms),e=t*t*(3-2*t);setBend(anim.a+(anim.b-anim.a)*e);if(t===1){const n=anim.next;anim=null;n&&n()}}
   const busy=now-moving<180||anim;
   // While it moves, fewer pixels if the device cannot keep up; full detail as soon as it rests.
   if(busy&&last){slow=slow*.8+(now-last)*.2;if(slow>30&&scale>.4){scale=Math.max(.4,scale*.85);slow=20}else if(slow<18&&scale<1)scale=Math.min(1,scale*1.03)}
   last=busy?now:0;if(!busy&&scale!==1&&!dirty&&!still){still=true;const k=scale;scale=1;resize();draw(canvas.width,canvas.height);say();scale=k;return}
   if(!dirty&&!anim)return;still=false;dirty=false;resize();draw(canvas.width,canvas.height);say()}
-let still=false,anim=null;
+let still=false,anim=null,began=0;
 /* a changed piece: new formulas for its bones, a texture and a mesh from each */
 const stale=new Set(),change=p=>{stale.add(p);eased=1;changed=performance.now()};let changed=0;let chosen=PIECES[0],cost=0,quick=0,eased=0;
 function fill(g,b,parts){if(!parts){parts=[mesh(g,b,false)];if(g.wide)parts.push(mesh(g,b,true))}
@@ -375,6 +384,7 @@ function leave(){only=false;$('only').setAttribute('aria-pressed',false);if(befo
 $('only').onclick=()=>{if(only)return leave();only=true;$('only').setAttribute('aria-pressed',true);before={at:[...cam.at],dist:cam.dist};const b=bones[picked];cam.at=[...b.c];cam.dist=Math.max(50,b.r*3.1/Math.tan(FOV/2)/1.9);touch()};
 document.querySelectorAll('[name=mode]').forEach(r=>r.onchange=()=>{mode=r.value;touch()});
 $('tint').onchange=e=>{tint=e.target.checked;touch()};
+for(const b of document.querySelectorAll('#air button'))b.onclick=()=>{breathing=+b.dataset.air;began=performance.now();for(const o of document.querySelectorAll('#air button'))o.setAttribute('aria-pressed',o===b);if(!breathing){air=0;setBend(amount)}};
 $('soft').onchange=e=>{soft=e.target.checked;touch()};
 $('amount').oninput=e=>{anim=null;setBend(+e.target.value);press(amount===0?0:pose+1)};
 $('poses').innerHTML=['Стоїть',...D.poses.map(p=>NAMES[p]||p)].map((n,i)=>`<button aria-pressed="${i===0}">${n}</button>`).join('');
@@ -419,7 +429,7 @@ const layout=()=>{gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FL
   for(const b of bones){const a=b.axes;b.color=colorOf(b);b.flip=a[0]*(a[4]*a[8]-a[5]*a[7])-a[1]*(a[3]*a[8]-a[5]*a[6])+a[2]*(a[3]*a[7]-a[4]*a[6])<0}
   gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.clearColor(0x7c/255,0x33/255,0x24/255,1);
   const p=place();centre=p.mid;cam.at=[...p.mid];
-  window.skeletonView={cam,draw,change:(i,gene)=>{Object.assign(PIECES[i].gene,gene);change(PIECES[i]);genes();touch()},cost:()=>[quick,cost],shown:()=>shown,error:()=>gl.getError(),measure,setMode:m=>{mode=m;touch()},setBend,setPose:k=>{pose=k},touch,hit,bones,info:{bones:bones.length,formulas:D.grids.length,vertices:v,triangles:n/3,meshMs:Math.round(work),startMs:Math.round(performance.now()-start)}};
+  window.skeletonView={cam,draw,air:()=>air,setAir:a=>{air=a;place();touch()},change:(i,gene)=>{Object.assign(PIECES[i].gene,gene);change(PIECES[i]);genes();touch()},cost:()=>[quick,cost],shown:()=>shown,error:()=>gl.getError(),measure,setMode:m=>{mode=m;touch()},setBend,setPose:k=>{pose=k},touch,hit,bones,info:{bones:bones.length,formulas:D.grids.length,vertices:v,triangles:n/3,meshMs:Math.round(work),startMs:Math.round(performance.now()-start)}};
   $('wait').hidden=true;requestAnimationFrame(frame)
 })().catch(e=>{$('stage').textContent='Не вийшло: '+e.message;$('bar').hidden=true;throw e})
 }
