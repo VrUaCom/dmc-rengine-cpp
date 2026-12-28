@@ -29,7 +29,9 @@ private:
   std::vector<std::vector<Near>> near_;
   std::vector<std::vector<char>> below_;
 };
-// Hips, knees and elbows of the joints that whole_body() uses.
+// Joints of the left side at rest; they move when bones change.
+struct Places { Vec hip{103, 907, -92}, knee{145, 511, -59}, shoulder{164, 1390, -88}, elbow{332, 1206, -85}; };
+// Hips, knees, shoulders and elbows of the joints that whole_body() uses. usual: the skin before its bones were changed.
 JointSkin whole_body_skin(std::span<const float> rest, std::span<const int> triangles, std::span<const std::uint8_t> index, std::span<const float> weight,
-                          Vec knee = {145, 511, -59}, Vec elbow = {332, 1206, -85});  // left, at rest; they move when bones change
+                          const Places& places = {}, std::span<const float> usual = {});
 }  // namespace rengine::lsg::living

@@ -162,7 +162,7 @@ int main(int count, char** arguments) {
 
   Solver body(whole_body(read_bones(bytes)));
   const int muscles = static_cast<int>(body.body().muscles.size());
-  assert(muscles == 722 && body.body().bones.size() > 170);
+  assert(muscles == 732 && body.body().bones.size() > 170);
   body.pack(std::vector<Pose>(kBodyJoints), skin, tri, 12);
   // Left and right are alike; the smallest muscles of the face, 1 to 3 cm3, are as fine as the 24 rays and get 1 cm3.
   for (int m = 0; m < muscles / 2; ++m) {

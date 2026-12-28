@@ -245,6 +245,14 @@ Body whole_body(std::span<const Bone> skeleton) {
     }
     m.path = std::move(finer);
   }
+  // The top of the straight muscle of the belly lies on the cartilage of the ribs, not in it.
+  for (auto& m : body.muscles) if (m.name.starts_with("rectus abdominis 4"))
+    for (auto& p : m.path) for (int step = 0; step < 30; ++step) {
+      float d = 1e9f;
+      for (const auto& bone : skeleton) if (bone.name.starts_with("cost") || bone.name.starts_with("stern")) d = std::min(d, bone.distance(p.rest));
+      if (d >= 4) break;
+      p.rest.z += 1;
+    }
   // The wall of the chest. No path on the trunk runs behind it.
   auto wall = rib_cage(skeleton);
   for (auto& m : body.muscles)
@@ -276,6 +284,8 @@ Body whole_body(std::span<const Bone> skeleton) {
     static constexpr Coat coats[]{{"head", .4f}, {"neck", .5f}, {"forearms", .35f}, {"hands", .25f}, {"feet", .3f}, {"shin", .4f}, {"calf", .55f},
                                   {"arms", .6f}, {"shoulders", .65f}, {"back", .75f}, {"quadriceps", .85f}};
     for (const auto& coat : coats) if (group == coat.group) m.cover = coat.share;
+    // Over the cartilage of the ribs there is little room under the skin: here the belly is thin and so is the fat.
+    if (m.name.starts_with("rectus abdominis 4")) { m.flat = 6; m.cover = .4f; m.slack = 6; }
   }
   // The layers of scalp and face: how far up between the bone, or the mouth, and the skin.
   constexpr std::pair<std::string_view, float> layers[] = {
@@ -346,7 +356,9 @@ Body whole_body(std::span<const Bone> skeleton) {
   return body;
 }
 
-JointSkin whole_body_skin(std::span<const float> rest, std::span<const int> tri, std::span<const std::uint8_t> index, std::span<const float> weight, Vec knee, Vec elbow) {
+JointSkin whole_body_skin(std::span<const float> rest, std::span<const int> tri, std::span<const std::uint8_t> index, std::span<const float> weight, const Places& at, std::span<const float> usual) {
+  if (usual.empty()) usual = rest;
+  if (usual.size() != rest.size()) throw std::invalid_argument("whole body: the usual skin has another size");
   constexpr int hand = kHand, toes = kToes;                       // sixteen joints for each hand, one for the toes of each foot
   std::vector<Hinge> hinges;
   std::vector<JointSkin::Limb> limbs;
@@ -354,21 +366,21 @@ JointSkin whole_body_skin(std::span<const float> rest, std::span<const int> tri,
   for (int i = hand; i < toes; ++i) arms.push_back(i);
   for (const int side : {0, 1}) {
     const int o = 5 * side; const float d = side ? -1.f : 1.f;
-    hinges.push_back({0, 1 + o, {103 * d, 907, -92}, {0, -1, 0}, 160});
+    hinges.push_back({0, 1 + o, {at.hip.x * d, at.hip.y, at.hip.z}, {0, -1, 0}, 160});
     limbs.push_back({{1 + o, 2 + o, 3 + o, toes + side}, arms, true});
-    hinges.push_back({1 + o, 2 + o, {knee.x * d, knee.y, knee.z}, {0, -1, 0}, 115});
+    hinges.push_back({1 + o, 2 + o, {at.knee.x * d, at.knee.y, at.knee.z}, {0, -1, 0}, 115});
     limbs.push_back({{2 + o, 3 + o, toes + side}, {}, false});
-    hinges.push_back({kUpper + o, kFore + o, {elbow.x * d, elbow.y, elbow.z}, {.674f * d, -.738f, .012f}, 85});
+    hinges.push_back({kUpper + o, kFore + o, {at.elbow.x * d, at.elbow.y, at.elbow.z}, {.674f * d, -.738f, .012f}, 85});
     limbs.push_back({{kFore + o}, {}, false});
     for (int i = 0; i < 16; ++i) limbs.back().joints.push_back(hand + 16 * side + i);
-    hinges.push_back({kBladeLeft + side, kUpper + o, {164 * d, 1390, -88}, {.674f * d, -.738f, .012f}, 75});
+    hinges.push_back({kBladeLeft + side, kUpper + o, {at.shoulder.x * d, at.shoulder.y, at.shoulder.z}, {.674f * d, -.738f, .012f}, 75});
     limbs.push_back(limbs.back()); limbs.back().joints.push_back(kUpper + o); limbs.back().rooted = true;
   }
   // Skin over the shoulder blade and the collar bone goes with them as far as it lies on them.
   std::vector<std::uint8_t> joint(index.begin(), index.end()); std::vector<float> share(weight.begin(), weight.end());
   const auto fade = [](float x) { x = std::clamp(x, 0.f, 1.f); return x * x * (3 - 2 * x); };
   for (std::size_t v = 0; v + 2 < rest.size() && 4 * v / 3 + 3 < joint.size(); v += 3) {
-    const Vec p{std::abs(rest[v]), rest[v + 1], rest[v + 2]};
+    const Vec p{std::abs(usual[v]), usual[v + 1], usual[v + 2]};
     const float dx = (p.x - 126) / 90, dy = (p.y - 1345) / 115;
     const float back = .9f * fade(1.25f * (1 - std::sqrt(dx * dx + dy * dy)) + .1f) * fade((-35 - p.z) / 55);
     const Vec root{16, 1402, -34}, bone = Vec{164, 1432, -92} - root;

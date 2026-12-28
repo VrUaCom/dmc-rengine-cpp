@@ -948,8 +948,10 @@ void Solver::pack(std::span<const Pose> poses, std::span<const float> skin, std:
     for (int i = 0; i < kRestSections; ++i) {
       const auto& s = shapes_[m].sections[i];
       float* out = &wall[(m * kRestSections + i) * kRestRays];
-      if (const float flat = body_.muscles[m].flat; flat > 0) {   // thin across the wall of the belly, which is an ellipse
-        const Vec through = unit(Vec{s.centre.x / (130 * 130.f), 0, (s.centre.z + 62) / (105 * 105.f)});
+      if (const float flat = body_.muscles[m].flat; flat > 0) {   // thin across the wall of the belly, which is an ellipse, or across a vault
+        const Vec foot = body_.muscles[m].dome, up = s.centre - foot;
+        const Vec through = unit(norm(foot) > 0 ? Vec{up.x / (106 * 106.f), up.y / (92 * 92.f), up.z / (55 * 55.f)}
+                                                : Vec{s.centre.x / (130 * 130.f), 0, (s.centre.z + 62) / (105 * 105.f)});
         for (int j = 0; j < kRestRays; ++j) {
           const float angle = 2 * kPi * f(j) / f(kRestRays);
           out[j] = .5f * flat / std::max(.02f, std::abs(dot(s.side * std::cos(angle) + s.up * std::sin(angle), through)));

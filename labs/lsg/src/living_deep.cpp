@@ -1,5 +1,7 @@
 #include "living_places.hpp"
 
+#include <cmath>
+
 // The deep and the small muscles of the left half, in mm on the Ada carrier at rest. The large ones that shape the
 // body are in living_table.cpp and living_leg.cpp. Paths follow the bones of the scan; volumes are after anatomy.
 namespace rengine::lsg::living {
@@ -10,13 +12,18 @@ constexpr int c = kChest, h = kHead, b = kBladeLeft, k = kCollarLeft, s = kSpine
 
 std::vector<Muscle> deep_muscles() {
   std::vector<Muscle> inner{
-      // The diaphragm: from the lower ribs and the spine up into a dome under the lungs.
-      {"diaphragm front", 18 * cm3, {{c, {24, 1232, -4}}, {c, {42, 1258, -22}}, {c, {14, 1264, -48}}}, .02f, .10f, "breath", 11},
-      {"diaphragm side", 34 * cm3, {{c, {104, 1172, -34}}, {c, {92, 1238, -46}}, {c, {56, 1266, -50}}, {c, {14, 1264, -54}}}, .02f, .14f, "breath", 11},
-      {"diaphragm back", 30 * cm3, {{c, {84, 1142, -84}}, {c, {78, 1220, -76}}, {c, {46, 1254, -62}}, {c, {14, 1258, -58}}}, .02f, .14f, "breath", 11},
-      {"diaphragm crus", 16 * cm3, {{s + 2, {13, 1082, -36}}, {s + 5, {14, 1168, -40}}, {c, {13, 1246, -54}}}, .10f, .06f, "breath", 11},
+      {"diaphragm crus", 16 * cm3, {{s + 2, {13, 1082, -36}}, {s + 5, {14, 1168, -40}}, {c, {13, 1246, -54}}}, .10f, .06f, "breath"},
       {"transversus thoracis", 6 * cm3, {{c, {10, 1262, 4}}, {c, {38, 1296, 2}}, {c, {66, 1330, -6}}}, .06f, .06f, "breath"},
   };
+  // The diaphragm: eight leaves from the lower edge of the ribs up into a vault, around the tendon in its middle.
+  for (int leaf = 0; leaf < 8; ++leaf) {
+    const float turn = (12 + 21.5f * static_cast<float>(leaf)) * 3.14159265f / 180, out = std::sin(turn), front = std::cos(turn);
+    const float foot = front > .25f ? 1172 + 85 * (front - .25f) : 1172 - 38 * (.25f - front);
+    const auto at = [&](float part, float height) { return Point{c, {106 * part * out, height, -58 + 55 * part * front}}; };
+    Muscle m{"diaphragm " + std::to_string(leaf + 1), 14 * cm3, {at(.97f, foot), at(.88f, std::lerp(foot, 1264.f, .7f)), at(.55f, 1267), at(.2f, 1264)}, .03f, .22f, "breath", 11};
+    m.flat = 5; m.dome = {0, 1175, -58};
+    inner.push_back(std::move(m));
+  }
   for (auto& m : inner) m.inner = true;
   std::vector<Muscle> out{
       // The floor of the pelvis.

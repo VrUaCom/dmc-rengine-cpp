@@ -37,7 +37,8 @@ private:
   std::size_t bone_count_{};
   std::vector<std::vector<Vec>> points_;
   std::vector<char> pulls_;                     // 1: diaphragm and outer intercostals
-  float belly_{}, dome_{};
+  float swell(float height, float angle) const;
+  float belly_{}, dome_{}, low_{940}, top_{1235}, foot_{1165}, crown_{1262};
 };
 // The air in the lungs over one cycle, 0..1..0: in for two fifths of the time, out for the rest. phase in radians.
 float breath_curve(float phase) noexcept;

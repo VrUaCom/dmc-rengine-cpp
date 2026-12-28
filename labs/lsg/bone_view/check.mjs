@@ -27,7 +27,8 @@ try {
   const whole = await page.evaluate(() => skeletonView.shown()), skull = await look('sphen', 700, 'skull'), knee = await look('patL', 420, 'knee');
   console.log('whole', JSON.stringify(whole), 'skull', JSON.stringify(skull), 'knee', JSON.stringify(knee));
   assert(whole.ray === 0 && knee.ray > 3 && knee.mesh === 0);           // far: mesh, near: formula
-  assert.equal(await page.evaluate(() => { const v = skeletonView; return v.bones[v.hit(450, 450).who].id; }), 'patL');
+  // The middle of the picture is the middle of what the panel leaves free.
+  assert.equal(await page.evaluate(() => { const v = skeletonView, free = document.querySelector('footer').offsetHeight - document.getElementById('say').getBoundingClientRect().bottom; return v.bones[v.hit(450, 450 - .5 * free).who].id; }), 'patL');
   // The mesh and the formula must show the same picture.
   const apart = await page.evaluate(async () => {
     const v = skeletonView, c = document.getElementById('view'), read = async m => { v.setMode(m); await new Promise(r => setTimeout(r, 900)); const k = document.createElement('canvas'); k.width = k.height = 300; const x = k.getContext('2d'); await new Promise(r => requestAnimationFrame(() => { v.touch(); requestAnimationFrame(() => { x.drawImage(c, 0, 0, 300, 300); r(); }); })); return x.getImageData(0, 0, 300, 300).data; };
@@ -78,6 +79,27 @@ try {
   }
   if (out) { await page.evaluate(() => { const v = skeletonView; v.cam.dist = 4950; v.touch(); }); await settle(); await page.screenshot({path: `${out}/shape.png`}); }
   await page.click('#reset'); await settle();
+  // The trunk: in a lunge every bone must stand where the engine puts it (tests/bone_shape_tests.cpp, "place", build 3).
+  const ready = () => page.waitForFunction(() => !skeletonView.waiting(), null, {polling: 100, timeout: 60000});
+  const places = () => page.evaluate(() => Object.fromEntries(skeletonView.bones.map(b => { const c = b.corner.map(x => -x / b.cell), m = b.m; return [b.id, [0, 1, 2].map(i => m[i] * c[0] + m[4 + i] * c[1] + m[8 + i] * c[2] + m[12 + i])]; })));
+  await ready(); await page.evaluate(() => skeletonView.setPose(4)); await page.evaluate(() => skeletonView.setBend(1));
+  const before = await places();
+  await page.evaluate(() => skeletonView.change(4, {loin: 1.12, chest: 1.12, neck: 1.12, wide: 1.15, deep: 1.12, hips: 1.1})); await ready();
+  const after = await places(); let most = 0;
+  for (const [id, ...want] of [['sphen', -0.3, 1688.9, 70.0], ['stern', 0.1, 1342.5, 75.0], ['scR', -113.6, 1402.7, -68.3], ['f11L', 313.6, 877.1, 70.6], ['mc3R', -329.1, 915.0, 20.4], ['patL', 161.8, 930.5, 333.7], ['calcR', -215.1, 497.8, -636.8], ['sp18', -0.5, 1540.8, -3.1], ['iliumR', -76.9, 952.4, -81.3]])
+    { const off = after[id].map((x, i) => x - want[i]); if (Math.hypot(...off) > 1) console.log(id, off.map(x => x.toFixed(2)).join(' ')); most = Math.max(most, Math.hypot(...off)); }
+  console.log('trunk: at most', most.toFixed(2), 'mm from the engine;', (await page.evaluate(() => skeletonView.cost())).map(x => x.toFixed(0) + ' ms').join(' while moving, '), 'at rest');
+  assert(most < 1);
+  if (out) { await settle(); await page.screenshot({path: `${out}/trunk.png`}); }
+  // Two pieces changed one after the other: neither is lost, and all goes back.
+  await page.evaluate(() => { skeletonView.change(4, {loin: .9, chest: 1, neck: 1, wide: 1, deep: 1, hips: 1}); }); await page.waitForTimeout(400);
+  await page.evaluate(() => skeletonView.change(0, {length: 1.1})); await ready();
+  assert(await volume('sp3') < .97 * first.sp3 && await volume('femL') > 1.03 * first.femL);
+  await page.click('#reset'); await ready();
+  const back = await places();
+  assert(Object.keys(before).every(id => Math.hypot(...back[id].map((x, i) => x - before[id][i])) < .01));
+  assert.equal(await volume('sp3'), first.sp3);
+  await page.evaluate(() => skeletonView.setBend(0)); await settle();
   assert(Math.abs(await volume('femL') / 405600 - 1) < .02);
   assert.equal(await page.evaluate(() => skeletonView.error()), 0);
   assert.deepEqual(errors, []);

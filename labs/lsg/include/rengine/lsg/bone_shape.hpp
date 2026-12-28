@@ -1,4 +1,5 @@
 #pragma once
+#include "rengine/lsg/joint_skin.hpp"
 #include "rengine/lsg/living_body.hpp"
 
 #include <array>
@@ -67,8 +68,31 @@ private:
   std::optional<LongBone> beside_;
 };
 
+// The trunk: one smooth map of space for spine, ribs, breastbone, blades, collar bones and pelvis. The spine is where it
+// was and gives the lengths, the ribs swing out around it. All are shares of the usual body, .75 to 1.3.
+struct TrunkGenes {
+  float loin{1}, chest{1}, neck{1};             // lengths of the three parts of the spine
+  float wide{1}, deep{1};                       // of the chest; the shoulders go out with it
+  float hips{1};                                // how wide the pelvis is; the legs stand as far apart
+};
+class Trunk {
+public:
+  explicit Trunk(TrunkGenes genes = {});
+  Vec apply(Vec rest) const noexcept;
+  Vec undo(Vec changed) const noexcept;
+  Vec leg(Vec rest) const noexcept;             // what hangs on a hip of the pelvis; at the midline it stays on its side
+  Vec shift(Vec joint) const noexcept;          // of what hangs on a joint as a whole
+  bool usual() const noexcept;
+
+private:
+  TrunkGenes g_;
+  float higher(float y) const noexcept;
+  float width(float y) const noexcept;
+  float depth(float y) const noexcept;
+};
+
 // The proportions of a body: its limbs, left and right alike. `knee` counts for the thigh only.
-struct Limbs { BoneGene thigh, shank, upper, fore; };
+struct Limbs { BoneGene thigh, shank, upper, fore; TrunkGenes trunk{}; };
 class Figure {
 public:
   Figure(const Body& usual, Limbs limbs);
@@ -76,11 +100,11 @@ public:
   // index, weight: four per vertex, as for whole_body_skin().
   std::vector<float> skin(std::span<const float> rest, std::span<const std::uint8_t> index, std::span<const float> weight) const;
   void repose(std::vector<Pose>& poses) const;  // the output of whole_body_poses()
-  Vec knee() const noexcept { return part_[1].apply({145, 511, -59}); }      // for whole_body_skin()
-  Vec elbow() const noexcept { return part_[3].apply({332, 1206, -85}); }
+  Places places() const noexcept;               // for whole_body_skin(), together with the usual skin
 
 private:
   const Body* usual_;                           // must outlive the figure
+  Trunk trunk_;
   std::vector<Segment> part_;                   // shank, thigh, forearm, upper arm: the far one first
 };
 

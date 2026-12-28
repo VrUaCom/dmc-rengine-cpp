@@ -61,6 +61,7 @@ struct Muscle {
   int row{0};                                   // bellies in the table with the same number (not 0) follow each other: the bands of tendon between
                                                 // them slide, so that all take the same share when the whole row shortens
   float flat{0};                                // over 0: a sheet of the wall of the belly, never thicker than this at rest, mm
+  Vec dome{};                                   // of a sheet that is a vault and not a wall, as the diaphragm: the middle of its foot
   bool outer{false};                            // the outermost layer: lies right under the fat, over everything deep
 };
 

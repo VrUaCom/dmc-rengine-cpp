@@ -11,8 +11,8 @@ namespace rengine::lsg::living {
 namespace {
 constexpr float kPi = std::numbers::pi_v<float>;
 constexpr float kRise = 13, kBulge = 14;                           // mm in a full breath: breastbone, middle of the belly
-constexpr float kLow = 940, kTop = 1235, kAxis = -80;              // the soft wall of the belly, and the line it swells from
-constexpr float kDome = 27000, kFoot = 1165, kCrown = 1262;        // mm2 of the dome; where it starts and its top
+constexpr float kAxis = -80;                                       // the line the belly swells from
+constexpr float kDome = 27000, kBelly = 125;                       // mm2 of the dome, and how far the wall of the belly is from its axis
 std::size_t z(int i) { return static_cast<std::size_t>(i); }
 Vec operator+(Vec a, Vec b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
 Vec operator-(Vec a, Vec b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
@@ -30,11 +30,13 @@ template <class Use> void inside(const Bone& b, Use use) {
     if (b.distance(p) < 0) use(p);
   }
 }
-// How far out the wall of the belly comes at a height and at an angle from the front, 0..1.
-float swell(float height, float angle) {
-  return smooth((height - kLow) / 130) * smooth((kTop - height) / 100) * smooth((2.1f - std::abs(angle)) / 1.5f);
-}
 }  // namespace
+
+// How far out the wall of the belly comes at a height and at an angle from the front, 0..1.
+float Breath::swell(float height, float angle) const {
+  const float whole = top_ - low_;
+  return smooth((height - low_) / (.44f * whole)) * smooth((top_ - height) / (.34f * whole)) * smooth((2.1f - std::abs(angle)) / 1.5f);
+}
 
 Pose Breath::pose(const Mover& m, float depth) noexcept {
   const float c = std::cos(m.angle * depth), s = std::sin(m.angle * depth);
@@ -127,11 +129,17 @@ Breath::Breath(const Body& body, BreathGenes genes) : bone_count_(body.bones.siz
     if (n > 0) m.angle /= n;
     walls_.push_back(m);
   }
+  // Where the soft wall of the belly and the dome are, on this body.
+  float hips = 1, ribs = 1;
+  if (const int i = find("iliumL"); i >= 0) { low_ = body.bones[z(i)].middle.y - 10; hips = std::abs(body.bones[z(i)].middle.x) / 82; }
+  if (const int i = find("cost6L"); i >= 0) top_ = body.bones[z(i)].middle.y + 28;
+  if (const int i = find("cost4L"); i >= 0) crown_ = body.bones[z(i)].middle.y;
+  if (const int i = find("rib9L"); i >= 0) { foot_ = body.bones[z(i)].middle.y - 1; ribs = std::abs(body.bones[z(i)].middle.x) / 71; }
   // The belly takes what the dome of the diaphragm pushes away.
   belly_ = genes.belly * kBulge;
   double pushed = 0;
-  for (float y = kLow; y < kTop; y += 5) for (float a = -2.1f; a < 2.1f; a += .05f) pushed += static_cast<double>(belly_ * swell(y, a) * 5 * .05f * 125);
-  dome_ = static_cast<float>(pushed) / kDome;
+  for (float y = low_; y < top_; y += 5) for (float a = -2.1f; a < 2.1f; a += .05f) pushed += static_cast<double>(belly_ * swell(y, a) * 5 * .05f * kBelly * .5f * (hips + ribs));
+  dome_ = static_cast<float>(pushed) / (kDome * ribs * ribs);
 
   for (const auto& m : body.muscles) {
     const std::string name = m.name;
@@ -142,6 +150,8 @@ Breath::Breath(const Body& body, BreathGenes genes) : bone_count_(body.bones.siz
       const int j = m.path[i].joint;
       // The spine, the chest, the blades and collars breathe along; arms, legs, head and hands do not.
       if (j == 0 || (j >= kSpine && j < kHead) || (j >= 72 && j < 76)) p[i] = shift(m.path[i].rest, dome && i > 0);   // the edge of the dome holds on to the ribs
+      // The vault flattens, but it does not turn inside out below its own edge.
+      if (dome && i > 0 && norm(m.dome) > 0) p[i].y = std::max(p[i].y, std::min(0.f, m.path[0].rest.y + p[0].y - m.path[i].rest.y));
     }
   }
 }
@@ -166,7 +176,7 @@ Vec Breath::shift(Vec p, bool dome) const {
     const float s = belly_ * swell(p.y, angle) * smooth(wide / 70);
     out = out + Vec{p.x / wide, 0, (p.z - kAxis) / wide} * s;
   }
-  if (dome) out.y = std::lerp(out.y, -dome_, smooth((p.y - kFoot) / (kCrown - kFoot)));
+  if (dome) out.y = std::lerp(out.y, -dome_, smooth((p.y - foot_) / (crown_ - foot_)));
   return out;
 }
 

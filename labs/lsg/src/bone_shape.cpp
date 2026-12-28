@@ -212,6 +212,52 @@ Segment::Segment(const Bone& bone, const Bone* beside, BoneGene gene) : main_{bo
 }
 
 namespace {
+constexpr float kSpineFront = -85, kChestLow = 1030, kChestHigh = 1150, kNeckLow = 1430, kNeckHigh = 1510;
+struct Part { float from, to; };
+constexpr Part kLoin{1000, 1145}, kRibs{1145, 1435}, kNeck{1435, 1550};
+// 0 before the part and its whole length after it; even in between, with soft ends.
+float along(const Part& p, float y) {
+  constexpr float soft = .15f;
+  const float t = std::clamp((y - p.from) / (p.to - p.from), 0.f, 1.f), top = 1 / (1 - soft);
+  const float way = t < soft ? .5f * top * t * t / soft : t > 1 - soft ? 1 - .5f * top * (1 - t) * (1 - t) / soft : top * (t - .5f * soft);
+  return way * (p.to - p.from);
+}
+// Away from the middle: nothing on it, all of it further out. k: how much wider; near: where that begins; at: where it is exact.
+float spread(float x, float k, float near, float at) { return x + k * (at + near) / at * x * x / (x + near); }
+float narrow(float q, float k, float near, float at) {
+  const float c = k * (at + near) / at, b = near - q;                // (1 + c) x x + (near - q) x - near q = 0
+  return (-b + std::sqrt(std::max(0.f, b * b + 4 * (1 + c) * near * q))) / (2 * (1 + c));
+}
+}  // namespace
+
+Trunk::Trunk(TrunkGenes genes) : g_{genes} {
+  for (float* v : {&g_.loin, &g_.chest, &g_.neck, &g_.wide, &g_.deep, &g_.hips}) *v = std::clamp(*v, .75f, 1.3f);
+}
+bool Trunk::usual() const noexcept { return g_.loin == 1 && g_.chest == 1 && g_.neck == 1 && g_.wide == 1 && g_.deep == 1 && g_.hips == 1; }
+float Trunk::higher(float y) const noexcept { return y + (g_.loin - 1) * along(kLoin, y) + (g_.chest - 1) * along(kRibs, y) + (g_.neck - 1) * along(kNeck, y); }
+float Trunk::width(float y) const noexcept { return std::lerp(g_.hips, g_.wide, fade(kChestLow, kChestHigh, y)) - 1; }
+float Trunk::depth(float y) const noexcept { return (g_.deep - 1) * fade(kChestLow, kChestHigh, y); }
+Vec Trunk::apply(Vec p) const noexcept {
+  const float neck = 1 - fade(kNeckLow, kNeckHigh, p.y), front = p.z - kSpineFront;
+  const float x = spread(std::abs(p.x), width(p.y) * neck, 25, 130);
+  return {std::copysign(x, p.x), higher(p.y), front > 0 ? kSpineFront + spread(front, depth(p.y) * neck, 25, 100) : p.z};
+}
+Vec Trunk::undo(Vec q) const noexcept {
+  float a = q.y - 300, b = q.y + 300;                              // the map only ever goes up
+  for (int i = 0; i < 26; ++i) { const float m = .5f * (a + b); (higher(m) < q.y ? a : b) = m; }
+  const float y = .5f * (a + b), neck = 1 - fade(kNeckLow, kNeckHigh, y), front = q.z - kSpineFront;
+  return {std::copysign(narrow(std::abs(q.x), width(y) * neck, 25, 130), q.x), y, front > 0 ? kSpineFront + narrow(front, depth(y) * neck, 25, 100) : q.z};
+}
+Vec Trunk::shift(Vec joint) const noexcept { return apply(joint) - joint; }
+Vec Trunk::leg(Vec p) const noexcept {
+  const float x = std::abs(p.x);
+  return {std::copysign(x + shift(Places{}.hip).x * fade(0, 60, x), p.x), p.y, p.z};
+}
+
+namespace {
+// How a joint goes with the trunk.
+enum class Goes { with, leg, arm, head };
+Goes goes(int joint);
 // The pieces in the order of Figure::part_: the joint of each on the left, the first joint below it, and its two bones.
 struct Piece { int joint; const char *main, *beside; };
 constexpr std::array<Piece, 4> kPieces{{{2, "tibL", "fibL"}, {1, "femL", nullptr}, {kFore, "ulL", "radL"}, {kUpper, "hL", nullptr}}};
@@ -233,9 +279,29 @@ int belongs(std::size_t piece, int joint) {
     default: return j == kUpper ? 1 : j == kFore || hand(j) ? 2 : 0;
   }
 }
+Goes goes(int joint) {
+  const int j = left_of(joint);
+  if (j == kHead) return Goes::head;
+  if (j == kUpper || j == kFore || hand(j)) return Goes::arm;
+  return (j >= 1 && j <= 3) || j == kToes || j == kKneecapLeft ? Goes::leg : Goes::with;
+}
+Vec carried(const Trunk& trunk, int joint, Vec p) {
+  switch (goes(joint)) {
+    case Goes::with: return trunk.apply(p);
+    case Goes::leg: return trunk.leg(p);
+    case Goes::head: return p + trunk.shift({0, 1600, -80});
+    default: { const Vec d = trunk.shift(Places{}.shoulder); return p + (on_right(joint) ? flip(d) : d); }
+  }
+}
 }  // namespace
 
-Figure::Figure(const Body& usual, Limbs limbs) : usual_{&usual} {
+Places Figure::places() const noexcept {
+  const Places usual;
+  const Vec arm = trunk_.shift(usual.shoulder), leg = trunk_.shift(usual.hip);
+  return {usual.hip + leg, part_[1].apply(usual.knee) + leg, usual.shoulder + arm, part_[3].apply(usual.elbow) + arm};
+}
+
+Figure::Figure(const Body& usual, Limbs limbs) : usual_{&usual}, trunk_{limbs.trunk} {
   const std::array<BoneGene, 4> gene{limbs.shank, limbs.thigh, limbs.fore, limbs.upper};
   const auto find = [&](const char* name) -> const Bone* {
     const auto b = std::ranges::find(usual.bones, std::string_view{name}, &Bone::name);
@@ -261,7 +327,7 @@ Body Figure::body() const {
       const Vec q = right ? flip(p) : p, to = how == 1 ? part_[i].apply(q) : q + part_[i].shift();
       p = right ? flip(to) : to;
     }
-    return p;
+    return trunk_.usual() ? p : carried(trunk_, joint, p);
   };
   // A free place, such as a depot of fat, belongs to the piece it lies on.
   const auto place = [&](Vec p) {
@@ -283,14 +349,16 @@ Body Figure::body() const {
         b = part_[i].changed(b); made = true;
         // The piece above moves the whole bone.
         for (std::size_t k = 0; k < kPieces.size(); ++k) if (belongs(k, b.joint) == 2) b.middle = b.middle + part_[k].shift();
+        if (!trunk_.usual()) b.middle = b.middle + trunk_.shift(goes(b.joint) == Goes::arm ? Places{}.shoulder : Places{}.hip);
       }
+    if (!made && !trunk_.usual() && goes(b.joint) == Goes::with) { b = remade(b, trunk_); made = true; }
     if (!made) b.middle = moved(b.joint, b.middle);
   }
   for (auto& b : body.bones) {
     if (left_of(b.joint) == b.joint) continue;
     std::string twin = b.name; twin.back() = 'L';
     const auto left = std::ranges::find(body.bones, twin, &Bone::name);
-    if (left == body.bones.end()) { b.middle = moved(b.joint, b.middle); continue; }
+    if (left == body.bones.end() || goes(b.joint) == Goes::with) { b.middle = moved(b.joint, b.middle); continue; }
     const int joint = b.joint; const auto name = b.name;
     b = *left; b.name = name; b.joint = joint; b.middle = flip(b.middle);  // the mirror, number for number
     for (auto& a : b.axes) a = flip(a);
@@ -298,10 +366,11 @@ Body Figure::body() const {
   for (auto& m : body.muscles) {
     const float before = way(m);
     for (auto& p : m.path) p.rest = moved(p.joint, p.rest);
+    if (norm(m.dome) > 0) m.dome = moved(kChest, m.dome);
     m.volume *= way(m) / std::max(before, 1.f);                    // a longer muscle is as thick as before
   }
   // A hinge stands at the end of the piece above it.
-  for (auto& h : body.hinges) if (const int above = h.above; belongs(0, above) || belongs(1, above) || belongs(2, above) || belongs(3, above)) h.centre = moved(above, h.centre);
+  for (auto& h : body.hinges) if (const int above = h.above; belongs(0, above) || belongs(1, above) || belongs(2, above) || belongs(3, above) || !trunk_.usual()) h.centre = moved(above, h.centre);
   for (auto& f : body.fine) f.centre = place(f.centre);
   for (auto& s : body.soft) s.centre = place(s.centre);
   for (auto& c : body.calm) c.centre = place(c.centre);
@@ -328,6 +397,11 @@ std::vector<float> Figure::skin(std::span<const float> rest, std::span<const std
       to = q + (to - q) * std::min(1.f, mine);
       p = turned ? flip(to) : to;
     }
+    if (!trunk_.usual()) {
+      Vec sum{}; float all = 0;
+      for (std::size_t k = 4 * v; k < 4 * v + 4; ++k) if (weight[k] > 0) { sum = sum + carried(trunk_, index[k], p) * weight[k]; all += weight[k]; }
+      if (all > 0) p = sum * (1 / all);
+    }
     out[3 * v] = p.x; out[3 * v + 1] = p.y; out[3 * v + 2] = p.z;
   }
   return out;
@@ -342,6 +416,33 @@ void Figure::repose(std::vector<Pose>& poses) const {
     const Vec d = right ? flip(part_[i].shift()) : part_[i].shift();
     const Pose& above = poses[z(kPieces[i].joint + (right ? 5 : 0))];
     poses[z(j)].move = poses[z(j)].move + turned(above, d) - turned(poses[z(j)], d);
+  }
+  if (trunk_.usual()) return;
+  // Every joint of the trunk keeps its turn against the one before it, and starts from where its own place is now.
+  const std::vector<Pose> before = poses;
+  const auto place = [&](const Pose& p, Vec v) { return turned(p, v) + p.move; };
+  const auto hang = [&](int joint, int on, Vec centre) {
+    const Vec now = trunk_.apply(centre), slip = place(before[z(joint)], centre) - place(before[z(on)], centre);
+    poses[z(joint)].move = place(poses[z(on)], now) + slip - turned(poses[z(joint)], now);
+  };
+  int last = 0;
+  for (int j = kSpine; j <= kHead; ++j) {
+    const std::string name = "sp" + std::to_string(j - kSpine);
+    const auto b = std::ranges::find(usual_->bones, name, &Bone::name);
+    hang(j, last, b == usual_->bones.end() ? Vec{0, 1600, -80} : b->middle); last = j;
+  }
+  for (const bool right : {false, true}) {
+    const auto side = [&](Vec v) { return right ? flip(v) : v; };
+    const int collar = kCollarLeft + right, blade = kBladeLeft + right;
+    hang(collar, kChest, side({16, 1402, -34})); hang(blade, collar, side({164, 1432, -92}));
+    // Arm and leg go on as a whole from their joint.
+    for (const bool leg : {false, true}) {
+      const Vec joint = side(leg ? Places{}.hip : Places{}.shoulder), at = trunk_.apply(joint), more = at - joint;
+      const int on = leg ? 0 : blade;
+      const Vec way = place(poses[z(on)], at) - place(before[z(on)], joint);
+      for (int j = 0; j < static_cast<int>(poses.size()); ++j)
+        if (on_right(j) == right && goes(j) == (leg ? Goes::leg : Goes::arm)) poses[z(j)].move = before[z(j)].move + way - turned(poses[z(j)], more);
+    }
   }
 }
 
