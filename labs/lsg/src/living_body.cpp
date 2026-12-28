@@ -1559,40 +1559,4 @@ void Solver::cover(const Skin& skin, std::span<float> x, std::span<const float> 
     place();
   }
 }
-
-Dna::Dna(const Body& body) {
-  genes_ = {{"muscle", "body", .5f, 1.8f, 1}, {"fat", "body", .2f, 3, 1}, {"definition", "body", 0, 1, 0}, {"bone", "body", -2, 4, 0}};
-  std::vector<const char*> groups;
-  for (const auto& m : body.muscles) {
-    std::size_t g = 0;
-    while (g < groups.size() && std::strcmp(groups[g], m.group) != 0) ++g;
-    if (g == groups.size()) groups.push_back(m.group);
-    group_.push_back(static_cast<int>(g));
-  }
-  groups_ = static_cast<int>(groups.size());
-  for (const char* g : groups) genes_.push_back({g, "muscle group", .5f, 1.8f, 1});
-  for (const char* g : groups) genes_.push_back({g, "fat over group", .3f, 3, 1});
-  for (const auto& m : body.muscles) genes_.push_back({m.name, m.group, .5f, 1.8f, 1});
-  for (const auto& g : genes_) values_.push_back(g.normal);
-  muscles_.resize(group_.size()); fats_.resize(group_.size());
-}
-
-void Dna::set(int gene, float value) {
-  const auto& g = genes_.at(static_cast<std::size_t>(gene));
-  values_[static_cast<std::size_t>(gene)] = std::isfinite(value) ? std::clamp(value, g.low, g.high) : g.normal;
-}
-
-int Dna::find(const char* name) const noexcept {
-  for (std::size_t i = 0; i < genes_.size(); ++i) if (genes_[i].name == name) return static_cast<int>(i);
-  return -1;
-}
-
-Genes Dna::read() noexcept {
-  for (std::size_t m = 0; m < group_.size(); ++m) {
-    const auto g = static_cast<std::size_t>(group_[m]), n = static_cast<std::size_t>(groups_);
-    muscles_[m] = values_[4 + g] * values_[4 + 2 * n + m];
-    fats_[m] = values_[4 + n + g];
-  }
-  return {values_[0], values_[1], values_[2], muscles_, fats_, values_[3]};
-}
 }  // namespace rengine::lsg::living

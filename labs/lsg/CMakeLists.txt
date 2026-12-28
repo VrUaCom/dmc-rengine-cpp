@@ -15,6 +15,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(rengine_lsg_core STATIC
   src/genome.cpp
+  src/living_genome.cpp
   src/fascia.cpp
   src/bone_field.cpp
   src/garment.cpp
@@ -55,6 +56,10 @@ endif()
 
 if(RENGINE_LSG_BUILD_TESTS AND NOT ANDROID)
   enable_testing()
+  add_executable(lsg_living_genome_tests tests/living_genome_tests.cpp)
+  target_link_libraries(lsg_living_genome_tests PRIVATE rengine_lsg_core)
+  target_compile_options(lsg_living_genome_tests PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+  add_test(NAME lsg_living_genome_tests COMMAND lsg_living_genome_tests ${CMAKE_CURRENT_SOURCE_DIR}/body/ada.bones)
   add_executable(lsg_fascia_tests tests/fascia_tests.cpp)
   target_link_libraries(lsg_fascia_tests PRIVATE rengine_lsg_core)
   add_test(NAME lsg_fascia_tests COMMAND lsg_fascia_tests)

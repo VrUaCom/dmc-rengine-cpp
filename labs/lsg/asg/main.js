@@ -12,7 +12,7 @@ import data from './ada.json'
 import {D,defaults,ranges,load,model,warp,scale,reshape} from './dna.js'
 import {chain,chapters,read,write,encode,decode,apply,mutate,isDefault} from './code.js'
 import {helix,colour} from './helix.js'
-import {suitMask,dress} from './wear.js'
+import {suitEdge,suitTrunk,dress,sew} from './wear.js'
 const $=s=>document.getElementById(s),host=$('view'),V=(...v)=>new T.Vector3(...v),P=a=>V(...a),pi=Math.PI,rad=pi/180,{sin,cos}=Math
 import {renderer} from './cpu.js'
 const r=renderer()
@@ -147,7 +147,8 @@ originalWeights=weights.map(w=>w.map(a=>a.b.id))
 const shell=body.material, suit=mat(0x56b6ba),ghost=mat(0xffffff,{transparent:true,opacity:.3,depthWrite:false,side:T.FrontSide,vertexColors:true})
 let xray=false,worn=true
 try{worn=localStorage.asgWorn!=='0'}catch{}
-const cloth=suitMask(data.v)
+const cloth=suitEdge(data.v,data.J),around=suitTrunk(data.v,data.J),clothShown={value:0}
+skinGeometry.setAttribute('suit',new T.BufferAttribute(cloth,1));sew(suit,clothShown)
 function skin(){
  body.visible=solid||S.skin||S.heat;if(!body.visible)return
  let g=skinGeometry.attributes,v=V(),tmp=V(),c=new T.Color(),peak=0,total=0
@@ -162,7 +163,7 @@ function skin(){
   if(S.heat)c.setHSL(.65-.64*Math.sqrt(w),.84,.22+.38*Math.sqrt(w));else c.set(0x67d9ff)
   g.color.setXYZ(i,c.r,c.g,c.b)
  }
- if(solid&&worn&&focus!=='map')dress(g.position.array,cloth,graph)
+ if(solid&&worn&&focus!=='map'){skinGeometry.computeVertexNormals();dress(g.position.array,g.normal.array,cloth,around,graph)}
  g.color.needsUpdate=g.position.needsUpdate=true
  look()
  if(solid){core.configure(depths,1.15*scale());skinGeometry.computeVertexNormals();rest=g.position.array.slice();N=g.normal.array.slice();inner=rest.map((x,i)=>x-N[i]*depths[Math.floor(i/3)]);body.geometry.computeBoundingSphere();suit.roughness=.86-.45*D.tone/100}
@@ -194,6 +195,7 @@ function poseBones(of){
 // Body in motion with the skeleton inside: the same bones, moved by the segment matrices of the exercise.
 const seeThrough=()=>solid&&xray&&!($('lab').hidden&&$('dna').hidden)
 function look(){
+ clothShown.value=worn&&focus!=='map'?1:0
  skeleton.visible=S.bones||seeThrough()
  body.material=!solid?shell:seeThrough()?ghost:suit
 }
@@ -754,7 +756,7 @@ function paint(){
  suit.vertexColors=true;suit.color.set(0xffffff);suit.needsUpdate=true
  if(layer!==0){
   let g=skinGeometry.attributes.color,c=new T.Color(layer===2?0x56b6ba:0xe4ba65)
-  for(let i=0;i<g.count;i++){const k=layer===2&&worn?cloth[i]:0;g.setXYZ(i,c.r+(.035-c.r)*k,c.g+(.07-c.g)*k,c.b+(.11-c.b)*k)}
+  for(let i=0;i<g.count;i++)g.setXYZ(i,c.r,c.g,c.b)
   baseColors=g.array.slice();g.needsUpdate=true;return
  }
  let g=skinGeometry.attributes.color,c=new T.Color(),hi=new Float32Array(graph.length)

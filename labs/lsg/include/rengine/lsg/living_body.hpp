@@ -194,25 +194,6 @@ struct Genes {
   float bone{0};                                // mm added to every bone
 };
 
-// The editable side: one flat list of numbers with names. An editor, such as a DNA helix, changes
-// only these values; everything else follows from them.
-struct Gene { std::string name; const char* group; float low, high, normal; };
-class Dna {
-public:
-  explicit Dna(const Body&);
-  std::span<const Gene> genes() const noexcept { return genes_; }
-  float get(int gene) const { return values_.at(static_cast<std::size_t>(gene)); }
-  void set(int gene, float value);              // held inside the range of the gene
-  int find(const char* name) const noexcept;    // -1 when there is none
-  Genes read() noexcept;                        // valid until the next change of this Dna
-
-private:
-  std::vector<Gene> genes_;
-  std::vector<float> values_, muscles_, fats_;
-  std::vector<int> group_;                      // group of each muscle
-  int groups_{};
-};
-
 // Triangles of a skin, asked from the inside: how far a flat section can grow before it meets them.
 class Shell {
 public:

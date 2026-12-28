@@ -1,4 +1,5 @@
 #include "rengine/lsg/living_body.hpp"
+#include "rengine/lsg/living_genome.hpp"
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -135,9 +136,11 @@ int main(int count, char** arguments) {
       const float l = std::max(1e-6f, std::hypot(out[v], out[v + 1], out[v + 2]));
       for (std::size_t c = 0; c < 3; ++c) out[v + c] /= l;
     }
-    Dna dna(leg.body());
+    namespace dna = rengine::lsg::dna;
+    dna::Genome genome(dna::human());
     const auto fat_over_skin = [&] {                             // mean fat with the present genes
-      const auto genes = dna.read();
+      const auto grown = dna::express(genome, leg.body());
+      const auto genes = grown.genes();
       leg.solve(knee(0), Level::full, genes);
       auto now = body_skin;
       leg.cover(link, now, out, genes);
@@ -153,20 +156,20 @@ int main(int count, char** arguments) {
     };
     const double normal = fat_over_skin();
     const float front = cut("rectus femoris"), calf = cut("soleus");
-    dna.set(dna.find("fat"), .5f);
+    genome.set(dna::GeneId::fat_size, .5f);
     const double lean = fat_over_skin();
-    dna.set(dna.find("fat"), 2);
+    genome.set(dna::GeneId::fat_size, 2);
     const double thick = fat_over_skin();
     std::fprintf(stderr, "fat: %.1f mm lean, %.1f normal, %.1f thick\n", lean, normal, thick);
     // The layer under the skin halves and doubles; the fat in the grooves between the muscles stays.
     assert(std::abs((thick - normal) / (normal - lean) - 2) < .15);
     assert(lean < .7 * normal && thick > 1.6 * normal);
-    dna.set(dna.find("fat"), 1);
-    dna.set(dna.find("quadriceps"), 1.4f);
+    genome.set(dna::GeneId::fat_size, 1);
+    genome.set(dna::muscles_of(dna::Region::quadriceps), 1.4f);
     fat_over_skin();
     assert(cut("rectus femoris") > 1.25f * front && std::abs(cut("soleus") / calf - 1) < .03f);
-    dna.set(dna.find("quadriceps"), 99);                          // held inside its range
-    assert(dna.get(dna.find("quadriceps")) == 1.8f && dna.find("wing") == -1);
+    genome.set(dna::muscles_of(dna::Region::quadriceps), 99);                          // held inside its range
+    assert(std::abs(genome.get(dna::muscles_of(dna::Region::quadriceps)) - 1.8f) < 1e-5f);
   }
 
   // Levels: farther away means fewer sections, and at last none.
