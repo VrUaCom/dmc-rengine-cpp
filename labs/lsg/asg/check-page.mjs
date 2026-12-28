@@ -1,0 +1,37 @@
+// node check-page.mjs   The strand under a finger, in Chromium (needs Playwright; not part of npm test).
+import {createRequire} from 'node:module'
+import {fileURLToPath} from 'node:url'
+import assert from 'node:assert/strict'
+const {chromium}=createRequire(import.meta.url)('playwright')
+const browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']})
+async function visit(width,height){
+ const context=await browser.newContext({viewport:{width,height},hasTouch:width<500}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message))
+ const open=async()=>{await page.goto('file://'+fileURLToPath(new URL('dist/index.html',import.meta.url)));await page.waitForFunction(()=>window.asgStrand);await page.waitForTimeout(400)}
+ await open()
+ const ask=(f,a)=>page.evaluate(f,a),gene=()=>ask(()=>asgStrand.gene()),read=id=>ask(id=>asgStrand.read(id),id),code=()=>ask(()=>asgStrand.code()),box=()=>page.locator('#helix').boundingBox()
+ const drag=async(dx,dy)=>{const b=await box(),x=b.x+b.width/2,y=b.y+b.height/2;await page.mouse.move(x,y);await page.mouse.down();for(let i=1;i<=6;i++)await page.mouse.move(x+dx*i/6,y+dy*i/6);await page.mouse.up();await page.waitForTimeout(500)}
+ const usual=await code(),tall=await ask(()=>asgStrand.height())
+ assert.equal(await gene(),'height');await drag(40,0)
+ assert(await read('height')>178);assert(await ask(()=>asgStrand.height())>tall*1.03,'the body follows')
+ await page.click('#undo');await page.waitForTimeout(300);assert.equal(await code(),usual);assert(await page.isDisabled('#undo'))
+ await drag(0,-60);assert.notEqual(await gene(),'height');assert.equal(await code(),usual,'turning changes nothing')
+ await page.click('#chapters button:text-is("Стегна")');await page.waitForTimeout(1200);assert.equal(await gene(),'thigh0')
+ const b=await box();await page.mouse.click(b.x+b.width/2,b.y+b.height/2+25);await page.waitForTimeout(500);assert.equal(await gene(),'thigh1')
+ await page.focus('#helix');await page.keyboard.press('ArrowUp');await page.waitForTimeout(500);await page.keyboard.press('ArrowRight');assert.equal(await read('thigh0'),101)
+ await page.click('#plainGene');assert.equal(await read('thigh0'),100)
+ // A touch on the shin finds its genes.
+ const v=await page.locator('#view canvas').first().boundingBox();let found=false
+ for(let y=.72;y<.86&&!found;y+=.03)for(let x=.4;x<.5&&!found;x+=.02){await page.mouse.click(v.x+v.width*x,v.y+v.height*y);await page.waitForTimeout(60);found=await ask(()=>new Promise(r=>setTimeout(()=>r(/^shank/.test(asgStrand.gene())),350)))}
+ assert(found,'touching the body turns the strand')
+ await page.click('#mutate');await page.waitForTimeout(400);const child=await code();assert.notEqual(child,usual)
+ await page.fill('#code',child.slice(0,30)+(child[30]==='A'?'C':'A')+child.slice(31));await page.click('#useCode');assert.match(await page.textContent('#codeSay'),/пошкоджений/);assert.equal(await code(),child)
+ await page.fill('#code',usual);await page.click('#useCode');await page.waitForTimeout(400);assert.equal(await code(),usual)
+ await page.click('#undo');await page.waitForTimeout(400);assert.equal(await code(),child)
+ await open();assert.equal(await code(),child,'kept after a restart')
+ const cost=await ask(async()=>{const bar=document.getElementById('geneBar'),gaps=[];let last=performance.now(),on=true;const tick=()=>{const t=performance.now();gaps.push(t-last);last=t;if(on)requestAnimationFrame(tick)};requestAnimationFrame(tick);for(let i=0;i<40;i++){bar.value=150+i;bar.oninput();await new Promise(r=>setTimeout(r,40))}on=false;bar.onchange();return [gaps.length,1000*gaps.length/gaps.reduce((a,b)=>a+b)]})
+ for(const id of ['#test','#inspect','#genes'])await page.click(id),await page.waitForTimeout(700)
+ for(const n of ['М’язи','Скелет','Ваги','Форма']){await page.click('#nav button:text-is("'+n+'")');await page.waitForTimeout(500)}
+ assert(await page.isVisible('#helix'));assert.deepEqual(errors,[])
+ console.log(width+'x'+height,'strand holds; while a gene is pulled:',cost[1].toFixed(1),'frames a second in software');await context.close()
+}
+try{await Promise.all([visit(1200,800),visit(390,780)])}finally{await browser.close()}

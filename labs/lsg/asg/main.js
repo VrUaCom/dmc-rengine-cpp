@@ -10,6 +10,9 @@ import {topology,travel,pathTo,lod,levels,response} from './surface.js'
 import {atlas,groups} from './atlas.js'
 import data from './ada.json'
 import {D,defaults,ranges,load,model,warp,scale,reshape} from './dna.js'
+import {chain,chapters,read,write,encode,decode,apply,mutate,isDefault} from './code.js'
+import {helix,colour} from './helix.js'
+import {suitMask,dress} from './wear.js'
 const $=s=>document.getElementById(s),host=$('view'),V=(...v)=>new T.Vector3(...v),P=a=>V(...a),pi=Math.PI,rad=pi/180,{sin,cos}=Math
 import {renderer} from './cpu.js'
 const r=renderer()
@@ -142,7 +145,9 @@ function initWeights(){
 initWeights()
 originalWeights=weights.map(w=>w.map(a=>a.b.id))
 const shell=body.material, suit=mat(0x56b6ba),ghost=mat(0xffffff,{transparent:true,opacity:.3,depthWrite:false,side:T.FrontSide,vertexColors:true})
-let xray=false
+let xray=false,worn=true
+try{worn=localStorage.asgWorn!=='0'}catch{}
+const cloth=suitMask(data.v)
 function skin(){
  body.visible=solid||S.skin||S.heat;if(!body.visible)return
  let g=skinGeometry.attributes,v=V(),tmp=V(),c=new T.Color(),peak=0,total=0
@@ -157,6 +162,7 @@ function skin(){
   if(S.heat)c.setHSL(.65-.64*Math.sqrt(w),.84,.22+.38*Math.sqrt(w));else c.set(0x67d9ff)
   g.color.setXYZ(i,c.r,c.g,c.b)
  }
+ if(solid&&worn&&focus!=='map')dress(g.position.array,cloth,graph)
  g.color.needsUpdate=g.position.needsUpdate=true
  look()
  if(solid){core.configure(depths,1.15*scale());skinGeometry.computeVertexNormals();rest=g.position.array.slice();N=g.normal.array.slice();inner=rest.map((x,i)=>x-N[i]*depths[Math.floor(i/3)]);body.geometry.computeBoundingSphere();suit.roughness=.86-.45*D.tone/100}
@@ -249,7 +255,7 @@ function update(){
  for(let [k,b] of Object.entries(btns))b.classList.toggle('on',S[k])
  for(let [id,v] of Object.entries({bend:S.bend,angle:S.angle,breath:S.breath,t:anchors[active][1]*100,q:anchors[active][2]})){$(id).value=v;$(id+'out').value=Math.round(v)+(['angle','bend','q'].includes(id)?'°':'%')}
  skin()
- if(solid&&focus==='map'){paint();drawLayer()}else if(solid&&!$('lab').hidden)paint()
+ if(solid&&focus==='map'){paint();drawLayer()}else if(solid)paint()
  render()
 }
 function render(){
@@ -322,6 +328,7 @@ r.domElement.onpointerup=e=>{
   let h=ray.intersectObject(body,false)[0];if(!h)return
   let ids=[h.face.a,h.face.b,h.face.c].sort((a,b)=>V().fromBufferAttribute(skinGeometry.attributes.position,a).distanceTo(h.point)-V().fromBufferAttribute(skinGeometry.attributes.position,b).distanceTo(h.point))
   if(focus==='map'){let id=ids.map(i=>field.owner[i]).find(Boolean);selectField(id?id-1:-1)}
+  else if(!$('dna').hidden)touchBody(ids[0])
   else if(!$('lab').hidden){if(picking){probe=ids[0];picking=false;trace()}else aim(h.point,ids)}
   return
  }
@@ -359,8 +366,8 @@ function recenter(){
  ctl.target.copy(P(focus==='all'||focus==='dna'||focus==='map'?[0,high?(low+high)/2:D.height*5,-75*k]:shaped({rib:'stern',arm:'hL',back:'sp12',wt:'hL'}[focus],warp(t,true))))
  camera.position.add(ctl.target.clone().sub(prev));ctl.update();resize()
 }
-let clinging=null,low=0,high=0
-function rebuild(){
+let clinging=null,low=0,high=0,touchBody=()=>{}
+function rebuild(rough=false){
  runner=null;phase=0;
  J=model().J
  clear(skeleton);clear(links);boneList=[];bones={};dots=[];build()
@@ -377,20 +384,23 @@ function rebuild(){
   genes.follow(bind,list,form,clinging,graph,data.tri)
  }
  low=Infinity;high=-Infinity;for(let i=1;i<bind.length;i+=3){low=Math.min(low,bind[i]);high=Math.max(high,bind[i])}
- buildInternalInfluence()
+ if(!rough)buildInternalInfluence()                 // the deep muscles are not in sight while a gene is pulled
  clearShot();recenter();update();if(solid&&focus!=='map'&&layer!==2)run()
  try{localStorage.asgDNA02=JSON.stringify(D);localStorage.asgBones01=JSON.stringify(genes.B)}catch{}
 }
 function initDNA(){
- let pending=0
- function sync(){
-  $('sex').value=D.sex
+ let pending=0,timer=0,rested=0
+ // While a gene is pulled the body follows as fast as it can, and leaves time between for the strand itself.
+ function sync(rough=false){
+  $('sex').value=D.sex;show()
   for(let [id,,, , ,unit] of ranges){$(id).value=D[id];$(id+'out').value=D[id]+unit}
-  cancelAnimationFrame(pending);pending=requestAnimationFrame(rebuild)
+  const go=()=>{timer=0;const t0=performance.now();rebuild(rough);const t1=performance.now();rested=t1+.5*(t1-t0)}
+  if(rough){timer||=setTimeout(()=>{cancelAnimationFrame(pending);pending=requestAnimationFrame(go)},Math.max(0,rested-performance.now()));return}
+  clearTimeout(timer);timer=0;cancelAnimationFrame(pending);pending=requestAnimationFrame(go)
  }
  for(let [id,title,a,b] of ranges)slider('morph',id,title,a,b,v=>{D[id]=v;sync()},true)
- $('sex').onchange=()=>{D.sex=$('sex').value;sync()}
- $('base').onclick=()=>{Object.assign(D,defaults);genes.reset();sync();size()}
+ $('sex').onchange=()=>{D.sex=$('sex').value;sync();keep()}
+ $('base').onclick=()=>{Object.assign(D,defaults);genes.reset();sync();size();keep()}
  // Bone genes: a group as a whole, or one bone in it. Paired bones change together.
  const names=new Map();for(const b of list)if(!names.has(genes.gene(b)))names.set(genes.gene(b),b)
  const label=b=>b.name.replace(/ · [ЛП]$/,''),changed=(kind,id)=>genes.B[kind][id]?' ●':''
@@ -411,8 +421,41 @@ function initDNA(){
  $('gene').onchange=()=>{gene=$('gene').value;size();seeBones(true)}
  $('sizeOne').onclick=()=>{genes.set(gene?'bones':'groups',gene||family,[100,100,100]);size();sync()}
  $('sizeAll').onclick=()=>{genes.reset();size();sync()}
- $('toGene').onclick=()=>{const b=bones[selected].scan;family=genes.groupOf(b);gene=genes.gene(b);size();view('dna');seeBones(true);$('family').scrollIntoView()}
- size()
+ $('toGene').onclick=()=>{const b=bones[selected].scan;family=genes.groupOf(b);gene=genes.gene(b);size();view('dna');seeBones(true);$('boneSliders').open=true;$('family').scrollIntoView()}
+ // The strand. Every settled change is kept as its code, so a step back is just the code before it.
+ let strand=null;const past=[]
+ const code=()=>encode(names.keys())
+ function show(){
+  if(!strand)return
+  const g=strand.gene(),v=Math.round(read(g)),bar=$('geneBar')
+  bar.min=g.min;bar.max=g.max;bar.value=v;$('geneName').textContent=g.name;$('geneOut').value=v+g.unit;$('plainGene').disabled=isDefault(g)
+  for(const b of $('chapters').children){const on=b.dataset.id===g.group;if(on&&!b.classList.contains('on'))$('chapters').scrollTo({left:b.offsetLeft-$('chapters').offsetLeft-60,behavior:'smooth'});b.classList.toggle('on',on)}
+  if(document.activeElement!==$('code'))$('code').value=code().replace(/(.{4})/g,'$1 ').trim()
+  $('undo').disabled=past.length<2;strand.draw()
+ }
+ function keep(){const c=code();if(past.at(-1)!==c){past.push(c);if(past.length>200)past.shift()}show()}
+ function put(g,value,done){const was=read(g),now=write(g,value);if(now!==was||done)sync(!done);if(now!==was&&g.group!=='body')size();if(done)keep()}
+ function use(text){const o=decode(text,names.keys());if(o.error)return o.error;apply(o);size();sync()}
+ function say(text,bad=false){$('codeSay').textContent=text;$('codeSay').classList.toggle('bad',bad)}
+ strand=helix($('helix'),{change:put,pick(g){
+  if(g.group!=='body'){family=g.group;gene='';size()}
+  for(const b of boneList)b.obj.material=tint(b)
+  show();if(xray)render()
+ }})
+ for(const [id,name] of chapters){const b=button('chapters',name,()=>strand.go(chain.find(g=>g.group===id)));b.dataset.id=id;b.style.setProperty('--hue',colour({group:id},62))}
+ $('geneBar').oninput=()=>put(strand.gene(),+$('geneBar').value,false);$('geneBar').onchange=()=>put(strand.gene(),+$('geneBar').value,true)
+ $('plainGene').onclick=()=>put(strand.gene(),strand.gene().def,true)
+ $('mutate').onclick=()=>{const n=mutate().length;size();sync();keep();say('Змінено генів: '+n)}
+ $('undo').onclick=()=>{if(past.length<2)return;past.pop();use(past.at(-1));say('')}
+ $('copyCode').onclick=async()=>{try{await navigator.clipboard.writeText(code());say('Код скопійовано')}catch{$('code').focus();$('code').select();say('Код виділено, скопіюйте його')}}
+ $('useCode').onclick=()=>{const wrong=use($('code').value);$('code').blur();if(wrong)say(wrong,true);else{keep();say('Код застосовано')}}
+ $('worn').checked=worn;$('worn').onchange=()=>{worn=$('worn').checked;try{localStorage.asgWorn=worn?'1':'0'}catch{}update()}
+ // A touch on the body turns the strand to the genes of the bones beneath.
+ touchBody=i=>{const g=chain.find(g=>g.group===genes.groupOf(weights[i][0].b.scan));if(g)strand.go(g)}
+ for(const box of ['morph','sizes'])$(box).addEventListener('change',keep)
+ $('sizeOne').addEventListener('click',keep);$('sizeAll').addEventListener('click',keep)
+ window.asgStrand={chain,code,use,go:id=>strand.go(chain.find(g=>g.id===id),true),gene:()=>strand.gene().id,read:id=>read(chain.find(g=>g.id===id)),height:()=>high-low}
+ size();keep()
  $('bundles').onclick=()=>{view('all');S.muscles=true;update();$('title').textContent='М’язові пучки';$('sub').textContent='МОДЕЛЬ ПРИВ’ЯЗОК'}
  $('genes').onclick=()=>view('dna');$('inspect').onclick=()=>{if(solid&&focus!=='map')view('all');panel(false)}
  $('test').onclick=()=>{S.angle=S.bend=S.breath=0;view('dna');panel('lab');paint();angleView(.86);exercise('walk')}
@@ -711,7 +754,7 @@ function paint(){
  suit.vertexColors=true;suit.color.set(0xffffff);suit.needsUpdate=true
  if(layer!==0){
   let g=skinGeometry.attributes.color,c=new T.Color(layer===2?0x56b6ba:0xe4ba65)
-  for(let i=0;i<g.count;i++)g.setXYZ(i,c.r,c.g,c.b)
+  for(let i=0;i<g.count;i++){const k=layer===2&&worn?cloth[i]:0;g.setXYZ(i,c.r+(.035-c.r)*k,c.g+(.07-c.g)*k,c.b+(.11-c.b)*k)}
   baseColors=g.array.slice();g.needsUpdate=true;return
  }
  let g=skinGeometry.attributes.color,c=new T.Color(),hi=new Float32Array(graph.length)
