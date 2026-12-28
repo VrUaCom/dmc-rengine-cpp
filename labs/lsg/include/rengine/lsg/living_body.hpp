@@ -1,4 +1,5 @@
 #pragma once
+#include "rengine/lsg/bone_role.hpp"
 // Living body: bones, muscles, fascia, fat and skin as one chain of formulas. Millimetres.
 //
 // A bone is a smooth function of space, the distance to its surface; a muscle is a path between bones with a fixed
@@ -24,7 +25,8 @@ struct Pose { std::array<Vec, 3> row{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}}; Vec mov
 // Signed distance to a bone as a cubic B-spline over a turned box. body/make_bones.py describes the numbers.
 // Shape and volume are one formula, so holes and arches (pelvis, vertebrae, skull) need nothing special.
 struct Bone {
-  std::string name, segment;                   // segment of the body the scan assigns it to
+  std::string name;                             // only to be read by people
+  Role role;                                    // what it is
   int joint{};                                 // index into the poses
   Vec middle{};
   std::array<Vec, 3> axes{};                   // of the box
@@ -38,6 +40,10 @@ struct Bone {
   // p in the rest pose. Negative inside. outward receives the direction away from the surface.
   float distance(Vec p, Vec* outward = nullptr) const noexcept;
 };
+const Bone* find_bone(std::span<const Bone>, Role) noexcept;       // nullptr when there is none
+const Bone& need_bone(std::span<const Bone>, Role);                // throws std::invalid_argument, naming the bone
+// Throws when a left half with the middle lacks a bone that the plan has, or has one too many.
+void check_plan(const Plan&, std::span<const Bone> half);
 std::vector<Bone> read_bones(std::span<const std::uint8_t> file);  // throws std::invalid_argument
 float bone_volume(const Bone&) noexcept;
 // The muscles between the ribs: a closed wall in three pieces, each with the number of the rib it goes with as its joint.

@@ -182,7 +182,7 @@ int main(int count, char** arguments) {
         float outside = 0;                                          // bone further out on the same line
         for (float t = 1.03f; t < 1.25f; t += .01f)
           for (std::size_t b = 0; b < body.body().bones.size(); ++b)
-            if (body.body().bones[b].segment == "skull" && body.bone_distance(static_cast<int>(b), {middle.x + (p.x - middle.x) * t, middle.y + (p.y - middle.y) * t, middle.z + (p.z - middle.z) * t}) < -1) ++outside;
+            if (of_skull(body.body().bones[b].role.part) && body.bone_distance(static_cast<int>(b), {middle.x + (p.x - middle.x) * t, middle.y + (p.y - middle.y) * t, middle.z + (p.z - middle.z) * t}) < -1) ++outside;
         assert(outside == 0);
       }
     if (body.in_hollow(static_cast<std::size_t>(m))) {                  // only in the head, behind teeth and lids
@@ -206,9 +206,9 @@ int main(int count, char** arguments) {
       const Vec p{bone.middle.x + bone.corner.x + bone.cell * static_cast<float>(i), bone.middle.y + bone.corner.y + bone.cell * static_cast<float>(j), bone.middle.z + bone.corner.z + bone.cell * static_cast<float>(k)};
       if (bone.distance(p) > 0) continue;
       ++inside;
-      if (bone.segment == "eye" || bone.segment == "ear") continue;     // the eye looks out, the ear bones lie in the temporal bone
+      if (bone.role.part == Part::eye || bone.role.part == Part::ear_bone) continue;     // the eye looks out, the ear bones lie in the temporal bone
       assert(rest_skin.count(p) >= 1);
-      for (std::size_t o = 0; o < bones.size(); ++o) if (o != b && !bones[o].deep && bones[o].segment != "wall") deepest = std::max(deepest, -body.bone_distance(static_cast<int>(o), p));
+      for (std::size_t o = 0; o < bones.size(); ++o) if (o != b && !bones[o].deep && bones[o].role.part != Part::chest_wall) deepest = std::max(deepest, -body.bone_distance(static_cast<int>(o), p));
     }
     std::printf("%s: %.2f cm3, %.1f mm in bone\n", bone.name.c_str(), static_cast<double>(bone.scanned_volume) / 1000, static_cast<double>(deepest));
     assert(inside > 0 && deepest < 2.5f);
@@ -251,7 +251,7 @@ int main(int count, char** arguments) {
         const Vec p{band.points[i], band.points[i + 1], band.points[i + 2]};
         assert(std::isfinite(p.x + p.y + p.z)); ++points;
         for (int b = 0; b < static_cast<int>(body.body().bones.size()); ++b) {
-          if (body.body().muscles[band.first].inner && body.body().bones[b].segment == "wall") continue;   // the diaphragm is inside the chest
+          if (body.body().muscles[band.first].inner && body.body().bones[b].role.part == Part::chest_wall) continue;   // the diaphragm is inside the chest
           if (body.bone_distance(b, p) < -3) { ++inside; break; }
         }
       }
@@ -330,7 +330,7 @@ int main(int count, char** arguments) {
     dress(std::vector<Pose>(kBodyJoints), loose, {});
     int walls = 0, behind = 0;
     for (const auto& w : body.body().bones) {
-      if (w.segment != "wall") continue;
+      if (w.role.part != Part::chest_wall) continue;
       ++walls;
       for (int m = 0; m < muscles; ++m) {
         if (body.body().muscles[m].inner) continue;                    // the diaphragm belongs there

@@ -61,6 +61,11 @@ std::string title(const std::string& json, std::string name) {
   if (t.size() > l.size() && t.ends_with(l)) t.replace(t.size() - l.size(), l.size(), "П");
   return t;
 }
+// How the page groups and colours the bones.
+const char* kind(Part part) {
+  if (of_skull(part)) return "skull";
+  switch (part) { case Part::eye: return "eye"; case Part::ear_bone: return "ear"; case Part::throat: return "throat"; case Part::meniscus: return "knee"; default: return "bone"; }
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -75,7 +80,7 @@ int main(int argc, char** argv) {
   std::string bones, grids;
   char line[1024];
   for (const auto& b : body.body().bones) {
-    if (b.segment == "wall") continue;
+    if (b.role.part == Part::chest_wall) continue;
     const auto [at, fresh] = known.emplace(b.numbers, static_cast<int>(known.size()));
     if (fresh) {
       std::snprintf(line, sizeof line, "%s[%d,%d,%d,%zu]", grids.empty() ? "" : ",", b.size[0], b.size[1], b.size[2], bytes.size());
@@ -84,7 +89,7 @@ int main(int argc, char** argv) {
     }
     const auto f = [](float v) { return static_cast<double>(v); };
     std::snprintf(line, sizeof line, "%s{\"id\":\"%s\",\"name\":\"%s\",\"seg\":\"%s\",\"grid\":%d,\"joint\":%d,\"middle\":[%.4f,%.4f,%.4f],\"axes\":[%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f],\"corner\":[%.4f,%.4f,%.4f],\"cell\":%.5f,\"band\":%.5f,\"step\":%.7f,\"volume\":%.0f}",
-                  bones.empty() ? "" : ",\n", b.name.c_str(), title(names, b.name).c_str(), b.segment.c_str(), at->second, b.joint, f(b.middle.x), f(b.middle.y), f(b.middle.z),
+                  bones.empty() ? "" : ",\n", b.name.c_str(), title(names, b.name).c_str(), kind(b.role.part), at->second, b.joint, f(b.middle.x), f(b.middle.y), f(b.middle.z),
                   f(b.axes[0].x), f(b.axes[0].y), f(b.axes[0].z), f(b.axes[1].x), f(b.axes[1].y), f(b.axes[1].z), f(b.axes[2].x), f(b.axes[2].y), f(b.axes[2].z),
                   f(b.corner.x), f(b.corner.y), f(b.corner.z), f(b.cell), f(b.band), f(b.step), f(bone_volume(b)));
     bones += line;
@@ -95,7 +100,7 @@ int main(int argc, char** argv) {
   const Give full = Breath(body.body()).at(1);
   for (std::size_t i = 0; i < full.bones.size(); ++i) {
     const auto& b = body.body().bones[i]; const auto& p = full.bones[i];
-    if (b.segment == "wall") continue;
+    if (b.role.part == Part::chest_wall) continue;
     const Vec away = real::minus(real::sum(real::turned(p, b.middle), p.move), b.middle);
     Vec turn{p.row[2].y - p.row[1].z, p.row[0].z - p.row[2].x, p.row[1].x - p.row[0].y};
     const float s = .5f * std::sqrt(real::dot(turn, turn));

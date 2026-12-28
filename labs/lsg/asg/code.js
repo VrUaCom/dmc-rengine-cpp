@@ -1,15 +1,15 @@
 // The whole person as one strand of A, C, G and T. Every gene takes four bases, a number from 0 to 255 above its minimum.
-//   head: version and body (4) | body genes (11 x 4) | bone groups (12 x 3 x 4) | count of single bones (4) | each: bone (4), sizes (3 x 4) | check (8)
+//   head: version and body (4) | genes of body and muscles (25 x 4) | bone groups (12 x 3 x 4) | count of single bones (4) | each: bone (4), sizes (3 x 4) | check (8)
 import {D,ranges,defaults} from './dna.js'
 import {B,groups,axes,limits,set} from './shape.js'
-const LETTERS='ACGT',PAIR={A:'T',C:'G',G:'C',T:'A'},VERSION=1,SEXES=['ada','male']
-export const body=ranges.map(([id,name,min,max,def,unit])=>({id,group:'body',name,min,max,def,unit}))
-export const chain=[...body,...groups.flatMap(([group,name])=>axes.map((axis,k)=>({id:group+k,group,axis:k,name:name+' · '+axis.toLowerCase(),min:limits[0],max:limits[1],def:100,unit:'%'})))]
-export const chapters=[['body','Тіло'],...groups]
-export const read=g=>g.group==='body'?D[g.id]:B.groups[g.group]?.[g.axis]??100
+const LETTERS='ACGT',PAIR={A:'T',C:'G',G:'C',T:'A'},VERSION=2,SEXES=['ada','male']
+const own=ranges.map(([id,name,min,max,def,unit,group='body'])=>({id,group,name,min,max,def,unit}))
+export const chain=[...own,...groups.flatMap(([group,name])=>axes.map((axis,k)=>({id:group+k,group,axis:k,name:name+' · '+axis.toLowerCase(),min:limits[0],max:limits[1],def:100,unit:'%'})))]
+export const chapters=[['body','Тіло'],['muscles','М’язи'],...groups]
+export const read=g=>g.axis===undefined?D[g.id]:B.groups[g.group]?.[g.axis]??100
 export function write(g,value){
  const v=Math.round(Math.min(g.max,Math.max(g.min,value)))
- if(g.group==='body')D[g.id]=v
+ if(g.axis===undefined)D[g.id]=v
  else set('groups',g.group,[0,1,2].map(k=>k===g.axis?v:B.groups[g.group]?.[k]??100))
  return v
 }
@@ -47,9 +47,9 @@ export function mutate(random=Math.random,share=.3){
  const changed=[]
  for(const g of chain){
   if(random()>=share)continue
-  const was=read(g),reach=(g.max-g.min)*(g.group==='body'?.2:.12)
+  const was=read(g),reach=(g.max-g.min)*(g.axis===undefined?.2:.12)
   if(write(g,was+(random()+random()-1)*reach)!==was)changed.push(g)
  }
  return changed
 }
-export const isDefault=g=>read(g)===(g.group==='body'?defaults[g.id]:100)
+export const isDefault=g=>read(g)===g.def

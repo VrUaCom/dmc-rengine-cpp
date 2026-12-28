@@ -1,7 +1,5 @@
 #include "rengine/lsg/living_body.hpp"
 
-#include <algorithm>
-#include <stdexcept>
 #include <utility>
 
 // First table of the living body: the left thigh, knee and calf of the Ada carrier (mm, rest pose).
@@ -10,11 +8,9 @@
 namespace rengine::lsg::living {
 Body left_leg(std::span<const Bone> skeleton) {
   Body body;
-  constexpr std::pair<const char*, int> wanted[]{{"iliumL", 0}, {"sac", 0}, {"femL", 1}, {"tibL", 2}, {"fibL", 2}, {"patL", 4}};
-  for (const auto& [name, joint] : wanted) {
-    const auto found = std::ranges::find(skeleton, name, &Bone::name);
-    if (found == skeleton.end()) throw std::invalid_argument(std::string("no bone ") + name);
-    body.bones.push_back(*found);
+  constexpr std::pair<Role, int> wanted[]{{left(Part::ilium), 0}, {middle(Part::sacrum), 0}, {left(Part::femur), 1}, {left(Part::tibia), 2}, {left(Part::fibula), 2}, {left(Part::kneecap), 4}};
+  for (const auto& [role, joint] : wanted) {
+    body.bones.push_back(need_bone(skeleton, role));
     body.bones.back().joint = joint;
   }
   // The buttock, the crease under it, the groin and the back of the knee bend the most.

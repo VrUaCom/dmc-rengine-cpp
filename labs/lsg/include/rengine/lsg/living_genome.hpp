@@ -51,6 +51,7 @@ struct Range { float low, high, normal; };
 struct Species {
   SpeciesId id;
   std::string_view name;
+  living::Plan plan;                            // how many vertebrae, ribs, fingers
   std::vector<std::optional<Range>> ranges;     // one for each of genes(); nothing where the species has no such part
   const Range* range(GeneId) const noexcept;
 };

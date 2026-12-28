@@ -103,7 +103,8 @@ std::vector<Bone> read_bones(std::span<const std::uint8_t> file) {
   std::vector<Bone> out;
   for (std::uint64_t n = 0; n < count; ++n) {
     auto& b = out.emplace_back();
-    b.name = in.text(); b.segment = in.text();
+    b.name = in.text(); in.text();                                   // the segment of the scan: the role says more
+    b.role = role_of(b.name);
     const auto vec = [&] { Vec v; v.x = in.real(); v.y = in.real(); v.z = in.real(); return v; };
     b.middle = vec();
     for (auto& a : b.axes) a = vec();

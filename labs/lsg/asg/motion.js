@@ -152,7 +152,7 @@ export function prepare(rig,canonical,rest,normals,graph,depths,field,deepWeight
   let d=(rest[i]-A.x)**2+rest[i+1]**2+(rest[i+2]-A.z+16)**2
   if(d<best[s]){best[s]=d;heels[s]=j}
   fat[j]=max(0,depths[j]-1.15*rig.k)
-  muscle[j]=rig.k*mass*(2+18*field.overlap[j]+11*deepWeight[j])
+  muscle[j]=rig.k*(mass[j]??mass)*(2+18*field.overlap[j]+11*deepWeight[j])
   const c=coefficients(fat[j],muscle[j],0);bulk[j]=c.bulk;tissue[j]=c.gain
  }
  const {index,weight}=skinning(rig,rest,graph,part,blend)

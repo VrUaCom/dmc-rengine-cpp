@@ -78,7 +78,7 @@ LongBone::LongBone(const Bone& bone, BoneGene gene) : gene_{gene} {
       if (bone.distance(top_ + down_ * (long_ * at(i)) + side_ * a + front_ * b) < 0) { ++n; x += a; y += b; }
     if (n > 0) { ring_[z(i)].x = x / n; ring_[z(i)].y = y / n; }
   }
-  const bool thigh = bone.name == "femL";
+  const bool thigh = bone.role.part == Part::femur;
   constexpr int a = 6, b = 10;
   for (int i = 0; thigh && i < a; ++i) {
     const float t = static_cast<float>(i - a) / (b - a);
@@ -213,10 +213,10 @@ Segment::Segment(const Bone& bone, const Bone* beside, BoneGene gene) : main_{bo
 
 namespace {
 constexpr float kSpineFront = -85, kChestLow = 1030, kChestHigh = 1150, kNeckLow = 1430, kNeckHigh = 1510;
-struct Part { float from, to; };
-constexpr Part kLoin{1000, 1145}, kRibs{1145, 1435}, kNeck{1435, 1550};
+struct Stretch { float from, to; };
+constexpr Stretch kLoin{1000, 1145}, kRibs{1145, 1435}, kNeck{1435, 1550};
 // 0 before the part and its whole length after it; even in between, with soft ends.
-float along(const Part& p, float y) {
+float along(const Stretch& p, float y) {
   constexpr float soft = .15f;
   const float t = std::clamp((y - p.from) / (p.to - p.from), 0.f, 1.f), top = 1 / (1 - soft);
   const float way = t < soft ? .5f * top * t * t / soft : t > 1 - soft ? 1 - .5f * top * (1 - t) * (1 - t) / soft : top * (t - .5f * soft);
@@ -259,8 +259,8 @@ namespace {
 enum class Goes { with, leg, arm, head };
 Goes goes(int joint);
 // The pieces in the order of Figure::part_: the joint of each on the left, the first joint below it, and its two bones.
-struct Piece { int joint; const char *main, *beside; };
-constexpr std::array<Piece, 4> kPieces{{{2, "tibL", "fibL"}, {1, "femL", nullptr}, {kFore, "ulL", "radL"}, {kUpper, "hL", nullptr}}};
+struct Piece { int joint; Part main, beside; };
+constexpr std::array<Piece, 4> kPieces{{{2, Part::tibia, Part::fibula}, {1, Part::femur, Part::none}, {kFore, Part::ulna, Part::radius}, {kUpper, Part::humerus, Part::none}}};
 int left_of(int j) {                                               // the twin on the left of a joint of a limb
   if (j >= 6 && j <= 10) return j - 5;
   if (j >= kHand + 16 && j < kToes) return j - 16;
@@ -303,15 +303,10 @@ Places Figure::places() const noexcept {
 
 Figure::Figure(const Body& usual, Limbs limbs) : usual_{&usual}, trunk_{limbs.trunk} {
   const std::array<BoneGene, 4> gene{limbs.shank, limbs.thigh, limbs.fore, limbs.upper};
-  const auto find = [&](const char* name) -> const Bone* {
-    const auto b = std::ranges::find(usual.bones, std::string_view{name}, &Bone::name);
-    if (b == usual.bones.end()) throw std::invalid_argument(std::string("figure: no bone ") + name);
-    return &*b;
-  };
   for (std::size_t i = 0; i < kPieces.size(); ++i) {
     BoneGene g = gene[i];
     if (i != 1) g.knee = 1;
-    part_.emplace_back(*find(kPieces[i].main), kPieces[i].beside ? find(kPieces[i].beside) : nullptr, g);
+    part_.emplace_back(need_bone(usual.bones, left(kPieces[i].main)), kPieces[i].beside == Part::none ? nullptr : &need_bone(usual.bones, left(kPieces[i].beside)), g);
   }
 }
 
@@ -345,7 +340,7 @@ Body Figure::body() const {
     if (left_of(b.joint) != b.joint) continue;                     // twins are copied below
     bool made = false;
     for (std::size_t i = 0; i < kPieces.size(); ++i)
-      if (b.name == kPieces[i].main || (kPieces[i].beside && b.name == kPieces[i].beside)) {
+      if (b.role.part == kPieces[i].main || b.role.part == kPieces[i].beside) {
         b = part_[i].changed(b); made = true;
         // The piece above moves the whole bone.
         for (std::size_t k = 0; k < kPieces.size(); ++k) if (belongs(k, b.joint) == 2) b.middle = b.middle + part_[k].shift();
@@ -356,11 +351,10 @@ Body Figure::body() const {
   }
   for (auto& b : body.bones) {
     if (left_of(b.joint) == b.joint) continue;
-    std::string twin = b.name; twin.back() = 'L';
-    const auto left = std::ranges::find(body.bones, twin, &Bone::name);
-    if (left == body.bones.end() || goes(b.joint) == Goes::with) { b.middle = moved(b.joint, b.middle); continue; }
-    const int joint = b.joint; const auto name = b.name;
-    b = *left; b.name = name; b.joint = joint; b.middle = flip(b.middle);  // the mirror, number for number
+    const Bone* twin = find_bone(body.bones, other_side(b.role));
+    if (!twin || twin == &b || goes(b.joint) == Goes::with) { b.middle = moved(b.joint, b.middle); continue; }
+    const int joint = b.joint; const auto name = b.name; const Role role = b.role;
+    b = *twin; b.name = name; b.role = role; b.joint = joint; b.middle = flip(b.middle);  // the mirror, number for number
     for (auto& a : b.axes) a = flip(a);
   }
   for (auto& m : body.muscles) {
@@ -427,9 +421,7 @@ void Figure::repose(std::vector<Pose>& poses) const {
   };
   int last = 0;
   for (int j = kSpine; j <= kHead; ++j) {
-    const std::string name = "sp" + std::to_string(j - kSpine);
-    const auto b = std::ranges::find(usual_->bones, name, &Bone::name);
-    hang(j, last, b == usual_->bones.end() ? Vec{0, 1600, -80} : b->middle); last = j;
+    hang(j, last, j == kHead ? Vec{0, 1600, -80} : need_bone(usual_->bones, middle(Part::vertebra, j - kSpine)).middle); last = j;
   }
   for (const bool right : {false, true}) {
     const auto side = [&](Vec v) { return right ? flip(v) : v; };
@@ -452,7 +444,7 @@ std::vector<Grip> grips(const Body& body) {
     const Point& p = end ? body.muscles[m].path.back() : body.muscles[m].path.front();
     Grip g{static_cast<int>(m), end, -1, 1e9f, p.rest};
     for (std::size_t b = 0; b < body.bones.size(); ++b) {
-      if (body.bones[b].joint != p.joint || body.bones[b].segment == "wall") continue;
+      if (body.bones[b].joint != p.joint || body.bones[b].role.part == Part::chest_wall) continue;
       if (const float d = std::abs(body.bones[b].distance(p.rest)); d < g.above) { g.above = d; g.bone = static_cast<int>(b); }
     }
     if (g.bone >= 0) out.push_back(g);

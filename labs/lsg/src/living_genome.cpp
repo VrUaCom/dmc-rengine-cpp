@@ -90,7 +90,7 @@ const Range* Species::range(GeneId id) const noexcept {
   return at < ranges.size() && ranges[at] ? &*ranges[at] : nullptr;
 }
 const Species& human() {
-  static const Species one = [] { Species s{SpeciesId::human, "human", {}}; for (const auto& r : make_rows()) s.ranges.emplace_back(r.human); return s; }();
+  static const Species one = [] { Species s{SpeciesId::human, "human", living::kHumanPlan, {}}; for (const auto& r : make_rows()) s.ranges.emplace_back(r.human); return s; }();
   return one;
 }
 const Species* find(SpeciesId id) noexcept { return id == SpeciesId::human ? &human() : nullptr; }

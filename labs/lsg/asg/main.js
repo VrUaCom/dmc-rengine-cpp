@@ -7,9 +7,9 @@ import * as genes from './shape.js'
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {topology,travel,pathTo,lod,levels,response} from './surface.js'
-import {atlas,groups} from './atlas.js'
+import {atlas,groups,muscleGroups} from './atlas.js'
 import data from './ada.json'
-import {D,defaults,ranges,load,model,warp,scale,reshape} from './dna.js'
+import {D,defaults,ranges,load,model,warp,scale,reshape,muscleSize} from './dna.js'
 import {chain,chapters,read,write,encode,decode,apply,mutate,isDefault} from './code.js'
 import {helix,colour} from './helix.js'
 import {suitEdge,suitTrunk,dress,sew,overlay,mannequin} from './wear.js'
@@ -444,11 +444,11 @@ function initDNA(){
   $('undo').disabled=past.length<2;strand.draw()
  }
  function keep(){const c=code();if(past.at(-1)!==c){past.push(c);if(past.length>200)past.shift()}show()}
- function put(g,value,done){const was=read(g),now=write(g,value);if(now!==was||done)sync(!done);if(now!==was&&g.group!=='body')size();if(done)keep()}
+ function put(g,value,done){const was=read(g),now=write(g,value);if(now!==was||done)sync(!done);if(now!==was&&g.axis!==undefined)size();if(done)keep()}
  function use(text){const o=decode(text,names.keys());if(o.error)return o.error;apply(o);size();sync()}
  function say(text,bad=false){$('codeSay').textContent=text;$('codeSay').classList.toggle('bad',bad)}
  strand=helix($('helix'),{change:put,pick(g){
-  if(g.group!=='body'){family=g.group;gene='';size()}
+  if(g.axis!==undefined){family=g.group;gene='';size()}
   for(const b of boneList)b.obj.material=tint(b)
   show();if(xray)render()
  }})
@@ -461,7 +461,11 @@ function initDNA(){
  $('useCode').onclick=()=>{const wrong=use($('code').value);$('code').blur();if(wrong)say(wrong,true);else{keep();say('Код застосовано')}}
  for(const b of $('suits').querySelectorAll('button'))b.onclick=()=>{suitMode=b.dataset.suit;try{localStorage.asgSuit=suitMode}catch{}clearShot();runner=null;update();if(walk){paused=false;$('pause').classList.remove('on');run()}}
  // A touch on the body turns the strand to the genes of the bones beneath.
- touchBody=i=>{const g=chain.find(g=>g.group===genes.groupOf(weights[i][0].b.scan));if(g)strand.go(g)}
+ // In the chapter of the muscles it is the muscle that is found, elsewhere the bone.
+ touchBody=i=>{
+  const lift=strand.gene().group==='muscles',share=muscleGroups.map((m,k)=>field.shares[k][i]),most=share.indexOf(Math.max(...share))
+  const g=lift?share[most]>.1&&chain.find(g=>g.id==='m_'+muscleGroups[most][0]):chain.find(g=>g.group===genes.groupOf(weights[i][0].b.scan));if(g)strand.go(g)
+ }
  for(const box of ['morph','sizes'])$(box).addEventListener('change',keep)
  $('sizeOne').addEventListener('click',keep);$('sizeAll').addEventListener('click',keep)
  window.asgStrand={chain,code,use,go:id=>strand.go(chain.find(g=>g.id===id),true),gene:()=>strand.gene().id,read:id=>read(chain.find(g=>g.id===id)),height:()=>high-low}
@@ -547,7 +551,7 @@ seat.visible=false
 function ensureRig(){
  if(runner)return runner
  const rig=makeRig(joint,scale(),marks)
- runner=prepare(rig,data.v,rest,N,graph,depths,field,deepWeight,D.muscle/100)
+ runner=prepare(rig,data.v,rest,N,graph,depths,field,deepWeight,muscleSize(field))
  runner.sensors=[330,720].map(y=>{
   let best=Infinity,index=0
   for(let i=0;i<graph.length;i++){

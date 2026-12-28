@@ -27,6 +27,10 @@ async function visit(width,height){
  const v=await page.locator('#view canvas').first().boundingBox();let found=false
  for(let y=.72;y<.86&&!found;y+=.03)for(let x=.4;x<.5&&!found;x+=.02){await page.mouse.click(v.x+v.width*x,v.y+v.height*y);await page.waitForTimeout(60);found=await ask(()=>new Promise(r=>setTimeout(()=>r(/^shank/.test(asgStrand.gene())),350)))}
  assert(found,'touching the body turns the strand')
+ // Among the muscles the same touch finds the calf or the shin, and its gene can be pulled.
+ await page.click('#chapters button:text-is("М’язи")');await page.waitForTimeout(1200);assert.equal(await gene(),'muscle')
+ found=false;for(let y=.72;y<.86&&!found;y+=.03)for(let x=.4;x<.5&&!found;x+=.02){await page.mouse.click(v.x+v.width*x,v.y+v.height*y);await page.waitForTimeout(60);found=await ask(()=>new Promise(r=>setTimeout(()=>r(/^m_(calf|shin)$/.test(asgStrand.gene())),350)))}
+ assert(found,'touching a muscle turns the strand to it');const lower=await gene();await page.waitForTimeout(600);await drag(30,0);assert(await read(lower)>105);await page.click('#plainGene');assert.equal(await read(lower),100)
  await page.click('#mutate');await page.waitForTimeout(400);const child=await code();assert.notEqual(child,usual)
  await page.fill('#code',child.slice(0,30)+(child[30]==='A'?'C':'A')+child.slice(31));await page.click('#useCode');assert.match(await page.textContent('#codeSay'),/пошкоджений/);assert.equal(await code(),child)
  await page.fill('#code',usual);await page.click('#useCode');await page.waitForTimeout(400);assert.equal(await code(),usual)

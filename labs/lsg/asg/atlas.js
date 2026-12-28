@@ -72,6 +72,19 @@ add(z,'Відвідний великого пальця',[151,61,-56],[145,55,11
 add(z,'Короткий згинач пальців',[174,42,-58],[181,43,125],26,.5)
 add(z,'Короткий розгинач пальців',[194,102,-41],[202,70,111],25,.52)
 export const groups=lines
+// The groups that share one gene, the same as in src/living_genome.cpp. Size: mm from the middle of the group to its surface.
+export const muscleGroups=[
+ ['neck','Шия',26,[7,8,9]],['chest','Груди',34,[10,11,12,19,20,21,22,23]],['shoulders','Плечі й трапеція',40,[24,25,27,28,29,30,33,34,35]],['back','Спина',34,[26,31,32]],
+ ['belly','Прес і боки',26,[13,14,15,16,17,18]],['arms','Біцепс і трицепс',38,[36,37,38,39]],['forearms','Передпліччя',28,[40,41,42,43,44,45,46,47]],['glutes','Сідниці',58,[54]],
+ ['hip','Таз збоку',40,[55,56,57,58]],['quadriceps','Стегно спереду',56,[59,60,61]],['inner_thigh','Стегно зсередини',44,[62,63,64,65]],['hamstrings','Стегно ззаду',48,[66,67,68]],
+ ['calf','Литка',44,[69,70,71]],['shin','Гомілка спереду',26,[72,73,74,75]]]
+// How much of the skin over a point belongs to each group: the shares fade into each other and add up to 1 at most.
+function sharing(per,graph){
+ return muscleGroups.map(([,,,own])=>{const s=new Float32Array(graph.length);for(const k of own)for(const [i,q] of per[k])s[i]+=q;return s}).map((s,_,all)=>s.map((q,i)=>q/(.12+all.reduce((sum,o)=>sum+o[i],0)))).map(s=>{
+  for(let pass=0;pass<8;pass++)s=s.map((q,i)=>{let sum=0;for(const j of graph[i])sum+=s[j];return .4*q+.6*sum/(graph[i].length||1)})
+  return s
+ })
+}
 export function atlas(v,graph){
  const n=v.length/3,owner=new Int16Array(n),field=new Float32Array(n),shade=new Float32Array(n),strand=new Float32Array(n)
  const overlap=new Float32Array(n),per=Array.from({length:lines.length},()=>[])
@@ -96,5 +109,5 @@ export function atlas(v,graph){
   for(let j of graph[i]){avg+=field[j];if(owner[j]!==owner[i])rim++}
   shade[i]=field[i]*.78+.22*avg/(graph[i].length||1)-Math.min(.2,.07*rim)*Math.min(1,field[i]*3)
  }
- return {owner,field,shade,strand,per,overlap}
+ return {owner,field,shade,strand,per,overlap,shares:sharing(per,graph)}
 }

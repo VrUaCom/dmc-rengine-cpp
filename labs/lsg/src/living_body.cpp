@@ -341,7 +341,7 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
       for (std::size_t b = 0; b < ball.size(); ++b) {
         const Vec c = ball[b].first; const float r = ball[b].second + 12;
         if (c.x + r > a.low.x && c.x - r < a.high.x && c.y + r > a.low.y && c.y - r < a.high.y && c.z + r > a.low.z && c.z - r < a.high.z) {
-          if (!(body_.muscles[m].inner && body_.bones[b].segment == "wall")) beside[m].push_back(static_cast<int>(b));
+          if (!(body_.muscles[m].inner && body_.bones[b].role.part == Part::chest_wall)) beside[m].push_back(static_cast<int>(b));
         }
       }
     }
@@ -355,7 +355,7 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
   std::vector<std::int8_t> hints(all * all * 24, -1);              // where on each other they were in the last pass
   const Pose* trunk = nullptr; Vec trunk_middle{};                  // the chest, to know which way is out on the back
   for (std::size_t b = 0; b < body_.bones.size(); ++b)
-    if (body_.bones[b].segment == "wall") { trunk = &bone_poses_[b]; trunk_middle = apply(*trunk, body_.bones[b].middle); }
+    if (body_.bones[b].role.part == Part::chest_wall) { trunk = &bone_poses_[b]; trunk_middle = apply(*trunk, body_.bones[b].middle); }
   std::vector<char> deep_back(all);
   for (std::size_t m = 0; m < all; ++m) deep_back[m] = !body_.muscles[m].outer && std::string_view(body_.muscles[m].group) == "back";
   std::vector<std::array<Vec, 24>> ideal(all);                     // where the paths would run with nothing in the way
@@ -467,7 +467,7 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
       std::array<Vec, 24> out{};
       bool any = false;
       for (const int b : beside[m]) {
-        if (body_.bones[b].segment != "wall") continue;
+        if (body_.bones[b].role.part != Part::chest_wall) continue;
         for (int i = 1; i < d.sections - 1; ++i) {
           const auto& s = a.sections[i];
           const float want = .3f * s.size;
@@ -688,7 +688,7 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
       Vec to = from + (norm(side) > norm(push[i]) ? (side + push[i]) * .5f : push[i]);
       if (dot(to - from, to - from) == 0) continue;
       for (const int b : beside[m]) {                                // and not through the wall of the chest
-        if (body_.bones[b].segment != "wall") continue;
+        if (body_.bones[b].role.part != Part::chest_wall) continue;
         Vec g;
         if (const float gap = bone_distance(b, to, &g); gap < 0) to = to + g * std::min(-gap, 15.f);
       }
@@ -837,9 +837,9 @@ void Solver::pack(std::span<const Pose> poses, std::span<const float> skin, std:
     std::vector<int> skull;
     for (std::size_t b = 0; b < body_.bones.size(); ++b) {
       const auto& bone = body_.bones[b];
-      if (bone.segment != "skull") continue;
+      if (!of_skull(bone.role.part)) continue;
       skull.push_back(static_cast<int>(b));
-      if (bone.name == "front" || bone.name == "occ" || bone.name.starts_with("par")) { middle = middle + bone.middle; ++count; }
+      if (bone.role.part == Part::vault) { middle = middle + bone.middle; ++count; }
     }
     middle = middle * (1 / std::max(1.f, count));
     const Shell shell(skin, tri);
@@ -1166,7 +1166,7 @@ std::vector<Join> Solver::joins(std::span<const float> skin, std::span<const int
   constexpr int side = 9, ring = 2 * side;
   Vec chest{}; float walls = 0;                                    // the middle of the chest tells which way is out
   for (std::size_t b = 0; b < body_.bones.size(); ++b)
-    if (body_.bones[b].segment == "wall") { chest = chest + apply(bone_poses_[b], body_.bones[b].middle); ++walls; }
+    if (body_.bones[b].role.part == Part::chest_wall) { chest = chest + apply(bone_poses_[b], body_.bones[b].middle); ++walls; }
   if (walls > 0) chest = chest * (1 / walls);
   std::vector<Join> out;
   for (int m = 0; m + 1 < static_cast<int>(shapes_.size()); ++m) {
@@ -1194,7 +1194,7 @@ std::vector<Join> Solver::joins(std::span<const float> skin, std::span<const int
         Vec x = from * (1 - t) + to * t;
         x = x + (flat - x) * (.8f * t * (1 - t));
         for (int bone = 0; bone < static_cast<int>(body_.bones.size()); ++bone) {
-          if (bone_clearance(bone, x) > 1 || (body_.muscles[m].inner && body_.bones[bone].segment == "wall")) continue;
+          if (bone_clearance(bone, x) > 1 || (body_.muscles[m].inner && body_.bones[bone].role.part == Part::chest_wall)) continue;
           Vec away{};
           if (const float gap = bone_distance(bone, x, &away); gap < .5f) x = x + away * std::min(.5f - gap, 12.f);
         }

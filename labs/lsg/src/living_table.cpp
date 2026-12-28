@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstdlib>
 #include <stdexcept>
 #include <string_view>
 #include <utility>
@@ -23,26 +22,26 @@ Vec unit(Vec a) { return a * (1 / std::max(1e-6f, norm(a))); }
 Vec column(const Pose& p, int i) { return i == 0 ? Vec{p.row[0].x, p.row[1].x, p.row[2].x} : i == 1 ? Vec{p.row[0].y, p.row[1].y, p.row[2].y} : Vec{p.row[0].z, p.row[1].z, p.row[2].z}; }
 Vec turned(const Pose& p, Vec v) { return {dot(p.row[0], v), dot(p.row[1], v), dot(p.row[2], v)}; }
 // The joint that carries a bone of the left half; -1 for those the muscles do not need.
-int carrier(const Bone& b) {
-  const std::string_view name = b.name;
-  const auto starts = [&](std::string_view s) { return name.starts_with(s); };
-  if (starts("ilium") || starts("sac")) return 0;
-  if (starts("sp") && b.segment == "trunk") return kSpine + std::atoi(b.name.c_str() + 2);
-  if (starts("rib")) return kSpine + 16 - std::atoi(b.name.c_str() + 3);
-  if (starts("pat")) return kKneecapLeft;
-  if (b.segment == "girdle") return starts("cl") ? kCollarLeft : kBladeLeft;
-  if (starts("cost") || starts("stern")) return kChest;
-  if (b.segment == "thigh") return 1;
-  if (b.segment == "shank") return 2;
-  if (b.segment == "upper") return kUpper;
-  if (b.segment == "fore") return kFore;
-  if (b.segment == "skull") return kHead;
-  if (starts("toe")) return kToes;
-  if (b.segment == "foot") return 3;
-  if (b.segment != "hand") return -1;
-  if (starts("mc0")) return kHand + 1;
-  if (name[0] == 'f' && name[1] >= '0' && name[1] <= '4') { const int i = name[1] - '0'; return kHand + 1 + 3 * i + (i ? name[2] - '1' : name[2] - '0'); }
-  return kHand;
+int carrier(const Role r) {
+  switch (r.part) {
+    case Part::ilium: case Part::sacrum: return 0;
+    case Part::vertebra: return kSpine + r.number;
+    case Part::rib: return kSpine + kHumanPlan.vertebra_of(r.number);
+    case Part::cartilage: case Part::breastbone: return kChest;
+    case Part::kneecap: return kKneecapLeft;
+    case Part::collar: return kCollarLeft;
+    case Part::blade: return kBladeLeft;
+    case Part::femur: return 1;
+    case Part::tibia: case Part::fibula: return 2;
+    case Part::tarsal: case Part::metatarsal: return 3;
+    case Part::toe: return kToes;
+    case Part::humerus: return kUpper;
+    case Part::radius: case Part::ulna: return kFore;
+    case Part::carpal: return kHand;
+    case Part::metacarpal: return r.number ? kHand : kHand + 1;      // that of the thumb moves on its own
+    case Part::finger: return kHand + 1 + 3 * r.number + r.link - (r.number ? 1 : 0);
+    default: return of_skull(r.part) ? kHead : -1;
+  }
 }
 int mirrored(int joint) {
   if (joint >= 1 && joint <= 5) return joint + 5;
@@ -74,20 +73,21 @@ void spread(std::vector<Muscle>& all, std::string_view name, int count) {
 }  // namespace
 
 Body whole_body(std::span<const Bone> skeleton) {
+  check_plan(kHumanPlan, skeleton);
   Body body = left_leg(skeleton);
   body.bones.clear();
   const auto add = [&](const Bone& b, int joint, bool thin) {
     body.bones.push_back(b); body.bones.back().joint = joint;
     body.bones.back().thin = thin;
     // Paired bones are stored once, for the left side.
-    if (b.name.back() != 'L') return;
+    if (b.role.flank != Flank::left) return;
     Bone twin = b;
-    twin.name.back() = 'R'; twin.middle.x = -twin.middle.x;
+    twin.name.back() = 'R'; twin.role = other_side(b.role); twin.middle.x = -twin.middle.x;
     for (auto& a : twin.axes) a.x = -a.x;
     twin.joint = mirrored(joint); twin.thin = thin;
     body.bones.push_back(std::move(twin));
   };
-  for (const auto& b : skeleton) if (const int joint = carrier(b); joint >= 0) add(b, joint, b.segment == "skull" || b.segment == "hand" || b.segment == "foot");
+  for (const auto& b : skeleton) if (const int joint = carrier(b.role); joint >= 0) add(b, joint, of_skull(b.role.part) || of_hand(b.role.part) || of_foot(b.role.part));
   for (const auto& b : soft_skeleton()) add(b, b.joint, true);
   for (auto& m : body.muscles) for (auto& p : m.path) if (p.joint == 4) p.joint = kKneecapLeft;
 
@@ -249,7 +249,7 @@ Body whole_body(std::span<const Bone> skeleton) {
   for (auto& m : body.muscles) if (m.name.starts_with("rectus abdominis 4"))
     for (auto& p : m.path) for (int step = 0; step < 30; ++step) {
       float d = 1e9f;
-      for (const auto& bone : skeleton) if (bone.name.starts_with("cost") || bone.name.starts_with("stern")) d = std::min(d, bone.distance(p.rest));
+      for (const auto& bone : skeleton) if (bone.role.part == Part::cartilage || bone.role.part == Part::breastbone) d = std::min(d, bone.distance(p.rest));
       if (d >= 4) break;
       p.rest.z += 1;
     }
@@ -267,7 +267,7 @@ Body whole_body(std::span<const Bone> skeleton) {
       }
     }
   for (auto& m : between_ribs(skeleton)) body.muscles.push_back(std::move(m));
-  for (auto& w : wall) { w.joint = kSpine + 16 - w.joint; body.bones.push_back(std::move(w)); }
+  for (auto& w : wall) { w.joint = kSpine + kHumanPlan.vertebra_of(w.joint); body.bones.push_back(std::move(w)); }
   for (auto& m : body.muscles) { const std::string_view group = m.group; m.thin = group == "head" || group == "eyes" || group == "throat" || group == "hands" || group == "feet" || m.name.starts_with("intercostal"); }
   for (auto& m : body.muscles) {
     const std::string_view group = m.group;
@@ -308,9 +308,10 @@ Body whole_body(std::span<const Bone> skeleton) {
                  {{160, 330, -80}, 150, .55f}, {{180, 90, -60}, 110, .3f}, {{470, 1040, 90}, 90, .25f}, {{40, 1480, -80}, 80, .7f}, {{0, 1610, -40}, 130, .35f}};
 
   // Muscles hold on to the bone itself, not to a place near it: the end goes to the nearest point of its surface.
-  const auto settle = [&](Point& end, std::string_view name) {
-    const auto bone = std::ranges::find(body.bones, name, &Bone::name);
-    if (bone == body.bones.end() || bone->joint != end.joint) return;
+  const auto settle = [&](Point& end, Part part) {
+    if (part == Part::none) return;
+    const Bone* bone = &need_bone(body.bones, left(part));
+    if (bone->joint != end.joint) return;
     for (int step = 0; step < 40; ++step) {
       Vec out{}; const float off = bone->distance(end.rest, &out) - 1;
       end.rest = end.rest - out * off;
@@ -318,20 +319,21 @@ Body whole_body(std::span<const Bone> skeleton) {
     }
   };
   // Two do not reach the thigh bone; they pull on the band of fascia along the outside of the thigh.
-  for (auto& m : body.muscles) if (m.name != "tensor fasciae latae" && m.name != "gluteus maximus upper") { settle(m.path.front(), "femL"); settle(m.path.back(), "femL"); }
+  for (auto& m : body.muscles) if (m.name != "tensor fasciae latae" && m.name != "gluteus maximus upper") { settle(m.path.front(), Part::femur); settle(m.path.back(), Part::femur); }
   // On shank and arm two bones lie side by side, and tendons to hand and foot pass over them: here each end is named.
-  struct Hold { std::string_view muscle, start, end; };
+  struct Hold { std::string_view muscle; Part start, end; };
+  using enum Part;
   static constexpr Hold holds[]{
-      {"rectus femoris", "", "tibL"}, {"sartorius", "", "tibL"}, {"gracilis", "", "tibL"}, {"semimembranosus", "", "tibL"}, {"semitendinosus", "", "tibL"}, {"popliteus", "", "tibL"},
-      {"biceps femoris", "", "fibL"}, {"soleus", "fibL", ""}, {"tibialis anterior", "tibL", ""}, {"tibialis posterior", "fibL", ""}, {"peroneus", "fibL", ""}, {"extensor digitorum longus", "fibL", ""},
-      {"extensor hallucis longus", "fibL", ""}, {"flexor hallucis longus", "fibL", ""}, {"flexor digitorum longus", "tibL", ""},
-      {"collateral ligament inside", "", "tibL"}, {"collateral ligament outside", "", "fibL"}, {"cruciate ligament", "", "tibL"},
-      {"latissimus", "", "hL"}, {"pectoralis upper", "", "hL"}, {"pectoralis middle", "", "hL"}, {"pectoralis lower", "", "hL"}, {"infraspinatus", "", "hL"}, {"supraspinatus", "", "hL"},
-      {"subscapularis", "", "hL"}, {"teres", "", "hL"}, {"deltoid", "", "hL"}, {"coracobrachialis", "", "hL"}, {"brachialis", "hL", "ulL"}, {"triceps long", "", "ulL"}, {"triceps", "hL", "ulL"},
-      {"biceps short", "", "radL"}, {"biceps long", "", "radL"}, {"brachioradialis", "hL", "radL"}, {"extensor carpi", "hL", ""}, {"extensor digitorum", "hL", ""}, {"extensor digiti minimi", "hL", ""},
-      {"flexor carpi", "hL", ""}, {"flexor digitorum profundus", "ulL", ""}, {"flexor digitorum", "hL", ""}, {"palmaris longus", "hL", ""}, {"anconeus", "hL", "ulL"}, {"supinator", "ulL", "radL"},
-      {"pronator teres", "hL", "radL"}, {"pronator quadratus", "ulL", "radL"}, {"abductor pollicis longus", "ulL", ""}, {"extensor pollicis longus", "ulL", ""}, {"extensor pollicis brevis", "radL", ""},
-      {"extensor indicis", "ulL", ""}, {"flexor pollicis longus", "radL", ""}, {"articularis cubiti", "hL", "hL"}};
+      {"rectus femoris", none, tibia}, {"sartorius", none, tibia}, {"gracilis", none, tibia}, {"semimembranosus", none, tibia}, {"semitendinosus", none, tibia}, {"popliteus", none, tibia},
+      {"biceps femoris", none, fibula}, {"soleus", fibula, none}, {"tibialis anterior", tibia, none}, {"tibialis posterior", fibula, none}, {"peroneus", fibula, none}, {"extensor digitorum longus", fibula, none},
+      {"extensor hallucis longus", fibula, none}, {"flexor hallucis longus", fibula, none}, {"flexor digitorum longus", tibia, none},
+      {"collateral ligament inside", none, tibia}, {"collateral ligament outside", none, fibula}, {"cruciate ligament", none, tibia},
+      {"latissimus", none, humerus}, {"pectoralis upper", none, humerus}, {"pectoralis middle", none, humerus}, {"pectoralis lower", none, humerus}, {"infraspinatus", none, humerus}, {"supraspinatus", none, humerus},
+      {"subscapularis", none, humerus}, {"teres", none, humerus}, {"deltoid", none, humerus}, {"coracobrachialis", none, humerus}, {"brachialis", humerus, ulna}, {"triceps long", none, ulna}, {"triceps", humerus, ulna},
+      {"biceps short", none, radius}, {"biceps long", none, radius}, {"brachioradialis", humerus, radius}, {"extensor carpi", humerus, none}, {"extensor digitorum", humerus, none}, {"extensor digiti minimi", humerus, none},
+      {"flexor carpi", humerus, none}, {"flexor digitorum profundus", ulna, none}, {"flexor digitorum", humerus, none}, {"palmaris longus", humerus, none}, {"anconeus", humerus, ulna}, {"supinator", ulna, radius},
+      {"pronator teres", humerus, radius}, {"pronator quadratus", ulna, radius}, {"abductor pollicis longus", ulna, none}, {"extensor pollicis longus", ulna, none}, {"extensor pollicis brevis", radius, none},
+      {"extensor indicis", ulna, none}, {"flexor pollicis longus", radius, none}, {"articularis cubiti", humerus, humerus}};
   for (auto& m : body.muscles) for (const auto& hold : holds) if (m.name.starts_with(hold.muscle)) { settle(m.path.front(), hold.start); settle(m.path.back(), hold.end); break; }
 
   // The mirror. A bundle of a fan must not join one of the other side.

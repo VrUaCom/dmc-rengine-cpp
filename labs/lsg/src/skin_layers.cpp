@@ -105,7 +105,7 @@ void Solver::fit(std::span<const float> skin, std::span<const int> tri) {
   const auto normal = skin_normals(skin, tri);
   const Cells cells(skin, 20);
   std::vector<std::vector<Bone*>> groups(1);
-  for (auto& b : body_.bones) if (b.deep) continue; else if (b.segment == "skull") groups[0].push_back(&b); else groups.push_back({&b});
+  for (auto& b : body_.bones) if (b.deep) continue; else if (of_skull(b.role.part)) groups[0].push_back(&b); else groups.push_back({&b});
   for (auto& group : groups) {
     if (group.empty()) continue;
     std::vector<std::pair<Vec, Vec>> points;

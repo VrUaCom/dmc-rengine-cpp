@@ -48,8 +48,7 @@ Pose Breath::pose(const Mover& m, float depth) noexcept {
 }
 
 Breath::Breath(const Body& body, BreathGenes genes) : bone_count_(body.bones.size()) {
-  const auto number = [](const std::string& name, const char* kind) { return name.starts_with(kind) ? std::atoi(name.c_str() + std::string(kind).size()) : -1; };
-  const auto find = [&](const std::string& name) { for (std::size_t i = 0; i < body.bones.size(); ++i) if (body.bones[i].name == name) return static_cast<int>(i); return -1; };
+  const auto find = [&](Role role) { const Bone* b = find_bone(body.bones, role); return b ? static_cast<int>(b - body.bones.data()) : -1; };
   const auto add = [&](int bone, const Mover& m) { bones_.push_back(body.bones[z(bone)]); movers_.push_back(m); movers_.back().bone = bone; moving_.push_back(bone); };
   const Vec up{0, 1, 0};
   // The ribs.
@@ -58,14 +57,14 @@ Breath::Breath(const Body& body, BreathGenes genes) : bone_count_(body.bones.siz
   std::array<int, 12> seen{};
   for (std::size_t i = 0; i < body.bones.size(); ++i) {
     const Bone& b = body.bones[i];
-    const int k = number(b.name, "rib");
-    if (k < 0 || k > 11) continue;
-    const int side = b.name.back() == 'L' ? 0 : 1;
+    const int k = b.role.number;
+    if (b.role.part != Part::rib || k > 11) continue;
+    const int side = b.role.flank == Flank::left ? 0 : 1;
     const float out = side ? -1.f : 1.f;
     Vec head{1e9f, 0, 0}, end{};
     float close = 1e9f, far = 0;
     inside(b, [&](Vec p) { if (std::abs(p.x) < std::abs(head.x)) head = p; });
-    const int gristle = find("cost" + std::to_string(k) + (side ? "R" : "L"));
+    const int gristle = find(side ? other_side(left(Part::cartilage, k)) : left(Part::cartilage, k));
     inside(b, [&](Vec p) {
       if (gristle >= 0) { if (const float d = body.bones[z(gristle)].distance(p); d < close) { close = d; end = p; } }
       else if (const float d = p.z - .6f * p.y; far == 0 || d > far) { far = d; end = p; }
@@ -83,7 +82,8 @@ Breath::Breath(const Body& body, BreathGenes genes) : bone_count_(body.bones.siz
   const auto gone = [&](int side, int k) { return applied(pose(rib[z(side)][z(k)], 1), front[z(side)][z(k)]) - front[z(side)][z(k)]; };
   // The breastbone rides on the ends of the first six pairs: up and forwards, and a little steeper.
   Mover chest{};
-  if (const int s = find("stern"); s >= 0) {
+  {
+    const int s = static_cast<int>(&need_bone(body.bones, middle(Part::breastbone)) - body.bones.data());
     Vec sum{}, mid{}; float n = 0, a = 0, q = 0;
     for (int k = 0; k < 6; ++k) if (seen[z(k)] == 3) for (int side : {0, 1}) { sum = sum + gone(side, k); mid = mid + front[z(side)][z(k)]; ++n; }
     if (n > 0) {
@@ -102,27 +102,28 @@ Breath::Breath(const Body& body, BreathGenes genes) : bone_count_(body.bones.siz
   };
   for (std::size_t i = 0; i < body.bones.size(); ++i) {
     const Bone& b = body.bones[i];
-    const int side = b.name.empty() || b.name.back() == 'L' ? 0 : 1;
-    if (const int k = number(b.name, "cost"); k >= 0 && k < 12 && seen[z(k)] == 3) {
+    const int side = b.role.flank == Flank::right ? 1 : 0;
+    const Part part = b.role.part;
+    if (const int k = b.role.number; part == Part::cartilage && k < 12 && seen[z(k)] == 3) {
       Vec mid{1e9f, 0, 0};
       inside(b, [&](Vec p) { if (std::abs(p.x) < std::abs(mid.x)) mid = p; });
       const Vec end = front[z(side)][z(k)];
       between(static_cast<int>(i), end, mid, end + gone(side, k), sternum(mid));
-    } else if (b.name == "clL" || b.name == "clR") {
+    } else if (part == Part::collar) {
       Vec mid{1e9f, 0, 0}, far{};
       inside(b, [&](Vec p) { if (std::abs(p.x) < std::abs(mid.x)) mid = p; if (std::abs(p.x) > std::abs(far.x)) far = p; });
       // The outer end hangs in the shoulder and stays, so the bone turns about it.
       const Vec there = sternum(mid), u = mid - far, v = there - far, w = cross(u, v);
       const float s = norm(w) / std::max(1.f, norm(u) * norm(v));
       add(static_cast<int>(i), {static_cast<int>(i), far, norm(w) > 1e-3f ? w * (1 / norm(w)) : up, {}, std::asin(std::min(1.f, s))});
-    } else if ((b.segment == "trunk" && b.name.starts_with("sp")) || b.name.starts_with("sc") || b.name.starts_with("ilium") || b.name == "sac") {
+    } else if (part == Part::vertebra || part == Part::blade || part == Part::ilium || part == Part::sacrum) {
       add(static_cast<int>(i), {}); moving_.pop_back(); moving_.push_back(-1);   // it stays, and holds what lies on it
     }
   }
   // The closed walls between the ribs keep muscles out of the chest: each goes as its ribs do on the whole.
   for (std::size_t i = 0; i < body.bones.size(); ++i) {
     const Bone& b = body.bones[i];
-    if (b.segment != "wall") continue;
+    if (b.role.part != Part::chest_wall) continue;
     // Behind, where the ribs are held by the spine, it stays.
     Mover m{static_cast<int>(i), {0, b.middle.y + 30, -118}, {-1, 0, 0}, {}, 0}; float n = 0;
     for (int k = 0; k < 10; ++k) if (seen[z(k)] == 3 && std::abs(.5f * (front[0][z(k)].y + rib[0][z(k)].pivot.y) - b.middle.y) < 60) { m.angle += gone(0, k).y / std::max(40.f, front[0][z(k)].z + 118); ++n; }
@@ -130,11 +131,11 @@ Breath::Breath(const Body& body, BreathGenes genes) : bone_count_(body.bones.siz
     walls_.push_back(m);
   }
   // Where the soft wall of the belly and the dome are, on this body.
-  float hips = 1, ribs = 1;
-  if (const int i = find("iliumL"); i >= 0) { low_ = body.bones[z(i)].middle.y - 10; hips = std::abs(body.bones[z(i)].middle.x) / 82; }
-  if (const int i = find("cost6L"); i >= 0) top_ = body.bones[z(i)].middle.y + 28;
-  if (const int i = find("cost4L"); i >= 0) crown_ = body.bones[z(i)].middle.y;
-  if (const int i = find("rib9L"); i >= 0) { foot_ = body.bones[z(i)].middle.y - 1; ribs = std::abs(body.bones[z(i)].middle.x) / 71; }
+  const auto at = [&](Role role) { return need_bone(body.bones, role).middle; };
+  const Vec hip = at(left(Part::ilium)), low = at(left(Part::rib, kHumanPlan.ribs - 3));
+  low_ = hip.y - 10; foot_ = low.y - 1;
+  top_ = at(left(Part::cartilage, kHumanPlan.cartilages - 1)).y + 28; crown_ = at(left(Part::cartilage, kHumanPlan.cartilages - 3)).y;
+  const float hips = std::abs(hip.x) / 82, ribs = std::abs(low.x) / 71;
   // The belly takes what the dome of the diaphragm pushes away.
   belly_ = genes.belly * kBulge;
   double pushed = 0;

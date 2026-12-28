@@ -19,7 +19,7 @@ std::vector<Bone> rib_cage(std::span<const Bone> skeleton) {
   std::vector<const Bone*> ribs;
   float low = 1e9f, high = -1e9f;
   for (const auto& b : skeleton) {
-    if (!b.name.starts_with("rib") && !b.name.starts_with("cost") && !b.name.starts_with("stern")) continue;
+    if (b.role.part != Part::rib && b.role.part != Part::cartilage && b.role.part != Part::breastbone) continue;
     ribs.push_back(&b);
     low = std::min(low, b.middle.y - 110); high = std::max(high, b.middle.y + 110);
   }
@@ -73,8 +73,8 @@ std::vector<Bone> rib_cage(std::span<const Bone> skeleton) {
   std::vector<Bone> out;
   for (const Piece& piece : {Piece{"intercostals upper", 0, 4}, Piece{"intercostals middle", 4, 7}, Piece{"intercostals lower", 7, 11}}) {
     float from = 1e9f, to = -1e9f;
-    for (const Bone* b : ribs) if (b->name.starts_with("rib")) {
-      const int i = std::atoi(b->name.c_str() + 3);
+    for (const Bone* b : ribs) if (b->role.part == Part::rib) {
+      const int i = b->role.number;
       if (i == piece.first) to = std::max(to, b->middle.y + 14);
       if (i == piece.last) from = std::min(from, b->middle.y - 14);
     }
@@ -82,7 +82,7 @@ std::vector<Bone> rib_cage(std::span<const Bone> skeleton) {
     if (piece.last == 11) from = low;
     if (from >= to) continue;
     Bone b;
-    b.name = piece.name; b.segment = "wall"; b.joint = (piece.first + piece.last + 1) / 2;   // the rib it goes with
+    b.name = piece.name; b.role = middle(Part::chest_wall, static_cast<int>(out.size())); b.joint = (piece.first + piece.last + 1) / 2;   // the rib it goes with
     b.axes = {{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
     b.cell = 6; b.band = 24; b.step = b.band / 126;
     b.size = {61, static_cast<int>((to - from) / b.cell) + 7, 53};
@@ -119,10 +119,10 @@ std::vector<Muscle> between_ribs(std::span<const Bone> skeleton) {
   struct Middle { float angle{}, height{}, far{}; int n{}; };
   std::array<std::array<Middle, bins>, 12> line{};
   for (const auto& b : skeleton) {
-    const bool rib = b.name.starts_with("rib"), cost = b.name.starts_with("cost");
-    if ((!rib && !cost) || b.name.back() != 'L') continue;
-    const int which = std::atoi(b.name.c_str() + (rib ? 3 : 4));
-    if (which < 0 || which > 11) continue;
+    
+    if ((b.role.part != Part::rib && b.role.part != Part::cartilage) || b.role.flank != Flank::left) continue;
+    const int which = b.role.number;
+    if (which > 11) continue;
     for (int i = 0; i < 2 * b.size[0]; ++i) for (int j = 0; j < 2 * b.size[1]; ++j) for (int k = 0; k < 2 * b.size[2]; ++k) {
       const float u = b.corner.x + .5f * b.cell * static_cast<float>(i), v = b.corner.y + .5f * b.cell * static_cast<float>(j), w = b.corner.z + .5f * b.cell * static_cast<float>(k);
       const Vec p{b.middle.x + b.axes[0].x * u + b.axes[1].x * v + b.axes[2].x * w, b.middle.y + b.axes[0].y * u + b.axes[1].y * v + b.axes[2].y * w,
