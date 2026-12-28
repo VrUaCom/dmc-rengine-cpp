@@ -195,6 +195,8 @@ void Solver::tighten(const Skin& skin, std::span<float> x, const Genes& genes) c
     held.push_back(v);
     give[z(v)] = skin.hold[z(v)] * std::min(6.f, .3f * fat_layer(skin, v, skin.fat[z(v)], genes.fat));
   }
+  // Young, taut skin is shorter than what it covers even at rest; loose skin hardly pulls.
+  const float shorter = 1 - .14f * std::clamp(genes.tight - 1, 0.f, 1.f), pull = .7f * std::clamp(genes.tight, 0.f, 1.f);
   constexpr int chunk = 512;
   const int chunks = (static_cast<int>(held.size()) + chunk - 1) / chunk, rounds = rays_ >= 20 ? 14 : 6;
   for (int round = 0; round < rounds; ++round) {
@@ -204,13 +206,13 @@ void Solver::tighten(const Skin& skin, std::span<float> x, const Genes& genes) c
         const Vec p = at(x, v); Vec sum{}; float weight = 0;
         for (int e = skin.first[z(v)]; e < skin.first[z(v + 1)]; ++e) {
           const Vec d = at(x, skin.edges[z(e)]) - p;
-          const float l = norm(d), rest = skin.length[z(e)], strain = l / rest - 1;
+          const float l = norm(d), rest = skin.length[z(e)] * shorter, strain = l / rest - 1;
           // Collagen is slack at first and takes over once the skin is drawn: soft up to a tenth, then ever stiffer.
           const float k = (strain > 0 ? .3f + 6 * std::min(strain, 1.f) : .05f) / rest;
           if (strain > 0) sum = sum + d * (k * (l - rest) / l);
           weight += k;
         }
-        step[z(v)] = weight > 0 ? sum * (.7f / weight) : Vec{};
+        step[z(v)] = weight > 0 ? sum * (pull / weight) : Vec{};
       }
     });
     for (const int v : held) {
@@ -222,6 +224,21 @@ void Solver::tighten(const Skin& skin, std::span<float> x, const Genes& genes) c
       if (far > most) along = along * (most / far);
       put(x, v, start[z(v)] + along + a * std::clamp(up, -give[z(v)], 8 * skin.hold[z(v)]));
     }
+  }
+  // Loose skin does not carry its fat: the layer hangs down over what lies below, most where the skin stands upright.
+  if (const float loose = 1 - std::clamp(genes.tight, 0.f, 1.f); loose > 0) {
+    std::vector<float> down(z(n)), next;
+    for (const int v : held) down[z(v)] = loose * skin.hold[z(v)] * std::min(22.f, .6f * fat_layer(skin, v, skin.fat[z(v)], genes.fat)) * (1 - std::abs(at(normal, v).y));
+    for (int round = 0; round < 6; ++round) {
+      next = down;
+      for (const int v : held) {
+        float sum = 0; int count = 0;
+        for (int e = skin.first[z(v)]; e < skin.first[z(v + 1)]; ++e) { sum += down[z(skin.edges[z(e)])]; ++count; }
+        if (count > 0) next[z(v)] = std::lerp(down[z(v)], sum / static_cast<float>(count), .5f);
+      }
+      down.swap(next);
+    }
+    for (const int v : held) put(x, v, at(x, v) - Vec{0, down[z(v)], 0});
   }
   // Fat that tight skin pressed away moves aside.
   std::vector<float> before(x.size()), source(z(n));

@@ -47,7 +47,9 @@ std::vector<Row> make_rows() {
     {{GeneId::fat_size, "fat", fat, Region::whole, size, ratio, frame, false}, {.2f, 3, 1}},
     {{GeneId::definition, "definition", fat, Region::whole, Trait::definition, share, frame, false}, {0, 1, 0}},
     {{GeneId::breath_chest, "breath.chest", breath, Region::chest, motion, ratio, frame, false}, kBreath},
-    {{GeneId::breath_belly, "breath.belly", breath, Region::loin, motion, ratio, frame, false}, kBreath}};
+    {{GeneId::breath_belly, "breath.belly", breath, Region::loin, motion, ratio, frame, false}, kBreath},
+    {{GeneId::fat_inner, "inner fat", fat, Region::belly, size, share, pack, false}, {0, 1, 0}},
+    {{GeneId::skin_tension, "skin.tension", skin, Region::whole, tension, ratio, frame, false}, {0, 2, 1}}};
   for (const auto& g : kGroups) rows.push_back({{muscles_of(g.region), g.muscles, muscle, g.region, size, ratio, frame, true}, kMuscle});
   for (const auto& g : kGroups) rows.push_back({{fat_over(g.region), g.fat, fat, g.region, size, ratio, frame, true}, kFat});
 #define MUSCLE(id, group, name) rows.push_back({{static_cast<GeneId>(id), name, muscle, Region::group, size, ratio, frame, true}, kMuscle});
@@ -183,9 +185,9 @@ Expressed express(const Genome& genome, const living::Body& body) {
   using enum GeneId;
   Expressed out;
   out.limbs = {{get(thigh_length), get(thigh_shaft), get(thigh_knee)}, {get(shank_length), get(shank_shaft), 1}, {get(upper_arm_length), get(upper_arm_shaft), 1},
-               {get(forearm_length), get(forearm_shaft), 1}, {get(loin_length), get(chest_length), get(neck_length), get(chest_width), get(chest_depth), get(pelvis_width)}};
+               {get(forearm_length), get(forearm_shaft), 1}, {get(loin_length), get(chest_length), get(neck_length), get(chest_width), get(chest_depth), get(pelvis_width)}, get(fat_inner)};
   out.breath = {get(breath_chest), get(breath_belly)};
-  out.muscle = get(muscle_size); out.fat = get(fat_size); out.definition = get(definition); out.bone = get(bone_size);
+  out.muscle = get(muscle_size); out.fat = get(fat_size); out.definition = get(definition); out.bone = get(bone_size); out.tight = get(skin_tension);
   for (const auto& m : body.muscles) {
     std::string_view name = m.name;
     const Side side = name.ends_with(" R") ? Side::right : Side::left;

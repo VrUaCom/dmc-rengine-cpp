@@ -109,7 +109,7 @@ int main(int argc, char** argv) {
   for (std::size_t m = 0; m < usual.muscles.size(); ++m) assert(usual.muscles[m] == 1 && usual.fats[m] == 1);
   for (const auto& g : genes()) {
     if (g.layer != Layer::muscle && g.layer != Layer::fat) continue;
-    if (g.region == Region::whole) continue;
+    if (static_cast<int>(g.id) < 100) continue;                     // of the whole body
     Genome one(human());
     one.set(g.id, 1.5f, Side::right);
     const auto grown = express(one, body);
@@ -123,6 +123,10 @@ int main(int argc, char** argv) {
   }
   const auto grown = express(old, body);
   assert(near(grown.limbs.thigh.length, 1.12f) && near(grown.limbs.trunk.hips, .9f) && near(grown.bone, -1.5f) && near(grown.genes().fat, 1.6f) && near(grown.definition, .4f));
+  Genome soft(human());
+  soft.set(GeneId::fat_inner, .8f); soft.set(GeneId::skin_tension, 1.5f);
+  const auto round = express(soft, body);
+  assert(near(round.limbs.inner, .8f) && near(round.genes().tight, 1.5f) && usual.genes().tight == 1 && usual.limbs.inner == 0);
   auto strange = body;
   strange.muscles[0].name = "flight muscle";
   bool refused = false;

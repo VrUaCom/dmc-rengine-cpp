@@ -92,7 +92,11 @@ private:
 };
 
 // The proportions of a body: its limbs, left and right alike. `knee` counts for the thigh only.
-struct Limbs { BoneGene thigh, shank, upper, fore; TrunkGenes trunk{}; };
+struct Limbs {
+  BoneGene thigh, shank, upper, fore;
+  TrunkGenes trunk{};
+  float inner{0};                               // fat around the bowels, 0 to 1: it pushes the wall of the belly out from inside
+};
 class Figure {
 public:
   Figure(const Body& usual, Limbs limbs);
@@ -105,6 +109,8 @@ public:
 private:
   const Body* usual_;                           // must outlive the figure
   Trunk trunk_;
+  float inner_{};
+  Vec bulge(Vec rest) const;                    // way of a point of the wall of the belly, by the fat behind it
   std::vector<Segment> part_;                   // shank, thigh, forearm, upper arm: the far one first
 };
 

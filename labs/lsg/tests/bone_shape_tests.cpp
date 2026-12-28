@@ -122,15 +122,17 @@ int main(int argc, char** argv) {
   const std::vector<std::uint8_t> index(w, w + 4 * n);
   std::vector<float> share(4 * n);
   for (std::size_t i = 0; i < share.size(); ++i) share[i] = static_cast<float>(w[4 * n + i]) / 255;
-  struct Build { const char* name; Limbs limbs; };
-  const std::array<Build, 5> builds{Build{"long and strong", {{1.12f, 1.15f, 1.05f}, {1.1f, 1.15f, 1}, {1.12f, 1.2f, 1}, {1.12f, 1.2f, 1}}}, Build{"short", {{.88f, 1, 1}, {.88f, 1, 1}, {.88f, 1, 1}, {.88f, 1, 1}}},
+  struct Build { const char* name; Limbs limbs; float fat{1}, tight{1}; };
+  const std::array<Build, 7> builds{Build{"long and strong", {{1.12f, 1.15f, 1.05f}, {1.1f, 1.15f, 1}, {1.12f, 1.2f, 1}, {1.12f, 1.2f, 1}}}, Build{"short", {{.88f, 1, 1}, {.88f, 1, 1}, {.88f, 1, 1}, {.88f, 1, 1}}},
                           Build{"thick thigh bones", {{1, 1.5f, 1.1f}, {}, {}, {}}},
-                          Build{"long trunk, wide chest", {{}, {}, {}, {}, {1.12f, 1.12f, 1.12f, 1.15f, 1.12f, 1.1f}}}, Build{"short trunk, wide hips", {{.95f, 1, 1}, {}, {1.05f, 1, 1}, {}, {.88f, .88f, .85f, .88f, .92f, 1.2f}}}};
+                          Build{"long trunk, wide chest", {{}, {}, {}, {}, {1.12f, 1.12f, 1.12f, 1.15f, 1.12f, 1.1f}}}, Build{"short trunk, wide hips", {{.95f, 1, 1}, {}, {1.05f, 1, 1}, {}, {.88f, .88f, .85f, .88f, .92f, 1.2f}}},
+                          Build{"a big belly in loose skin", {{}, {}, {}, {}, {}, 1}, 2, 0}, Build{"taut skin", {{}, {}, {}, {}, {}, .3f}, .5f, 2}};
   // A number after the three files runs one of them alone.
   const std::size_t only = argc > 4 ? static_cast<std::size_t>(std::atoi(argv[4])) : builds.size();
   for (std::size_t which = 0; which < builds.size(); ++which) {
     if (only < builds.size() && which != only) continue;
-    const auto& [name, limbs] = builds[which];
+    const auto& [name, limbs, fat, tight] = builds[which];
+    Genes genes; genes.fat = fat; genes.tight = tight;
     const Figure figure(usual, limbs);
     Solver body(figure.body());
     const auto rest = figure.skin(skin, index, share);
@@ -150,8 +152,8 @@ int main(int argc, char** argv) {
       joints.pose(poses, x);
       body.fold(link, x);
       const auto normals = skin_normals(x, tri);
-      body.solve(poses, Level::full, {}, {}, {}, {&link, x});
-      body.cover(link, x, normals); body.tighten(link, x); body.contact(link, x); body.enclose(link, x);
+      body.solve(poses, Level::full, genes, {}, {}, {&link, x});
+      body.cover(link, x, normals, genes); body.tighten(link, x, genes); body.contact(link, x); body.enclose(link, x);
       for (const float v : x) assert(std::isfinite(v) && std::abs(v) < 4000);
       float now = 0, target = 0;
       for (const auto& a : body.shapes()) { now += a.volume; target += a.target; }
@@ -185,8 +187,8 @@ int main(int argc, char** argv) {
         body.move(breath.at(1));
         body.fold(link, x);
         const auto again = skin_normals(x, tri);
-        body.solve(poses, Level::full, {}, {}, {}, {&link, x});
-        body.cover(link, x, again); body.tighten(link, x); body.contact(link, x); body.enclose(link, x);
+        body.solve(poses, Level::full, genes, {}, {}, {&link, x});
+        body.cover(link, x, again, genes); body.tighten(link, x, genes); body.contact(link, x); body.enclose(link, x);
         body.move({});
         std::printf("%s, a deep breath: diaphragm %.0f mm, outside the skin %d\n", name, static_cast<double>(breath.dome()), outside(body, x, tri));
         assert(outside(body, x, tri) == 0 && breath.dome() > 15 && breath.dome() < 60);

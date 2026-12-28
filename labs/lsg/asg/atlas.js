@@ -109,5 +109,5 @@ export function atlas(v,graph){
   for(let j of graph[i]){avg+=field[j];if(owner[j]!==owner[i])rim++}
   shade[i]=field[i]*.78+.22*avg/(graph[i].length||1)-Math.min(.2,.07*rim)*Math.min(1,field[i]*3)
  }
- return {owner,field,shade,strand,per,overlap,shares:sharing(per,graph)}
+ return {owner,field,shade,strand,per,overlap,graph,shares:sharing(per,graph)}
 }

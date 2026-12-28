@@ -461,10 +461,10 @@ function initDNA(){
  $('useCode').onclick=()=>{const wrong=use($('code').value);$('code').blur();if(wrong)say(wrong,true);else{keep();say('Код застосовано')}}
  for(const b of $('suits').querySelectorAll('button'))b.onclick=()=>{suitMode=b.dataset.suit;try{localStorage.asgSuit=suitMode}catch{}clearShot();runner=null;update();if(walk){paused=false;$('pause').classList.remove('on');run()}}
  // A touch on the body turns the strand to the genes of the bones beneath.
- // In the chapter of the muscles it is the muscle that is found, elsewhere the bone.
+ // In the chapters of muscles and fat it is their group that is found, elsewhere the bone.
  touchBody=i=>{
-  const lift=strand.gene().group==='muscles',share=muscleGroups.map((m,k)=>field.shares[k][i]),most=share.indexOf(Math.max(...share))
-  const g=lift?share[most]>.1&&chain.find(g=>g.id==='m_'+muscleGroups[most][0]):chain.find(g=>g.group===genes.groupOf(weights[i][0].b.scan));if(g)strand.go(g)
+  const kind={muscles:'m_',fat:'f_'}[strand.gene().group],share=muscleGroups.map((m,k)=>field.shares[k][i]),most=share.indexOf(Math.max(...share))
+  const g=kind?share[most]>.1&&chain.find(g=>g.id===kind+muscleGroups[most][0]):chain.find(g=>g.group===genes.groupOf(weights[i][0].b.scan));if(g)strand.go(g)
  }
  for(const box of ['morph','sizes'])$(box).addEventListener('change',keep)
  $('sizeOne').addEventListener('click',keep);$('sizeAll').addEventListener('click',keep)

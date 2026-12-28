@@ -301,7 +301,7 @@ Places Figure::places() const noexcept {
   return {usual.hip + leg, part_[1].apply(usual.knee) + leg, usual.shoulder + arm, part_[3].apply(usual.elbow) + arm};
 }
 
-Figure::Figure(const Body& usual, Limbs limbs) : usual_{&usual}, trunk_{limbs.trunk} {
+Figure::Figure(const Body& usual, Limbs limbs) : usual_{&usual}, trunk_{limbs.trunk}, inner_{std::clamp(limbs.inner, 0.f, 1.f)} {
   const std::array<BoneGene, 4> gene{limbs.shank, limbs.thigh, limbs.fore, limbs.upper};
   for (std::size_t i = 0; i < kPieces.size(); ++i) {
     BoneGene g = gene[i];
@@ -359,7 +359,10 @@ Body Figure::body() const {
   }
   for (auto& m : body.muscles) {
     const float before = way(m);
-    for (auto& p : m.path) p.rest = moved(p.joint, p.rest);
+    for (auto& p : m.path) {
+      if (p.joint == 0 || (p.joint >= kSpine && p.joint < kHead)) p.rest = p.rest + bulge(p.rest);
+      p.rest = moved(p.joint, p.rest);
+    }
     if (norm(m.dome) > 0) m.dome = moved(kChest, m.dome);
     m.volume *= way(m) / std::max(before, 1.f);                    // a longer muscle is as thick as before
   }
@@ -373,10 +376,29 @@ Body Figure::body() const {
   return body;
 }
 
+// Between pelvis and ribs, most in front, none where the skin or a muscle lies on bone.
+Vec Figure::bulge(Vec p) const {
+  if (inner_ <= 0) return {};
+  constexpr float most = 75, axis = -80;
+  const float low = need_bone(usual_->bones, left(Part::ilium)).middle.y - 25, top = need_bone(usual_->bones, left(Part::cartilage, kHumanPlan.cartilages - 1)).middle.y + 40;
+  const float wide = std::hypot(p.x, p.z - axis), angle = std::atan2(p.x, p.z - axis);
+  float way = inner_ * most * fade(low, low + .45f * (top - low), p.y) * (1 - fade(top - .5f * (top - low), top, p.y)) * (1 - fade(.7f, 2.2f, std::abs(angle))) * fade(20, 75, wide);
+  if (way < .01f) return {};
+  float bare = 40;
+  for (const auto& b : usual_->bones) if (b.role.part != Part::chest_wall && std::abs(b.middle.y - p.y) < 220) bare = std::min(bare, b.distance(p));
+  way *= fade(2, 40, bare);
+  return Vec{p.x, 0, p.z - axis} * (way / std::max(1.f, wide));
+}
+
 std::vector<float> Figure::skin(std::span<const float> rest, std::span<const std::uint8_t> index, std::span<const float> weight) const {
   std::vector<float> out(rest.begin(), rest.end());
   for (std::size_t v = 0; 3 * v + 2 < out.size() && 4 * v + 3 < index.size(); ++v) {
     Vec p{out[3 * v], out[3 * v + 1], out[3 * v + 2]};
+    if (inner_ > 0) {
+      float trunk = 0;
+      for (std::size_t k = 4 * v; k < 4 * v + 4; ++k) if (index[k] == 0 || (index[k] >= kSpine && index[k] < kHead)) trunk += weight[k];
+      if (trunk > .01f) p = p + bulge(p) * std::min(1.f, trunk);
+    }
     for (std::size_t i = 0; i < part_.size(); ++i) {
       // The thigh is known by its place, as buttock and groin go over into it; the others by the joints of the skin.
       float mine = 0, arm = 0, right = 0;

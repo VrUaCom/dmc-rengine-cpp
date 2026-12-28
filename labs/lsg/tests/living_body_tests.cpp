@@ -165,6 +165,28 @@ int main(int count, char** arguments) {
     assert(std::abs((thick - normal) / (normal - lean) - 2) < .15);
     assert(lean < .7 * normal && thick > 1.6 * normal);
     genome.set(dna::GeneId::fat_size, 1);
+    // Skin: the tauter it is drawn, the less of it there is over the same body.
+    const auto area = [&](float tension) {
+      genome.set(dna::GeneId::skin_tension, tension);
+      const auto grown = dna::express(genome, leg.body());
+      leg.solve(knee(0), Level::full, grown.genes());
+      auto now = body_skin;
+      leg.cover(link, now, out, grown.genes()); leg.tighten(link, now, grown.genes());
+      double sum = 0;
+      for (std::size_t t = 0; t < body_faces.size(); t += 3) {
+        bool held = true;
+        for (std::size_t k = 0; k < 3; ++k) held = held && link.hold[static_cast<std::size_t>(body_faces[t + k])] > .9f;
+        if (!held) continue;
+        const auto at = [&](std::size_t k, std::size_t c) { return static_cast<double>(now[static_cast<std::size_t>(3 * body_faces[t + k]) + c]); };
+        double u[3], w[3]; for (std::size_t c = 0; c < 3; ++c) { u[c] = at(1, c) - at(0, c); w[c] = at(2, c) - at(0, c); }
+        sum += .5 * std::hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]);
+      }
+      return sum / 100;
+    };
+    const double loose = area(0), usual_area = area(1), taut = area(2);
+    std::fprintf(stderr, "skin: %.0f cm2 loose, %.0f usual, %.0f taut\n", loose, usual_area, taut);
+    assert(taut < .995 * usual_area && usual_area < 1.002 * loose);
+    genome.set(dna::GeneId::skin_tension, 1);
     genome.set(dna::muscles_of(dna::Region::quadriceps), 1.4f);
     fat_over_skin();
     assert(cut("rectus femoris") > 1.25f * front && std::abs(cut("soleus") / calf - 1) < .03f);

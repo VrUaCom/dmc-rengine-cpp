@@ -198,6 +198,7 @@ struct Genes {
   float definition{0};                          // 0: fat hides the relief as at rest; 1: an even layer that shows it
   std::span<const float> muscles{}, fats{};     // per muscle: its size, and the fat over it; empty for 1
   float bone{0};                                // mm added to every bone
+  float tight{1};                               // how strongly the skin is drawn: 0 lies loose, 1 is usual, 2 spans the hollows
 };
 
 // Triangles of a skin, asked from the inside: how far a flat section can grow before it meets them.
