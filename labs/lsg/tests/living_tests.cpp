@@ -166,6 +166,24 @@ int main(int argc, char** argv) {
       for (const auto& p : f.bones) bones.insert(bones.end(), {p.row[0].x, p.row[1].y, p.row[2].z, p.move.x, p.move.y, p.move.z});
       return std::pair(sum, bones);
     };
+    // Arms lifted almost overhead: a muscle pressed on its bone and its neighbours gets thicker, never smaller.
+    {
+      std::vector<Pose> lifted(kRigJoints);
+      for (const int joint : {4, 5, 9, 10}) {
+        const float side = joint < 8 ? 1.f : -1.f, x = side * 164, y = 1390;
+        lifted[static_cast<std::size_t>(joint)] = {{Vec{0, -side, 0}, Vec{side, 0, 0}, Vec{0, 0, 1}}, Vec{x + side * y, y - side * x, 0}};
+      }
+      for (const auto level : {Level::full, Level::reduced}) {
+        const auto f = woken.frame({.joints = lifted, .level = level, .skin = false});
+        for (std::size_t m = 0; m < f.muscles.size(); ++m) {
+          if (!woken.body().muscles[m].name.starts_with("deltoid")) continue;
+          const float share = f.muscles[m].volume / f.muscles[m].target;
+          std::printf("%s, arm up: %.0f %%\n", woken.body().muscles[m].name.c_str(), static_cast<double>(100 * share));
+          assert(share > (level == Level::full ? .93f : .65f) && share < 1.1f);
+          if (woken.body().muscles[m].name.starts_with("deltoid middle")) assert(share > .93f);
+        }
+      }
+    }
     const auto bare = flesh(false), dressed = flesh(true);
     std::printf("muscles: %.0f cm3 bare, %.0f under the skin\n", bare.first / 1000, dressed.first / 1000);
     assert(bare.second == dressed.second && bare.first > .999 * dressed.first && bare.first < 1.03 * dressed.first && flesh(false) == bare);

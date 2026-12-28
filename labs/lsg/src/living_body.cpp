@@ -511,7 +511,7 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
 
   std::array<float, kMaxRays> cosine, sine;
   for (int j = 0; j < d.rays; ++j) { cosine[j] = std::cos(2 * kPi * f(j) / f(d.rays)); sine[j] = std::sin(2 * kPi * f(j) / f(d.rays)); }
-  each(static_cast<int>(shapes_.size()), [&](int index) {
+  const auto swell = [&](int index) {
     const auto m = static_cast<std::size_t>(index);
     if (still(m)) return;
     auto& a = shapes_[m];
@@ -632,6 +632,13 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
       if (i) { const float half = .5f * norm(a.sections[i].centre - a.sections[i - 1].centre); part[i - 1] += half; part[i] += half; }
       want[i] = a.sections[i].area;
     }
+    // The sections were given their areas on the path as the bones draw it. Pushed aside the path is longer or shorter.
+    if (!packing && !rest_[m].radius.empty()) {
+      float now = 0;
+      for (int i = 0; i < d.sections; ++i) now += want[i] * part[i];
+      const float right = std::clamp(a.target / std::max(1.f, now), .6f, 1.5f);
+      for (int i = 0; i < d.sections; ++i) want[i] *= right;
+    }
     const float most = rest_[m].radius.empty() ? 1e9f : 3.f;
     for (int turn = 0; turn < 3; ++turn) {
       float lost = 0, room = 0;
@@ -660,7 +667,38 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
       if (i) a.volume += .5f * (now + previous) * norm(a.sections[i].centre - a.sections[i - 1].centre);
       previous = now;
     }
-  });
+  };
+  each(static_cast<int>(shapes_.size()), swell);
+  // Flesh under pressure presses back. A muscle that did not find its volume counts for more against its neighbours, so the
+  // surface they share moves, and the neighbour flows to where it has room.
+  if (wall_.empty() && !rest_[0].radius.empty())
+    for (int round = 0; round < (level == Level::coarse ? 1 : 2); ++round) {
+      std::vector<char> pressed(all), again(all);
+      for (std::size_t m = 0; m < all; ++m) {
+        auto& a = shapes_[m];
+        if (still(m) || a.volume > (level == Level::coarse ? .9f : .97f) * a.target) continue;
+        pressed[m] = 1;
+        const float more = std::min(1.3f, std::pow(a.target / std::max(1.f, a.volume), .5f));
+        for (auto& q : a.sections) q.size *= more;
+        // Pressed flat on a bone, its middle moves to where the flesh is.
+        if (pinned(body_.muscles[m])) continue;
+        std::array<Vec, 24> to{};
+        for (int i = 1; i < d.sections - 1; ++i) {
+          float sum = 0, x = 0, y = 0;
+          for (int j = 0; j < d.rays; ++j) {
+            const int n = (j + 1) % d.rays;
+            const float r = a.radius[i * d.rays + j], q = a.radius[i * d.rays + n], w = r * q;
+            sum += w; x += w * (r * cosine[j] + q * cosine[n]); y += w * (r * sine[j] + q * sine[n]);
+          }
+          if (sum > 1e-3f) to[i] = (a.sections[i].side * x + a.sections[i].up * y) * (1 / (3 * sum));
+        }
+        for (int i = 1; i < d.sections - 1; ++i) a.sections[i].centre = a.sections[i].centre + (to[i - 1] + to[i] * 2 + to[i + 1]) * .25f;
+      }
+      bounds();
+      for (std::size_t m = 0; m < all; ++m)
+        for (std::size_t o = 0; o < all && !again[m]; ++o) if (pressed[o] && (o == m || !apart(shapes_[m], shapes_[o]))) again[m] = 1;
+      each(static_cast<int>(all), [&](int m) { if (again[static_cast<std::size_t>(m)]) swell(m); });
+    }
   if (level != Level::full) return;
   // What rides on one bone among others of the same bone has nothing to give way to.
   const auto moved = [&](std::size_t m) { return body_.muscles[m].rides && !body_.muscles[m].thin; };
