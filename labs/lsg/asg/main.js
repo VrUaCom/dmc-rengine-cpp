@@ -10,7 +10,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {topology,travel,pathTo,lod,levels,response} from './surface.js'
 import {atlas,muscleGroups} from './atlas.js'
 import {Tissue} from './tissue.js'
-import {types,formGenes,bustVolume,walled} from './form.js'
+import {types,formGenes,bustVolume} from './form.js'
 import {busts} from './busts.js'
 import data from './ada.json'
 import {D,defaults,ranges,load,model,warp,scale,reshape,muscleSize} from './dna.js'
@@ -29,10 +29,9 @@ for(let [x,y,z,c,p] of [[-1,2,2,0xffeee0,2.1],[2,1,-2,0x72dbff,3],[-1,-1,1,0x9da
 const group=()=>{let g=new T.Group();scene.add(g);return g},skeleton=group()
 let focus='all',body,skinGeometry,near,bind,boneList=[],bones={}
 const graph=topology(data.tri,data.v.length/3),field=atlas(data.v,graph),depths=new Float32Array(graph.length)
-// The muscles as they are drawn: on the wall of the chest, under the breasts and not on them.
-const flesh=atlas(walled(data.v,data.v,graph,true),graph),thick=new Float32Array(graph.length)
+const thick=new Float32Array(graph.length),glow=new Float32Array(graph.length)
 const core=solver(data.tri,graph.length)
-let inner=null,innerN=null,basis=null,source=null,probe=null,picking=false,frameLOD=0,steps=0
+let inner=null,basis=null,source=null,probe=null,picking=false,frameLOD=0,steps=0
 try{genes.restore(JSON.parse(localStorage.asgBones01),new Set(scanned({sex:'ada',warp:p=>p,scale:1,thick:1}).map(genes.gene)))}catch{}
 let J=model().J,solid=false,normals
 function put(o,g,m){const obj=new T.Mesh(g,m);o.add(obj);return obj}
@@ -78,13 +77,12 @@ const suit=mat(0x56b6ba),ghost=mat(0xffffff,{transparent:true,opacity:.3,depthWr
 initSkin()
 let xray=false,suitMode='on'
 try{if(['clear','off'].includes(localStorage.asgSuit))suitMode=localStorage.asgSuit}catch{}
-const suited=()=>solid&&layer!==0                     // the muscles wear nothing
+const suited=()=>solid&&layer!==0
 const cloth=suitEdge(data.v,data.J),around=suitTrunk(data.v,data.J),cutTo=suitCut(data.v,D.sex!=='male'),clothShown={value:0}
 skinGeometry.setAttribute('suit',new T.BufferAttribute(cloth,1));sew(suit,clothShown)
 const film=overlay(skinGeometry,cloth,graph);scene.add(film.mesh)
-const facing=p=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(p,3));g.setIndex(skinGeometry.index);g.computeVertexNormals();return g.attributes.normal.array}
 function skin(){
- body.visible=solid;if(!solid)return
+ look();if(!solid)return
  const g=skinGeometry.attributes;g.position.array.set(bind)
  skinGeometry.computeVertexNormals()
  const laid=suitMode==='on'?g.position.array:g.position.array.slice();if(suitMode!=='off')dress(laid,g.normal.array,cloth,around,graph,45,20,cutTo)
@@ -93,17 +91,17 @@ function skin(){
  g.position.needsUpdate=true
  look()
  for(let i=0;i<thick.length;i++)thick[i]=depths[i]+pads.breast[i]          // all that is soft over the muscle
- core.configure(thick,1.15*scale());skinGeometry.computeVertexNormals();rest=g.position.array.slice();N=g.normal.array.slice();inner=bind.map((x,i)=>x-pads.under[i]);innerN=facing(inner);skinGeometry.computeBoundingSphere();suit.roughness=.86-.45*D.tone/100
+ core.configure(thick,1.15*scale());skinGeometry.computeVertexNormals();rest=g.position.array.slice();N=g.normal.array.slice();inner=bind.map((x,i)=>x-pads.lift[i]-N[i]*depths[Math.floor(i/3)]);skinGeometry.computeBoundingSphere();suit.roughness=.86-.45*D.tone/100
 }
 function poseBones(of){
  for(let b of boneList){const m=of(b.scan);if(m)b.obj.matrix.copy(m);else b.obj.matrix.identity();b.obj.matrixWorldNeedsUpdate=true}
 }
 // Body in motion with the skeleton inside: the same bones, moved by the segment matrices of the exercise.
-const seeThrough=()=>solid&&xray&&!($('lab').hidden&&$('dna').hidden)
+const seeThrough=()=>solid&&layer!==0&&xray&&!($('lab').hidden&&$('dna').hidden)
 function look(){
  clothShown.value=suited()&&suitMode==='on'?1:0;film.mesh.visible=suited()&&suitMode==='clear';$('suits').hidden=!suited();$('gap').hidden=suitMode!=='clear'
  for(const b of $('suits').querySelectorAll('button')){const on=b.dataset.suit===suitMode;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)}
- skeleton.visible=seeThrough();body.material=seeThrough()?ghost:suit
+ skeleton.visible=seeThrough();body.visible=solid&&layer!==0;body.material=seeThrough()?ghost:suit
 }
 let moved=false
 function moveBones(){
@@ -207,7 +205,7 @@ function rebuild(rough=false){
   genes.follow(bind,list,form,clinging,graph,data.tri)
  }
  low=Infinity;high=-Infinity;for(let i=1;i<bind.length;i+=3){low=Math.min(low,bind[i]);high=Math.max(high,bind[i])}
- clearShot();recenter();update();if(solid&&layer!==2)run();if(!solid&&!rough)inside.follow()
+ clearShot();recenter();update();if(solid&&layer!==2)run();if(!rough&&(!solid||layer===0))inside.follow()
  try{localStorage.asgDNA02=JSON.stringify(D);localStorage.asgBones01=JSON.stringify(genes.B)}catch{}
 }
 function initDNA(){
@@ -222,7 +220,8 @@ function initDNA(){
  }
  for(let [id,title,a,b] of ranges)slider('morph',id,title,a,b,v=>{D[id]=v;sync()},true)
  $('sex').onchange=()=>{D.sex=$('sex').value;sync();keep()}
- $('base').onclick=()=>{Object.assign(D,defaults);genes.reset();sync();size();keep()}
+ // The stock DNA of the chosen body; the step back brings the changed one again.
+ $('stock').onclick=()=>{Object.assign(D,defaults);genes.reset();sync();size();keep();say('Стокова ДНК. «Назад» поверне попередню.')}
  // Bone genes: a group as a whole, or one bone in it. Paired bones change together.
  const names=new Map();for(const b of list)if(!names.has(genes.gene(b)))names.set(genes.gene(b),b)
  const label=b=>b.name.replace(/ · [ЛП]$/,''),changed=(kind,id)=>genes.B[kind][id]?' ●':''
@@ -295,7 +294,7 @@ function initDNA(){
  }
  for(const box of ['morph','sizes'])$(box).addEventListener('change',keep)
  $('sizeOne').addEventListener('click',keep);$('sizeAll').addEventListener('click',keep)
- window.asgLayers=()=>({skin:Array.from(rest),muscle:Array.from(inner),breast:Array.from(pads.breast),fat:runner?Array.from(runner.fat):null});window.asgShown=()=>Array.from(skinGeometry.attributes.position.array);window.asgBack=()=>{let b=0,d=Infinity;for(let i=0;i<graph.length;i++){const q=Math.hypot(data.v[3*i],data.v[3*i+1]-1260,data.v[3*i+2]+170);if(q<d){d=q;b=i}}return b};window.asgAnatomy=inside.report;window.asgStrand={bustCodes,chain,code,use,go:id=>strand.go(chain.find(g=>g.id===id),true),gene:()=>strand.gene().id,read:id=>read(chain.find(g=>g.id===id)),height:()=>high-low}
+ window.asgLayers=()=>({breast:Array.from(pads.breast),fat:runner?Array.from(runner.fat):null,shown:body.visible});window.asgAnatomy=inside.report;window.asgStrand={bustCodes,chain,code,use,go:id=>strand.go(chain.find(g=>g.id===id),true),gene:()=>strand.gene().id,read:id=>read(chain.find(g=>g.id===id)),height:()=>high-low}
  size();keep()
  $('genes').onclick=()=>view('dna');$('inspect').onclick=()=>{if(solid)view('map')}
  $('test').onclick=()=>{view('dna');panel('lab');paint();angleView(.86);exercise('walk')}
@@ -335,7 +334,7 @@ function ensureTissue(){
 /** The body is jerked aside, up or forward and stands still again: the bones stay in place, the tissue feels it. */
 function nudge(way){clearShot();ensureTissue();if(!walk)tissue.reset();shake={way,time:clock};shift=[0,0,0];paused=false;$('pause').classList.remove('on');run()}
 let mode='idle',phase=0,tempo=1,tension=0,runner=null,angleIndex=0,anchor5=null,route5=null,samples=[]
-let pads={under:new Float32Array(3*graph.length),breast:new Float32Array(graph.length),glute:new Float32Array(graph.length),hold:new Float32Array(graph.length)}
+let pads={lift:new Float32Array(3*graph.length),breast:new Float32Array(graph.length),glute:new Float32Array(graph.length),hold:new Float32Array(graph.length)}
 const seat=group()
 seat.visible=false
 function ensureRig(){
@@ -450,18 +449,19 @@ function step(now){
  let max=0
  let colors=skinGeometry.attributes.color
  if(baseColors)colors.array.set(baseColors)
+ glow.fill(0)
  for(let i=0;i<rest.length;i+=3){
-  let x=rest[i],y=rest[i+1],z=rest[i+2],a=0,w=0
+  let a=0,w=0
   let j=i/3
   if(waves){
    if(highlight){
     const delay=t-basis[layer===0?0:1].dist[j]/(layer===0?780:630)
     if(delay>=0&&delay<.105){
-     let glow=1-delay/.105
-     colors.setXYZ(j,1,.32+glow*.52,.06)
+     let shine=1-delay/.105
+     colors.setXYZ(j,1,.32+shine*.52,.06);glow[j]=shine
     }
    }
-   a=through*waves[0].at(j)*(.67+.33*flesh.shade[j])/(1+.24*Math.min(1,meat[j]/31))
+   a=through*waves[0].at(j)*(.67+.33*Math.min(1,meat[j]/30))/(1+.24*Math.min(1,meat[j]/31))
   }
   if(walk){
    const q=active[runner.which[j]]
@@ -469,7 +469,7 @@ function step(now){
     const foot=runner.feet[e.leg],d=foot.dist[j],age=clock-e.time
     if(d>age*1100)continue
     w+=foot.gain[j]*ripple(d,age,e.force,runner.bulk[j],q)
-    if(highlight&&age-d/1100<.08)colors.setXYZ(j,1,.62,.09)
+    if(highlight&&age-d/1100<.08){colors.setXYZ(j,1,.62,.09);glow[j]=.7}
    }
    w/=Math.sqrt(density)
   }
@@ -481,16 +481,15 @@ function step(now){
   const m=core.solve(frameLOD)
   $('solver').innerHTML='<strong>'+m.engine+' · '+m.passes+' ітер.</strong>'+row('Макс. похибка об’єму · шар від 2 мм',m.after===null?'немає ділянок':(m.before*100).toFixed(1)+' → '+(m.after*100).toFixed(1)+'%')+row('Мін. проміжок',m.gap.toFixed(2)+' мм')+row('Контактні корекції',m.contacts)
  }
- const [from,out]=ground()
  for(let i=0;i<rest.length;i+=3){
   const j=i/3
-  let a=core.x[i+layer]
+  let a=core.x[i+layer],seen=core.x[i+(layer||2)]                  // the skin moves on, seen or not: it is what the ball meets
   if(Math.abs(a)>Math.abs(disp[layer]))disp=[core.x[i],core.x[i+1],core.x[i+2]]
   max=Math.max(max,Math.abs(a))
-  if(layer===1)a-=1.15*scale()
+  if(layer===1)seen-=1.15*scale()
   // Along the skin the layers slide over each other: the deeper, the less.
-  const o=wobble,n=o?o[i]*dirs[i]+o[i+1]*dirs[i+1]+o[i+2]*dirs[i+2]:0,part=layer===2?1:layer===1?.9:.3*damped(j)
-  for(let h=0;h<3;h++)pos.array[i+h]=from[i+h]+a*out[i+h]+(o?part*(o[i+h]-n*dirs[i+h]):0)
+  const o=wobble,n=o?o[i]*dirs[i]+o[i+1]*dirs[i+1]+o[i+2]*dirs[i+2]:0,part=layer===1?.9:1
+  for(let h=0;h<3;h++)pos.array[i+h]=base[i+h]+seen*dirs[i+h]+(o?part*(o[i+h]-n*dirs[i+h]):0)
  }
  colors.needsUpdate=true;steps=waves?waves[0].count()+waves[1].count():0;peak=Math.max(peak,max)
  pos.needsUpdate=true;skinGeometry.computeVertexNormals();skinGeometry.computeBoundingSphere()
@@ -500,7 +499,8 @@ function step(now){
  if(!$('lab').hidden)plot5(state)
  $('hud').textContent='Δ '+max.toFixed(1)+' мм　 пік '+peak.toFixed(1)+' мм'
  $('report').innerHTML=['М’яз','Жир','Шкіра'].map((v,i)=>row(v+' · у хвилі',disp[i].toFixed(1)+' мм')).join('')
- moveBones();render();if(hit||shake||(wobble&&tissue.moving>1.5)||(walk&&mode!=="chair"))raf=requestAnimationFrame(step)
+ moveBones();if(layer===0){flex(active);inside.wave(core.x,dirs,glow)}
+ render();if(hit||shake||(wobble&&tissue.moving>1.5)||(walk&&mode!=="chair"))raf=requestAnimationFrame(step)
 }
 function seeBones(on){xray=on;$('xray').checked=$('xrayDNA').checked=on;for(const b of boneList)b.obj.material=tint(b);look();moveBones();render()}
 function initLab(){
@@ -510,7 +510,7 @@ function initLab(){
  $('probe').onclick=()=>{picking=!picking;$('probe').textContent=picking?'Торкніться другої точки на тілі':'Виміряти шлях до другої точки'}
 
  $('front').onchange=()=>{highlight=$('front').checked;run()}
- $('shell').onchange=()=>{layer=+$('shell').value;look();paint();if(!walk)drawLayer();else if(paused){const p=skinGeometry.attributes.position,[from,out]=ground();for(let i=0;i<rest.length;i++)p.array[i]=from[i]+out[i]*(core.x[3*Math.floor(i/3)+layer]-(layer===1?1.15*scale():0));p.needsUpdate=true;skinGeometry.computeVertexNormals();render()};samples=[];if(probe!==null)trace();run()}
+ $('shell').onchange=()=>{layer=+$('shell').value;if(layer!==0)inside.close();look();paint();if(!walk)drawLayer();else if(paused){if(layer===0)flex();const p=skinGeometry.attributes.position;for(let i=0;i<rest.length;i++)p.array[i]=runner.out[i]+runner.nor[i]*(core.x[3*Math.floor(i/3)+(layer||2)]-(layer===1?1.15*scale():0));p.needsUpdate=true;skinGeometry.computeVertexNormals();render()};samples=[];if(probe!==null)trace();run()}
 
  for(let [i,b] of balls.entries())button('balls',b[0]+ ' '+b[1],()=>{hit=null;ballDesign(i);run();render()})
  ballDesign(0);clearShot()
@@ -541,39 +541,19 @@ function showLOD(){
  frameLOD=lod(ratio)
  $('lod').hidden=!solid;$('lod').innerHTML='LOD '+frameLOD+' · '+['детально','огляд','далеко'][frameLOD]+(solid&&!$('lab').hidden?'<br>до '+levels[frameLOD].hz+' Гц'+(steps?' · '+steps+' обч.':''):'')
 }
-// The surface that is shown, before the waves: the skin, or the muscles beneath it; at rest or as the body moves.
-let moved0=null,moved1=null
-function ground(){
- if(layer!==0)return walk?[runner.out,runner.nor]:[rest,N]
- if(!walk)return [inner,innerN]
- if(moved0?.length!==inner.length){moved0=new Float32Array(inner.length);moved1=new Float32Array(inner.length)}
- runner.carry(inner,innerN,moved0,moved1);return [moved0,moved1]
-}
+// The muscles of the engine in the pose of the exercise.
+function flex(active=[tension,tension]){inside.act({mode:walk?mode:'idle',moment:phase,tempo,tension:50+45*Math.max(...active),skin:bind})}
 function drawLayer(){
  if(!solid||!rest)return
+ if(layer===0)flex()
  let p=skinGeometry.attributes.position
- for(let i=0;i<rest.length;i++)p.array[i]=layer===0?inner[i]:rest[i]-N[i]*(layer===1?1.15*scale():0)
+ for(let i=0;i<rest.length;i++)p.array[i]=rest[i]-N[i]*(layer===1?1.15*scale():0)
  p.needsUpdate=true;skinGeometry.computeVertexNormals();skinGeometry.computeBoundingSphere();render()
 }
 function paint(){
  suit.vertexColors=true;suit.color.set(0xffffff);suit.needsUpdate=true
- if(layer!==0){
-  let g=skinGeometry.attributes.color,c=new T.Color(layer===2?0x56b6ba:0xe4ba65)
-  for(let i=0;i<g.count;i++)g.setXYZ(i,c.r,c.g,c.b)
-  baseColors=g.array.slice();g.needsUpdate=true;return
- }
- let g=skinGeometry.attributes.color,c=new T.Color()
- for(let i=0;i<graph.length;i++){
-  const k=flesh.owner[i],t=Math.min(1,flesh.shade[i])
-  let boundary=0
-  for(let j of graph[i])if(flesh.owner[j]!==k)boundary++
-  c.setHSL(.99+.018*(k%5),.56+.16*t,.23+.24*t+.038*flesh.strand[i]+.038*(k%5))
-  if(boundary)c.lerp(new T.Color(0xd9b0a0),Math.min(.5,.12*boundary))
-  if(t<.11)c.lerp(new T.Color(0x9c4a44),Math.min(1,(.11-t)*7))         // thin muscle and fascia, not skin
-  g.setXYZ(i,c.r,c.g,c.b)
- }
- // The points of the skin lie closer together on a breast; the muscle under it has no trace of that.
- for(let pass=0;pass<12;pass++){const was=g.array.slice();for(let i=0;i<graph.length;i++)if(pads.breast[i]>4)for(let k=0;k<3;k++){let q=0;for(const j of graph[i])q+=was[3*j+k];g.array[3*i+k]=q/graph[i].length}}
+ const g=skinGeometry.attributes.color,c=new T.Color(layer===1?0xe4ba65:0x56b6ba)
+ for(let i=0;i<g.count;i++)g.setXYZ(i,c.r,c.g,c.b)
  baseColors=g.array.slice();g.needsUpdate=true
 }
 function trace(){

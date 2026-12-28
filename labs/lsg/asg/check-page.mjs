@@ -49,10 +49,16 @@ async function visit(width,height){
  await open();assert.equal(await code(),child,'kept after a restart')
  const cost=await ask(async()=>{const bar=document.getElementById('geneBar'),gaps=[];let last=performance.now(),on=true;const tick=()=>{const t=performance.now();gaps.push(t-last);last=t;if(on)requestAnimationFrame(tick)};requestAnimationFrame(tick);for(let i=0;i<40;i++){bar.value=150+i;bar.oninput();await new Promise(r=>setTimeout(r,40))}on=false;bar.onchange();return [gaps.length,1000*gaps.length/gaps.reduce((a,b)=>a+b)]})
  for(const id of ['#test','#inspect','#genes'])await page.click(id),await page.waitForTimeout(700)
- // Physics: the layer of the muscles has no breasts, at rest and in motion, and the breast counts as soft tissue.
- await page.click('#test');await page.waitForTimeout(500);const depth=()=>ask(()=>{const p=asgLayers(),x=asgShown(),out=[];p.breast.forEach((b,i)=>{if(b>45)out.push(x[3*i+2])});return Math.max(...out)-x[3*asgBack()+2]})
- await page.selectOption('#exercise','idle');await page.waitForTimeout(300);const whole=await depth();await page.selectOption('#shell','0');await page.waitForTimeout(400);const lean=await depth();assert(whole-lean>40,'flat chest '+whole+' '+lean)
- await page.selectOption('#exercise','bounce');await page.waitForTimeout(900);assert(Math.abs(await depth()-lean)<25,'flat while it moves');assert(await ask(()=>{const l=asgLayers();return l.fat.some((f,i)=>l.breast[i]>45&&f>45)}));await page.selectOption('#shell','2');await page.selectOption('#exercise','idle');await page.click('#genes')
+ // Physics: the layer of the muscles is the muscles of the engine; they go with the exercise and the blow of a ball.
+ const acts=()=>ask(()=>asgAnatomy());await page.click('#test');await page.waitForTimeout(300);await page.selectOption('#shell','0')
+ await page.waitForFunction(()=>asgAnatomy().tied,null,{timeout:40000});let a=await acts();assert.equal(a.visible,732);assert(a.acting&&a.shown);assert(!await ask(()=>asgLayers().shown),'no skin over them');assert(a.off<45,'muscles lie under the skin '+a.off)
+ await page.selectOption('#exercise','squat');const p0=(await acts()).points;await page.waitForTimeout(2500);const p1=(await acts()).points;assert(p1.some((x,i)=>Math.abs(x-p0[i])>10),'they move')
+ await page.selectOption('#exercise','idle');await page.waitForTimeout(500);{const c=await page.locator('#view canvas').first().boundingBox();await page.mouse.click(c.x+c.width*.5,c.y+c.height*.33)}
+ assert(await page.isEnabled('#throw'),'a target on the muscles');await page.click('#throw');await page.waitForFunction(()=>asgAnatomy().moved>.5,null,{timeout:15000,polling:30})
+ assert(await ask(()=>{const l=asgLayers();return l.fat.some((f,i)=>l.breast[i]>45&&f>45)}),'the breast is soft tissue')
+ await page.selectOption('#shell','2');assert(await ask(()=>asgLayers().shown&&!asgAnatomy().shown));await page.click('#genes')
+ // Everything back to the stock DNA, and that can be taken back.
+ {await page.click('#mutate');await page.waitForTimeout(400);const mine=await code();assert.notEqual(mine,usual);await page.click('#stock');await page.waitForTimeout(400);assert.equal(await code(),usual);await page.click('#undo');await page.waitForTimeout(400);assert.equal(await code(),mine)}
  // The bodies of the engine: all muscles, one of them with its bones, a pose, and the DNA of the page.
  const body=()=>ask(()=>asgAnatomy()),settled=()=>page.waitForFunction(()=>asgAnatomy().state==='ready'&&asgAnatomy().still&&asgAnatomy().level===14,null,{timeout:40000})
  assert.equal(await ask(()=>document.querySelectorAll('[id]').length-new Set([...document.querySelectorAll('[id]')].map(e=>e.id)).size),0,'every id is one')

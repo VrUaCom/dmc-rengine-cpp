@@ -8,9 +8,9 @@ let rig=null
 const usual=()=>rig??=makeRig(n=>ada.J[n],1,landmarks(skeleton({sex:'ada',warp:p=>p,scale:1,thick:1})))
 export const JOINTS=70
 /** mode and moment (0..1) of an exercise, or for mode 'idle' both arms: out to the side and bent, in degrees. */
-export function stance({mode='idle',moment=0,arm=0,bend=0}={}){
+export function stance({mode='idle',moment=0,tempo=1,arm=0,bend=0}={}){
  const r=usual();let mats
- if(mode!=='idle')mats=pose(r,mode,moment,1).mats
+ if(mode!=='idle')mats=pose(r,mode,moment,tempo).mats
  else{
   if(!arm&&!bend)return null
   mats=Array.from({length:JOINTS},()=>new Matrix4());const rad=Math.PI/180

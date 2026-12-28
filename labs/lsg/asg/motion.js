@@ -183,20 +183,6 @@ export function prepare(rig,canonical,rest,normals,graph,depths,meat,mass){
   st.prev=y;st.velocity=vel
   return spring(st,dt,accel*.32,activation)
  }
- let last=null
- /** Moves another surface of the same points, such as the muscles under the skin, with the body of the last picture. */
- function carry(points,way,to,toWay){
-  for(let j=0;j<n;j++){
-   const i=3*j,x=points[i],y=points[i+1],z=points[i+2],p=way[i],q=way[i+1],r=way[i+2];let ox=0,oy=0,oz=0,nx=0,ny=0,nz=0
-   for(let h=4*j;h<4*j+4;h++){
-    const w=weight[h];if(!w)break
-    const e=last[index[h]]
-    ox+=w*(e[0]*x+e[4]*y+e[8]*z+e[12]);oy+=w*(e[1]*x+e[5]*y+e[9]*z+e[13]);oz+=w*(e[2]*x+e[6]*y+e[10]*z+e[14])
-    nx+=w*(e[0]*p+e[4]*q+e[8]*r);ny+=w*(e[1]*p+e[5]*q+e[9]*r);nz+=w*(e[2]*p+e[6]*q+e[10]*r)
-   }
-   const l=Math.hypot(nx,ny,nz)||1;to[i]=ox;to[i+1]=oy;to[i+2]=oz;toWay[i]=nx/l;toWay[i+1]=ny/l;toWay[i+2]=nz/l
-  }
- }
  function animate(mode,prev,phase,dt,tempo,tension,clock){
   const p=pose(rig,mode,phase,tempo)
   let response=[0,0],arm=[0,0],active=p.forces.map(v=>clip(tension+v*.78))
@@ -211,7 +197,7 @@ export function prepare(rig,canonical,rest,normals,graph,depths,meat,mass){
    events.push({leg:e.leg,time:clock-(phase-e.p)*dt/(phase-prev),force});count++
   }
   events=events.filter(e=>clock-e.time<1.38)
-  const m=last=p.mats.map(v=>v.elements)
+  const m=p.mats.map(v=>v.elements)
   for(let j=0;j<n;j++){
    const i=3*j,x=rest[i],y=rest[i+1],z=rest[i+2],p0=normals[i],p1=normals[i+1],p2=normals[i+2]
    let ox=0,oy=0,oz=0,nx=0,ny=0,nz=0
@@ -227,7 +213,7 @@ export function prepare(rig,canonical,rest,normals,graph,depths,meat,mass){
   }
   return {p,active,arm,response,events,count,clock}
  }
- return {rig,part,animate,carry,feet,out,nor,bulk,muscle,fat,which,tissue,heels,index,weight}
+ return {rig,part,animate,feet,out,nor,bulk,muscle,fat,which,tissue,heels,index,weight}
 }
 export const rate=m=>modes[m][1]/(gait.includes(m)?120:60)
 export function transmission({dist,prev},bulk){

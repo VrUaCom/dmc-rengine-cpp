@@ -31,7 +31,7 @@ export function living(scan,{say,body,show}){
   busy=false;pump()
  }
  async function open(){
-  if(engine)return
+  if(engine){await follow();return}
   say('load');engine=hire(scan)
   try{await engine.call('wake');genes=await engine.call('geneNames');await anew();ready=true;made='';await follow();pump()}catch(e){engine.end();engine=null;words(e)}
  }

@@ -21,15 +21,19 @@ export function anatomy({scene,changed,named}){
  const flesh=new T.Mesh(new T.BufferGeometry(),new T.MeshStandardMaterial({vertexColors:true,roughness:.55,metalness:.03,side:T.DoubleSide}));flesh.frustumCulled=false;group.add(flesh)
  let list=[],boneNames=[],frame=null,owner=null,state='',why='',since=0,muscle=-1,bone=-1,zone='all',only=false,shown=null,view=null,timer=0,playing=false,last=0,floor=0
  const layers={muscles:true,bones:true}
+ // For «Фізика»: the exercise, and which point of the skin lies over every point of the muscles, for each level of detail.
+ let drive=null,tying=false,tie=null,plainColor=null,lit=false,last3=null;const ties=new Map()
  const pose={mode:'idle',moment:0,arm:0,bend:0,breath:0,tension:50}
  const body=living(scan,{say(s,words=''){if(s!==state)since=Date.now();state=s;why=words;speak();if(s==='ready'||s==='pack')look()},body:born,show:draw})
 
  function speak(){
   const missing=unknown(),gone=Math.round((Date.now()-since)/1000)
   $('engineSay').textContent=(state==='load'?'Завантажую кістки й м’язи…':state==='pack'?'Перераховую м’язи під вашу ДНК, '+gone+' с. Поки видно попереднє тіло.':state==='fail'?'Рушій зупинився: '+why:state==='ready'?list.length+' м’язів, їхніх пучків і зв’язок, '+boneNames.filter(n=>!sheet(n)).length+' кісток, хрящів і зубів. Усе з формул, за вашою ДНК.':'')+(missing.length&&state!=='load'?' Рушій ще не вміє: '+missing.join(', ')+'.':'')
+  $('shellSay').textContent=drive?$('engineSay').textContent:''
   clearTimeout(speak.next);if(state==='pack'&&group.visible)speak.next=setTimeout(speak,1000)
  }
  function born(names,meshes){
+  ties.clear();tie=null;tying=false
   const keptMuscle=list[muscle]?.name,keptBone=boneNames[bone]
   list=names.muscles;boneNames=names.bones;frame=null
   for(const m of bones.children)m.geometry.dispose();bones.clear();floor=Infinity
@@ -73,23 +77,54 @@ export function anatomy({scene,changed,named}){
     c.toArray(color,3*(m*each+i))
    }
   }
-  flesh.geometry.setAttribute('color',new T.BufferAttribute(color,3))
+  plainColor=color.slice();lit=false;flesh.geometry.setAttribute('color',new T.BufferAttribute(color,3))
+ }
+ // The nearest point of the skin, both at rest: the waves of the skin's model reach the muscles this way.
+ function fasten(f){
+  const p=f.points,s=drive.skin,n=p.length/3,k=scale(),low=group.position.y,cell=30,grid=new Map(),at=new Uint32Array(n),part=new Float32Array(n),key=(x,y,z)=>(x+500)*1e6+(y+500)*1e3+z+500
+  for(let i=0;i<s.length;i+=3){const c=key(Math.floor(s[i]/cell),Math.floor(s[i+1]/cell),Math.floor(s[i+2]/cell)),b=grid.get(c);if(b)b.push(i/3);else grid.set(c,[i/3])}
+  for(let i=0;i<n;i++){
+   const x=p[3*i]*k,y=p[3*i+1]*k+low,z=p[3*i+2]*k,a=Math.floor(x/cell),b=Math.floor(y/cell),c=Math.floor(z/cell);let best=Infinity,id=0
+   for(let r=1;r<=4&&best>((r-1)*cell)**2;r++)for(let u=-r;u<=r;u++)for(let v=-r;v<=r;v++)for(let w=-r;w<=r;w++){
+    if(r>1&&Math.max(Math.abs(u),Math.abs(v),Math.abs(w))<r)continue
+    for(const j of grid.get(key(a+u,b+v,c+w))??[]){const d=(s[3*j]-x)**2+(s[3*j+1]-y)**2+(s[3*j+2]-z)**2;if(d<best){best=d;id=j}}
+   }
+   at[i]=id;part[i]=best===Infinity?0:Math.exp(-Math.sqrt(best)/60)     // what lies deep moves less
+  }
+  return {at,part}
+ }
+ function sway(){
+  if(!drive||!frame||!tie||!last3)return
+  const [ways,out,glow]=last3,g=flesh.geometry,to=g.attributes.position,from=frame.points,k=scale(),{at,part}=tie
+  for(let i=0;i<at.length;i++){const j=at[i],a=ways[3*j]*part[i]/k;for(let h=0;h<3;h++)to.array[3*i+h]=from[3*i+h]+a*out[3*j+h]}
+  to.needsUpdate=true;g.computeVertexNormals()
+  const now=glow.some(x=>x>0),color=g.attributes.color;if(!now&&!lit)return
+  lit=now;color.array.set(plainColor)
+  if(now)for(let i=0;i<at.length;i++){const w=glow[at[i]];if(w){color.array[3*i]+=w*(HOT.r-color.array[3*i]);color.array[3*i+1]+=w*(HOT.g-color.array[3*i+1]);color.array[3*i+2]+=w*(HOT.b-color.array[3*i+2])}}
+  color.needsUpdate=true
  }
  function draw(f,asked){
+  if(asked.tie){tying=false;if(drive){dress();ties.set(asked.level,fasten(f));ask(asked.level)}else ask(1);return}
   const fresh=!frame||frame.sections!==f.sections||frame.rays!==f.rays||frame.points.length!==f.points.length;frame=f
   if(fresh){flesh.geometry.dispose();flesh.geometry=new T.BufferGeometry()}
-  flesh.geometry.setAttribute('position',new T.BufferAttribute(f.points,3));if(fresh){weave();dye()}
-  flesh.geometry.computeVertexNormals();flesh.geometry.boundingSphere=null
+  tie=drive?ties.get(asked.level):null
+  flesh.geometry.setAttribute('position',new T.BufferAttribute(drive?f.points.slice():f.points,3));if(fresh){weave();dye()}
+  if(tie&&last3)sway();else flesh.geometry.computeVertexNormals()
+  flesh.geometry.boundingSphere=null
   bones.children.forEach((m,i)=>{const p=f.places,o=12*i;m.matrix.set(p[o],p[o+1],p[o+2],p[o+3],p[o+4],p[o+5],p[o+6],p[o+7],p[o+8],p[o+9],p[o+10],p[o+11],0,0,0,1);m.matrixWorldNeedsUpdate=true})
   tell();dress()
-  if(playing&&group.visible){const now=performance.now(),dt=Math.min(.4,(now-last)/1000);last=now;pose.moment=(pose.moment+dt*rate(pose.mode)*.5)%1;$('moment').value=100*pose.moment;$('momentout').value=Math.round(100*pose.moment)+'%';ask(2)}
+  if(playing&&!drive&&group.visible){const now=performance.now(),dt=Math.min(.4,(now-last)/1000);last=now;pose.moment=(pose.moment+dt*rate(pose.mode)*.5)%1;$('moment').value=100*pose.moment;$('momentout').value=Math.round(100*pose.moment)+'%';ask(2)}
   else if(asked.level===2)timer=setTimeout(()=>{timer=0;ask(1)},160)
  }
  function ask(level){
-  clearTimeout(timer);timer=0;if(!group.visible)return
+  clearTimeout(timer);timer=0;if(!group.visible||tying)return
+  if(drive){
+   if(!ties.has(level)){tying=true;body.ask({tie:true,level});return}
+   body.ask({pose:stance(drive),tension:drive.tension/100,level});return
+  }
   body.ask({pose:stance(pose),depth:pose.breath/100,effort:pose.breath/100,tension:pose.tension/100,level,skin:false})
  }
- const look=()=>ask(playing?2:1),drag=()=>ask(2)
+ const look=()=>ask(playing&&!drive?2:1),drag=()=>ask(2)
  function dress(){
   const k=scale();group.scale.setScalar(k);group.position.y=-(Number.isFinite(floor)?floor:0)*k
   flesh.visible=layers.muscles;bones.visible=layers.bones;for(const m of bones.children)m.material=m.userData.bone===bone?hot:plain
@@ -130,11 +165,20 @@ export function anatomy({scene,changed,named}){
   group,
   /** What a view shows: groups of muscles, or all of them, or bones alone. */
   open({groups=null,muscles=true}={}){
+   drive=last3=null
    shown=groups;zone='all';only=false;muscle=bone=-1;layers.muscles=muscles;layers.bones=true;group.visible=true
    view=groups;$('zone').value=groups?'view':'all';if(list.length)fill();if(frame){weave();dye()}tell();dress();speak();body.open();look()
   },
-  close(){group.visible=false;playing=false;bar();clearTimeout(timer);body.pause()},
+  close(){drive=last3=null;tying=false;ties.clear();$('shellSay').textContent='';group.visible=false;playing=false;bar();clearTimeout(timer);body.pause()},
   follow(){if(group.visible)body.follow()},
+  /** «Фізика»: all muscles in the pose of an exercise. skin: the skin at rest. */
+  act(o){
+   const first=!drive,other=first||drive.skin!==o.skin;drive=o;if(other&&!first){ties.clear();tie=null}
+   if(first){playing=false;bar();shown=view=null;zone='all';only=false;muscle=bone=-1;layers.muscles=layers.bones=group.visible=true;if(list.length)fill();if(frame){weave();dye()}dress();speak();body.open()}
+   ask(2)
+  },
+  /** ways: three numbers for each point of the skin, the first is how far the muscle under it moves along `out`; glow: 0..1. */
+  wave(ways,out,glow){last3=[ways,out,glow];sway()},
   touch(ray){
    const hits=[];if(flesh.visible&&frame)hits.push(...ray.intersectObject(flesh,false).slice(0,1));if(bones.visible)hits.push(...ray.intersectObjects(bones.children.filter(m=>m.visible),false).slice(0,1))
    const h=hits.sort((a,b)=>a.distance-b.distance)[0];if(!h)return
@@ -149,6 +193,6 @@ export function anatomy({scene,changed,named}){
    b.geometry.computeBoundingSphere();return {text:title(boneNames[bone]),at:group.localToWorld(b.geometry.boundingSphere.center.clone().applyMatrix4(b.matrix))}
   },
   /** For the checks. */
-  report:()=>({state,still:!body.busy&&!timer&&!playing,why,muscles:list.length,bones:boneNames.length,muscle:list[muscle]?.name,bone:boneNames[bone],length:frame?.lengths[muscle],volume:frame?.volumes[muscle],level:frame?.sections,visible:owner?.length,points:frame?Array.from(frame.points.subarray(0,3000)):[],place:frame?Array.from(frame.places):[]})
+  report:()=>({acting:!!drive,shown:group.visible,tied:!!tie,moved:tie?flesh.geometry.attributes.position.array.reduce((m,x,i)=>Math.max(m,Math.abs(x-frame.points[i])),0):0,lit,off:tie?tie.part.reduce((s,x)=>s-60*Math.log(x||1e-9),0)/tie.part.length:0,state,still:!body.busy&&!timer&&!playing,why,muscles:list.length,bones:boneNames.length,muscle:list[muscle]?.name,bone:boneNames[bone],length:frame?.lengths[muscle],volume:frame?.volumes[muscle],level:frame?.sections,visible:owner?.length,points:frame?Array.from(frame.points.subarray(0,3000)):[],place:frame?Array.from(frame.places):[]})
  }
 }
