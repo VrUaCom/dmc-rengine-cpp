@@ -9,12 +9,13 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {topology,travel,pathTo,lod,levels,response} from './surface.js'
 import {atlas,groups,muscleGroups} from './atlas.js'
 import {Tissue} from './tissue.js'
-import {types,formGenes} from './form.js'
+import {types,formGenes,bustVolume} from './form.js'
+import {busts} from './busts.js'
 import data from './ada.json'
 import {D,defaults,ranges,load,model,warp,scale,reshape,muscleSize} from './dna.js'
 import {chain,chapters,read,write,encode,decode,apply,mutate,isDefault} from './code.js'
 import {helix,colour} from './helix.js'
-import {suitEdge,suitTrunk,dress,sew,overlay,mannequin} from './wear.js'
+import {suitEdge,suitTrunk,suitCut,dress,sew,overlay,mannequin} from './wear.js'
 const $=s=>document.getElementById(s),host=$('view'),V=(...v)=>new T.Vector3(...v),P=a=>V(...a),pi=Math.PI,rad=pi/180,{sin,cos}=Math
 import {renderer} from './cpu.js'
 const r=renderer()
@@ -150,7 +151,7 @@ const shell=body.material, suit=mat(0x56b6ba),ghost=mat(0xffffff,{transparent:tr
 let xray=false,suitMode='on'
 try{if(['clear','off'].includes(localStorage.asgSuit))suitMode=localStorage.asgSuit}catch{}
 const suited=()=>solid&&focus!=='map'
-const cloth=suitEdge(data.v,data.J),around=suitTrunk(data.v,data.J),clothShown={value:0}
+const cloth=suitEdge(data.v,data.J),around=suitTrunk(data.v,data.J),cutTo=suitCut(data.v,D.sex!=='male'),clothShown={value:0}
 skinGeometry.setAttribute('suit',new T.BufferAttribute(cloth,1));sew(suit,clothShown)
 const film=overlay(skinGeometry,cloth,graph);scene.add(film.mesh)
 function skin(){
@@ -169,7 +170,7 @@ function skin(){
  }
  if(suited()){
   skinGeometry.computeVertexNormals()
-  const laid=suitMode==='on'?g.position.array:g.position.array.slice();if(suitMode!=='off')dress(laid,g.normal.array,cloth,around,graph)
+  const laid=suitMode==='on'?g.position.array:g.position.array.slice();if(suitMode!=='off')dress(laid,g.normal.array,cloth,around,graph,45,20,cutTo)
   if(suitMode!=='on')mannequin(g.position.array,g.normal.array,cloth,graph)
   if(suitMode==='clear'){skinGeometry.computeVertexNormals();const {out,press}=film.take(laid);$('gap').textContent=`відходить до ${Math.round(out)} мм, притискає до ${Math.round(press)} мм`}
  }
@@ -435,7 +436,8 @@ function initDNA(){
  $('sizeAll').onclick=()=>{genes.reset();size();sync()}
  $('toGene').onclick=()=>{const b=bones[selected].scan;family=genes.groupOf(b);gene=genes.gene(b);size();view('dna');seeBones(true);$('boneSliders').open=true;$('family').scrollIntoView()}
  // The strand. Every settled change is kept as its code, so a step back is just the code before it.
- let strand=null;const past=[]
+ let seed=1;try{seed=+localStorage.asgBusts||1}catch{}
+ let strand=null,ready=busts(seed);const past=[]
  const code=()=>encode(names.keys())
  function show(){
   if(!strand)return
@@ -444,7 +446,8 @@ function initDNA(){
   const kinds=types[g.group],female=D.sex!=='male'||g.group!=='breast'
   if($('types').dataset.of!==g.group){$('types').dataset.of=g.group;$('types').replaceChildren();for(const [name,set] of kinds??[]){const b=button('types',name,()=>{for(const [id,,,,def,,group] of formGenes)if(group===g.group)D[id]=set[id]??def;sync();keep()});b.genes=set}}
   $('types').hidden=!kinds;for(const b of $('types').children)b.classList.toggle('on',formGenes.every(([id,,,,def,,group])=>group!==g.group||D[id]===(b.genes[id]??def)))
-  $('push').hidden=!['muscles','fat','skin','breast','glutes','physics'].includes(g.group);$('formSay').textContent=female?'':'Ці гени діють лише на жіночій основі тіла'
+  $('busts').hidden=g.group!=='breast'||!female;$('bust').value=ready.findIndex(b=>Object.entries(b.genes).every(([id,v])=>D[id]===v))
+  $('push').hidden=!['muscles','fat','skin','breast','glutes','physics'].includes(g.group);$('formSay').textContent=female?g.group==='breast'?'Одна грудь: '+bustVolume(D)+' см³':'':'Ці гени діють лише на жіночій основі тіла'
   for(const b of $('chapters').children){const on=b.dataset.id===g.group;if(on&&!b.classList.contains('on'))$('chapters').scrollTo({left:b.offsetLeft-$('chapters').offsetLeft-60,behavior:'smooth'});b.classList.toggle('on',on)}
   if(document.activeElement!==$('code'))$('code').value=code().replace(/(.{4})/g,'$1 ').trim()
   $('undo').disabled=past.length<2;strand.draw()
@@ -459,6 +462,13 @@ function initDNA(){
   show();if(xray)render()
  }})
  for(const [id,name] of chapters){const b=button('chapters',name,()=>strand.go(chain.find(g=>g.group===id)));b.dataset.id=id;b.style.setProperty('--hue',colour({group:id},62))}
+ // Ready ones, always shown in the suit.
+ const listed=()=>$('bust').replaceChildren(new Option('Своя форма',-1),...ready.map((b,i)=>new Option(i+1+'. '+b.name,i)))
+ const bust=i=>{const b=ready[(i+ready.length)%ready.length];Object.assign(D,b.genes);if(suitMode!=='on'){suitMode='on';try{localStorage.asgSuit='on'}catch{}}sync();keep()}
+ const bustCodes=()=>{const now={...D},out=ready.map((b,i)=>{Object.assign(D,b.genes);return i+1+'. '+b.name+'\n'+code()});Object.assign(D,now);return out.join('\n\n')}
+ listed();$('bustNew').onclick=()=>{seed=1+Math.floor(Math.random()*1e9);ready=busts(seed);try{localStorage.asgBusts=seed}catch{}listed();bust(0)}
+ $('bust').onchange=()=>+$('bust').value<0?show():bust(+$('bust').value);$('bustNext').onclick=()=>bust(+$('bust').value+1);$('bustBack').onclick=()=>bust(Math.max(0,+$('bust').value)-1)
+ $('bustAll').onclick=async()=>{try{await navigator.clipboard.writeText(bustCodes());say('50 кодів скопійовано')}catch{$('code').value=bustCodes();$('code').focus();$('code').select();say('Коди виділено, скопіюйте їх')}}
  for(const b of $('push').querySelectorAll('button'))b.onclick=()=>nudge(b.dataset.way.split(',').map(Number))
  $('geneBar').oninput=()=>put(strand.gene(),+$('geneBar').value,false);$('geneBar').onchange=()=>put(strand.gene(),+$('geneBar').value,true)
  $('plainGene').onclick=()=>put(strand.gene(),strand.gene().def,true)
@@ -476,7 +486,7 @@ function initDNA(){
  }
  for(const box of ['morph','sizes'])$(box).addEventListener('change',keep)
  $('sizeOne').addEventListener('click',keep);$('sizeAll').addEventListener('click',keep)
- window.asgStrand={chain,code,use,go:id=>strand.go(chain.find(g=>g.id===id),true),gene:()=>strand.gene().id,read:id=>read(chain.find(g=>g.id===id)),height:()=>high-low}
+ window.asgStrand={bustCodes,chain,code,use,go:id=>strand.go(chain.find(g=>g.id===id),true),gene:()=>strand.gene().id,read:id=>read(chain.find(g=>g.id===id)),height:()=>high-low}
  size();keep()
  $('bundles').onclick=()=>{view('all');S.muscles=true;update();$('title').textContent='М’язові пучки';$('sub').textContent='МОДЕЛЬ ПРИВ’ЯЗОК'}
  $('genes').onclick=()=>view('dna');$('inspect').onclick=()=>{if(solid&&focus!=='map')view('all');panel(false)}

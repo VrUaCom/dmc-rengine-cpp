@@ -50,7 +50,38 @@ function span(position,ids,edge,trunk,graph){
  }
 }
 /** Puts the points under the suit where the cloth is: around the trunk first, then as a film over the hollows, then evened without loss of volume. */
-export function dress(position,normal,edge,trunk,graph,taut=45,even=20){
+export function dress(position,normal,edge,trunk,graph,taut=45,even=20,shape=null){
+ // Where the cloth is cut to a form (shape, 0..1) it lies closer to that form: evened, but not spanned from side to side.
+ // Below what stands out furthest it hangs free.
+ const near=shape&&position.slice();if(near)mannequin(near,normal,edge,graph)
+ cover(position,normal,edge,trunk,graph,taut,even)
+ if(!near)return
+ const top=[0,1].map(side=>{let best=-1;for(let i=0;i<shape.length;i++)if(shape[i]>.3&&near[3*i]<0===!side&&(best<0||near[3*i+2]>near[3*best+2]))best=i;return near[3*best+1]??0})
+ let close=shape.map((s,i)=>s*clip(edge[i]/30)*clip((near[3*i+1]-top[near[3*i]<0?0:1]+15)/50))
+ for(let pass=0;pass<8;pass++)close=close.map((c,i)=>{if(!shape[i])return 0;let s=0;for(const j of graph[i])s+=close[j];return .5*c+.5*s/graph[i].length})
+ for(let i=0;i<edge.length;i++){const k=close[i];if(k>0)for(let a=3*i;a<3*i+3;a++)position[a]+=k*(near[a]-position[a])}
+ cover(position,normal,edge,null,graph,0,12)
+ iron(position,shape,edge,graph)
+}
+/** Cloth under tension has no creases: where the ways to the neighbours are bent sharply back it is drawn even, only there. */
+function iron(position,shape,edge,graph){
+ const ids=[];edge.forEach((d,i)=>{if(d>0&&shape[i]>0)ids.push(i)})
+ const bent=new Float32Array(edge.length),next=new Float32Array(3*ids.length)
+ for(let pass=0;pass<80;pass++){
+  const now=new Float32Array(edge.length);let any=false
+  for(const i of ids){
+   // The mean of the neighbours lies far from a point only where the cloth is folded over.
+   let x=0,y=0,z=0,l=0;for(const j of graph[i]){const a=position[3*j]-position[3*i],b=position[3*j+1]-position[3*i+1],c=position[3*j+2]-position[3*i+2];x+=a;y+=b;z+=c;l+=Math.hypot(a,b,c)}
+   if(Math.hypot(x,y,z)>.2*l){now[i]=1;any=true}
+  }
+  if(!any&&pass>0)break
+  for(let ring=0;ring<2;ring++){const was=now.slice();for(const i of ids)if(!was[i])for(const j of graph[i])if(was[j])now[i]=Math.max(now[i],was[j]*.6)}
+  for(const i of ids)bent[i]=Math.max(.8*bent[i],now[i])
+  ids.forEach((i,n)=>{for(let a=0;a<3;a++){let s=0;for(const j of graph[i])s+=position[3*j+a];next[3*n+a]=position[3*i+a]+.7*bent[i]*(s/graph[i].length-position[3*i+a])}})
+  ids.forEach((i,n)=>{for(let a=0;a<3;a++)position[3*i+a]=next[3*n+a]})
+ }
+}
+function cover(position,normal,edge,trunk,graph,taut,even){
  const ids=[];edge.forEach((d,i)=>{if(d>0)ids.push(i)})
  if(trunk)span(position,ids,edge,trunk,graph)
  const next=new Float32Array(3*ids.length)
@@ -73,7 +104,7 @@ export function mannequin(position,normal,edge,graph){
  edge.forEach((d,i)=>{if(d>0)ids.push(i)})
  const l=ids.map(wide),usual=l.slice().sort((a,b)=>a-b)[l.length>>1],fine=ids.map((i,n)=>[i,clip(3.2-5*l[n]/usual)*clip(edge[i]/15)]).filter(f=>f[1]>0)
  for(let pass=0;pass<150;pass++)for(const [i,k] of fine)for(let a=0;a<3;a++){let s=0;for(const j of graph[i])s+=position[3*j+a];position[3*i+a]+=k*(s/graph[i].length-position[3*i+a])}
- dress(position,normal,edge,null,graph,0,60)
+ cover(position,normal,edge,null,graph,0,60)
 }
 /** Draws the suit in the pixel, so that its edge is a clean line and not a blur over a triangle. */
 export function sew(material,show){
@@ -121,3 +152,5 @@ export function overlay(body,edge,graph){
    place.needsUpdate=true;geometry.computeVertexNormals()
   }}
 }
+/** How far the cloth is cut to the chest: a little more than half over the breasts, nothing elsewhere. */
+export const suitCut=(v,female)=>Float32Array.from({length:v.length/3},(_,i)=>{const x=Math.abs(v[3*i]),y=v[3*i+1];return female&&v[3*i+2]>-60?.6*clip((y-1140)/90)*clip((1420-y)/70)*clip((215-x)/40):0})

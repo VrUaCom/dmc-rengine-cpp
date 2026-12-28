@@ -1,7 +1,7 @@
 import male from './male.json'
 import ada from './ada.json'
 import {muscleGroups} from './atlas.js'
-import {forms,formGenes} from './form.js'
+import {busted,forms,formGenes} from './form.js'
 export const ranges=[
  ['height','Зріст',145,210,171,' см'],
  ['pelvis','Ширина таза',80,125,100,'%'],
@@ -113,13 +113,24 @@ function drape(p,normals,atlas,tissue,hold,tri,src){
  unfold(p,along,way,tri,60,src)
  for(let i=0;i<3*n;i++)p[i]+=along[i]*way[Math.floor(i/3)]
 }
+function normalsOf(p,tri){
+ const N=new Float32Array(p.length)
+ for(let f=0;f<tri.length;f+=3){
+  const a=3*tri[f],b=3*tri[f+1],c=3*tri[f+2],x=p[b]-p[a],y=p[b+1]-p[a+1],z=p[b+2]-p[a+2],u=p[c]-p[a],v=p[c+1]-p[a+1],w=p[c+2]-p[a+2],q=[y*w-z*v,z*u-x*w,x*v-y*u]
+  for(const i of [a,b,c])for(let k=0;k<3;k++)N[i+k]+=q[k]
+ }
+ for(let i=0;i<N.length;i+=3){const l=Math.hypot(N[i],N[i+1],N[i+2])||1;for(let k=0;k<3;k++)N[i+k]/=l}
+ return N
+}
 export function reshape(bind,normals,atlas,layerDepth){
- const {v:src,tri}=model(),gains=new Float32Array(src.length/3),size=muscleSize(atlas),fats=fatUnder(atlas),soft=new Float32Array(src.length/3),hold=new Float32Array(src.length/3)
+ const {v:src,tri}=model(),female=D.sex!=='male',{aim,breast}=busted(D,src,ada.v,atlas.graph,female,tri),anew=aim.some((x,i)=>x!==src[i])
+ if(anew)normals=normalsOf(aim,tri)
+ const gains=new Float32Array(src.length/3),size=muscleSize(atlas),fats=fatUnder(atlas),soft=new Float32Array(src.length/3),hold=new Float32Array(src.length/3)
  // A muscle of twice the volume is as long as before, so it is thicker by the root of two.
  const thicker=muscleGroups.map(([id,,mm])=>mm*(Math.sqrt(D.muscle*D['m_'+id])/100-Math.sqrt(D.muscle/100)))
  for(let i=0;i<src.length;i+=3){
   let x=src[i],y=src[i+1],z=src[i+2],u=Math.abs(x)
-  let p=warp([x,y,z]),arm=smooth(160,226,u)*smooth(790,945,y),leg=1-smooth(790,960,y)
+  let p=warp([aim[i],aim[i+1],aim[i+2]]),arm=smooth(160,226,u)*smooth(790,945,y),leg=1-smooth(790,960,y)
   let mask=smooth(85,240,y)*(1-smooth(1380,1510,y))*(1-arm*smooth(365,462,u))
   let bulk=D.muscle/100-1
   let belly=bell(y,1040,155)*(1-arm),chest=bell(y,1300,81)*(1-arm)
@@ -141,11 +152,11 @@ export function reshape(bind,normals,atlas,layerDepth){
   gains[i/3]=gain*scale()
   for(let j=0;j<3;j++)bind[i+j]=p[j]
  }
- unfold(bind,normals,gains,tri)
+ unfold(bind,normals,gains,tri,60,anew?aim:null)
  for(let i=0;i<src.length;i++)bind[i]+=normals[i]*gains[Math.floor(i/3)]
  // Places of attachment and forms: ways of their own, not along the normals.
- const form=forms(D,src,ada.v,atlas.graph,D.sex!=='male',normals),one=new Float32Array(src.length/3).fill(scale())
- if(form.way.some(x=>x)){unfold(bind,form.way,one,tri,90,src);for(let i=0;i<src.length;i++)bind[i]+=form.way[i]*one[Math.floor(i/3)]}
- drape(bind,normals,atlas,soft,hold,tri,src)
- return {hold,breast:form.breast.map(x=>x*scale()),glute:form.glute.map(x=>x*scale())}
+ const form=forms(D,src,ada.v,atlas.graph,female,normals),one=new Float32Array(src.length/3).fill(scale())
+ if(form.way.some(x=>x)){unfold(bind,form.way,one,tri,90,aim);for(let i=0;i<src.length;i++)bind[i]+=form.way[i]*one[Math.floor(i/3)]}
+ drape(bind,normals,atlas,soft,hold,tri,aim)
+ return {hold,aim,breast:breast.map(x=>x*scale()),glute:form.glute.map(x=>x*scale())}
 }

@@ -35,6 +35,11 @@ async function visit(width,height){
  for(const [title,id] of [['Жир','fat'],['Шкіра','tight']]){await page.click(`#chapters button:text-is("${title}")`);await page.waitForTimeout(1200);assert.equal(await gene(),id);const before=await read(id);await drag(30,0);assert(await read(id)>before);await page.click('#plainGene')}
  // A type sets its genes together; a push aside shakes the more fat the more, and the picture comes to rest.
  await page.click('#chapters button:text-is("Сідниці")');await page.waitForTimeout(1200);await page.click('#types button:text-is("Круглі")');await page.waitForTimeout(300);assert.equal(await read('g_depth'),128);await page.click('#types button:text-is("Звичайні")');await page.waitForTimeout(300);assert.equal(await read('g_depth'),100)
+ // Ready breasts: each sets its genes and puts the suit on; all fifty codes are whole and different.
+ await page.click('[data-suit=off]');await page.click('#chapters button:text-is("Жіночі груди")');await page.waitForTimeout(1200);await page.selectOption('#bust','12');await page.waitForTimeout(500);assert.equal(await page.getAttribute('[data-suit=on]','aria-pressed'),'true')
+ await page.click('#bustNext');await page.waitForTimeout(400);assert.equal(await page.inputValue('#bust'),'13');const ready=(await ask(()=>asgStrand.bustCodes())).split('\n\n').map(t=>t.split('\n')[1]);assert.equal(new Set(ready).size,50);assert.equal(ready[13],await code())
+ await page.click('#bustNew');await page.waitForTimeout(400);assert.equal(await page.inputValue('#bust'),'0');assert((await ask(()=>asgStrand.bustCodes())).split('\n\n').every((t,i)=>!t.includes(ready[i])),'fifty new ones')
+ await page.fill('#code',usual);await page.click('#useCode');await page.waitForTimeout(400);assert.equal(await code(),usual)
  const push=async fat=>{await page.click('#chapters button:text-is("Жир")');await page.waitForTimeout(1200);await page.fill('#geneBar',String(fat));await page.waitForTimeout(700);await page.click('#push button:text-is("Поштовх убік")');await page.waitForTimeout(1500);return +(await page.textContent('#pushSay')).match(/\d+/)[0]}
  const little=await push(5),much=await push(90);assert(little>0&&much>1.3*little,'push '+little+' '+much);await page.click('#plainGene')
  await page.click('#mutate');await page.waitForTimeout(400);const child=await code();assert.notEqual(child,usual)
