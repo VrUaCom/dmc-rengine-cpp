@@ -1468,7 +1468,80 @@ Skin Solver::bind(std::span<const float> skin, std::span<const int> tri, float r
     out.even.swap(next);
   }
   attach(out);
+  // The way from every vertex to its bone, and the muscles on it.
+  constexpr float step = 5, deepest = 80;
+  std::vector<std::vector<Skin::Flesh>> found(static_cast<std::size_t>(n));
+  out.round.assign(n, 100);
+  each((n + 127) / 128, [&](int c) {
+    std::vector<int> close, bones;
+    for (int v = c * 128; v < std::min(n, (c + 1) * 128); ++v) {
+      if (out.hold[v] <= 0) continue;
+      const Vec p{skin[3 * v], skin[3 * v + 1], skin[3 * v + 2]};
+      Vec in{};
+      for (int e = out.first[v]; e < out.first[v + 1]; ++e) { const int o = 3 * out.edges[e]; in = in - Vec{out.normal[o], out.normal[o + 1], out.normal[o + 2]}; }
+      in = unit(in);
+      const Vec end = p + in * deepest;
+      close.clear(); bones.clear();
+      for (int m = 0; m < muscles; ++m) {
+        const auto& a = shapes_[m];
+        if (std::max(p.x, end.x) > a.low.x && std::min(p.x, end.x) < a.high.x && std::max(p.y, end.y) > a.low.y && std::min(p.y, end.y) < a.high.y && std::max(p.z, end.z) > a.low.z && std::min(p.z, end.z) < a.high.z) close.push_back(m);
+      }
+      for (int b = 0; b < static_cast<int>(body_.bones.size()); ++b) if (bone_clearance(b, p) < deepest) bones.push_back(b);
+      for (float t = 2; t < deepest; t += step) {
+        const Vec q = p + in * t;
+        const auto wall = std::ranges::find_if(bones, [&](int b) { return bone_clearance(b, q) < 2 && bone_distance(b, q) < 2; });
+        if (wall != bones.end()) {
+          const auto part = body_.bones[*wall].role.part;
+          if (part == Part::femur || part == Part::humerus || part == Part::tibia || part == Part::fibula || part == Part::radius || part == Part::ulna) out.round[v] = t + 12;
+          break;
+        }
+        int best = -1; float near = 1.5f;
+        for (const int m : close) if (const float d = muscle_distance(m, q); d < near) { near = d; best = m; }
+        if (best < 0) continue;
+        auto& list = found[static_cast<std::size_t>(v)];
+        const auto same = std::ranges::find(list, static_cast<std::int16_t>(best), &Skin::Flesh::muscle);
+        if (same != list.end()) same->thick += step; else list.push_back({static_cast<std::int16_t>(best), step});
+      }
+    }
+  });
+  out.flesh_first.assign(1, 0);
+  for (const auto& list : found) { out.flesh.insert(out.flesh.end(), list.begin(), list.end()); out.flesh_first.push_back(static_cast<int>(out.flesh.size())); }
   return out;
+}
+
+void Solver::make_room(const Skin& skin, std::span<float> x, const Genes& genes) const {
+  const auto size = [&](int m) { return genes.muscle * (m < static_cast<int>(genes.muscles.size()) ? genes.muscles[m] : 1.f); };
+  const int n = static_cast<int>(skin.hold.size());
+  std::vector<float> more(n), next;
+  float most = 0;
+  for (int v = 0; v < n; ++v) {
+    float extra = 0;
+    for (int k = skin.flesh_first[v]; k < skin.flesh_first[v + 1]; ++k) extra += skin.flesh[k].thick * (size(skin.flesh[k].muscle) - 1);
+    if (extra <= 0) continue;
+    const float r = skin.round[v];                                   // the same area in a ring around the bone
+    more[v] = (std::sqrt(r * r + 2 * extra * std::max(.5f * r, r - .5f * extra)) - r) * skin.hold[v] * (1 - skin.cleft[v]);
+    most = std::max(most, more[v]);
+  }
+  if (most < .5f) return;
+  next = more;
+  for (int turn = 0; turn < 10; ++turn) {
+    for (int v = 0; v < n; ++v) {
+      const int from = skin.first[v], to = skin.first[v + 1];
+      if (skin.hold[v] <= 0 || from == to) continue;
+      float sum = 0;
+      for (int e = from; e < to; ++e) sum += more[skin.edges[e]];
+      next[v] = .4f * more[v] + .6f * sum / f(to - from);
+    }
+    more.swap(next);
+  }
+  const auto normals = skin_normals(x, skin.triangles);
+  std::vector<Vec> way(n);
+  for (int v = 0; v < n; ++v) {
+    Vec sum{normals[3 * v], normals[3 * v + 1], normals[3 * v + 2]};
+    for (int e = skin.first[v]; e < skin.first[v + 1]; ++e) { const int o = 3 * skin.edges[e]; sum = sum + Vec{normals[o], normals[o + 1], normals[o + 2]}; }
+    way[v] = unit(sum) * std::min(more[v], 60.f);
+  }
+  for (int v = 0; v < n; ++v) { x[3 * v] += way[v].x; x[3 * v + 1] += way[v].y; x[3 * v + 2] += way[v].z; }
 }
 
 float Solver::tension_at(const Skin& skin, int v) const noexcept {

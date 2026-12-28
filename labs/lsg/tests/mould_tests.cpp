@@ -99,6 +99,24 @@ int main(int argc, char** argv) {
   std::printf("skin over the raised arm: %.1f mm from the bone at the nearest\n", static_cast<double>(close));
   assert(close > 4);
 
+  // Much larger muscles find their volume, and the body grows by it: the skin makes room for them.
+  {
+    const auto body_volume = [&](Living& one) { const auto g = one.frame({.level = Level::reduced}); return inside_volume(std::vector<float>(g.skin.begin(), g.skin.end()), tri) / 1000; };
+    const auto before = body_volume(living);
+    dna::Genome strong(dna::human());
+    strong.set(dna::GeneId::muscle_size, 1.6f);
+    living.change(strong);
+    const auto after = body_volume(living);
+    const auto g = living.frame({.level = Level::reduced});
+    float got = 0, target = 0;
+    for (const auto& m : g.muscles) { got += std::min(m.volume, m.target); target += m.target; }
+    const auto flesh = static_cast<double>(target / 1.6f * .6f / 1000);
+    std::printf("muscles of 1.6: %.0f %% of their volume, the body larger by %.0f of %.0f cm3\n", 100 * static_cast<double>(got / target), static_cast<double>(after - before), flesh);
+    assert(got > .88f * target && static_cast<double>(after - before) > .7 * flesh);
+    assert(muscle_outside(living.solver(), std::vector<float>(g.skin.begin(), g.skin.end()), tri) == 0);
+    living.change(dna::Genome(dna::human()));
+  }
+
   // A saved body wakes as it was, and only on its own stock.
   const auto saved = living.save();
   assert(refused([&] { (void)wake(woman, saved); }));

@@ -166,6 +166,9 @@ struct Skin {                                   // links of skin vertices to wha
   std::vector<float> cleft;                     // 1 where skin faces skin across a narrow gap
   std::vector<float> sheet;                     // thickness of the deep fascia here, mm
   std::vector<float> meat;                      // thickness of the muscle below
+  struct Flesh { std::int16_t muscle; float thick; };   // what lies between a vertex and the bone below it, mm
+  std::vector<int> flesh_first; std::vector<Flesh> flesh;
+  std::vector<float> round;                     // radius of the body here, as flesh around its bone: great on the trunk
   std::vector<float> depth, speed;              // of the soft tissue without a muscle
   std::vector<float> depot;                     // how strongly the fat here follows the fat of the whole body
   std::vector<float> length;                    // of each edge at rest
@@ -282,6 +285,8 @@ public:
   Skin bind(std::span<const float> skin, std::span<const int> triangles, float reach = 45) const;
   // Stretches already posed skin over the muscles, with the layer of fat between them. A loose muscle
   // hides under the fat, a hard one shows.
+  // Larger muscles need a larger room: the skin steps back before they look for their place inside it.
+  void make_room(const Skin&, std::span<float> skin, const Genes&) const;
   void cover(const Skin&, std::span<float> skin, std::span<const float> normals, Genes genes = {}) const;
 
   // Skin is a stretched sheet that slides over the fascia. Where a bend stretches it, it draws skin from around,

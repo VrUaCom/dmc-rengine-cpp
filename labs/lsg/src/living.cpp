@@ -82,6 +82,7 @@ int dress(Solver& solver, const Skin& link, std::span<const Pose> poses, std::ve
   if (how.level == Level::skinning) return 0;
   const bool moving = how.dt > 0;
   if (moving && how.flow) how.flow->start(x, how.dt);
+  solver.make_room(link, x, how.genes);                              // larger muscles need a larger room
   solver.fold(link, x, how.level);                                   // the two walls of a fold meet halfway
   if (!how.skin) { solver.solve(poses, how.level, how.genes, how.tension, how.solids, {&link, x}); return 0; }
   const auto normals = skin_normals(x, link.triangles);
