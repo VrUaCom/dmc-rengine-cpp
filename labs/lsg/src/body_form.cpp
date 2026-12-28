@@ -46,7 +46,7 @@ Vec form_way(const Form& form, Vec p) noexcept {
 
 void hold_chest(Body& body, const ChestHold& gene) {
   if (gene == ChestHold{}) return;
-  const Places usual;
+  const Places& usual = body.at;
   const float dx = usual.elbow.x - usual.shoulder.x, dy = usual.elbow.y - usual.shoulder.y, dz = usual.elbow.z - usual.shoulder.z, arm = gene.arm / std::sqrt(dx * dx + dy * dy + dz * dz);
   const auto cover = [&](Vec p) {                                   // mm to the nearest bone of the chest
     float d = 1e9f;

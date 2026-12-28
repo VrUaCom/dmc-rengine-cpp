@@ -69,6 +69,14 @@ Stock::Stock(Scan scan, const dna::Species& species) : scan_(std::move(scan)), s
   check(scan_);
   usual_ = whole_body(scan_.bones);
 }
+Stock::Stock(const Stock& from, const Mould& mould, std::string_view body, float fat) : species_(from.species_), mark_(mould.mark()) {
+  if (from.mark_) throw std::invalid_argument("stock: a mould is made for the scan itself");
+  scan_ = {{}, numbers<float>(body, "v"), from.scan_.triangles, from.scan_.index, from.scan_.weight, fat};
+  if (scan_.skin.size() != from.scan_.skin.size()) refuse("the two bodies have other skins");
+  for (std::size_t i = 2; i < scan_.skin.size(); i += 3) scan_.skin[i] += mould.away();
+  check(scan_);
+  usual_ = moulded(from.usual_, mould, from.scan_.skin, scan_.skin);
+}
 
 int dress(Solver& solver, const Skin& link, std::span<const Pose> poses, std::vector<float>& x, const Dress& how) {
   if (how.level == Level::skinning) return 0;
@@ -122,7 +130,8 @@ struct Living::Self {
     if (packed.empty()) solver.pack(std::vector<Pose>(kBodyJoints), rest, scan.triangles, scan.fat);
     else solver.unpack(packed, std::vector<Pose>(kBodyJoints), rest, scan.triangles, scan.fat);
     auto link = solver.bind(rest, scan.triangles);
-    auto joints = whole_body_skin(rest, scan.triangles, scan.index, scan.weight, figure ? figure->places() : Places{}, scan.skin);
+    auto joints = whole_body_skin(rest, scan.triangles, scan.index, scan.weight, figure ? figure->places() : stock.usual().at, scan.skin, stock.usual().at);
+    whole_body_flesh(joints, solver.body());
     return std::make_unique<Grown>(std::move(figure), std::move(solver), std::move(rest), std::move(joints), std::move(link));
   }
   void forget() noexcept { flow = {}; inertia.reset(); }
@@ -149,7 +158,7 @@ struct Reader {
   float real() { const float v = std::bit_cast<float>(whole()); if (!(std::abs(v) < 1e5f)) refuse("the saved body has something that is not a number"); return v; }
   std::int32_t small() { std::uint32_t n = 0; for (int shift = 0; shift < 32; shift += 7) { const auto b = one(); n |= static_cast<std::uint32_t>(b & 127) << shift; if (b < 128) break; } return static_cast<std::int32_t>(n >> 1 ^ (~(n & 1) + 1)); }
 };
-std::uint32_t sum_of(std::span<const std::uint8_t> bytes) { std::uint32_t h = 2166136261u; for (const auto b : bytes) h = (h ^ b) * 16777619u; return h; }
+std::uint32_t sum_of(std::span<const std::uint8_t> bytes, std::uint32_t mark) { std::uint32_t h = 2166136261u ^ mark; for (const auto b : bytes) h = (h ^ b) * 16777619u; return h; }
 constexpr std::size_t kAround = 24, kRadii = 24 * kAround;           // see Packed
 }  // namespace
 
@@ -171,14 +180,14 @@ std::vector<std::uint8_t> Living::save() const {
       last[i % kAround] = now;
     }
   }
-  w.whole(sum_of(w.out));
+  w.whole(sum_of(w.out, self_->stock->mark()));
   return std::move(w.out);
 }
 
 Living wake(std::shared_ptr<const Stock> stock, std::span<const std::uint8_t> saved, Solver::Each each) {
   if (!stock) throw std::invalid_argument("wake: no stock");
   if (saved.size() < 16 || saved[0] != 'L' || saved[1] != 'S' || saved[2] != 'P' || saved[3] != '1') refuse("not a saved body");
-  if (Reader{saved.last(4)}.whole() != sum_of(saved.first(saved.size() - 4))) refuse("the saved body is damaged");
+  if (Reader{saved.last(4)}.whole() != sum_of(saved.first(saved.size() - 4), stock->mark())) refuse("the saved body is damaged, or of another stock");
   Reader in{saved.subspan(4, saved.size() - 8)};
   const std::size_t letters = in.whole();
   if (letters > in.in.size()) refuse("the saved body is cut short");
@@ -253,7 +262,7 @@ Frame Living::frame(const Motion& motion) {
   if (!motion.tension.empty() && motion.tension.size() != muscles) throw std::invalid_argument("frame: tension of other muscles");
   if (!std::isfinite(motion.dt)) throw std::invalid_argument("frame: time without an end");
 
-  s.poses = whole_body_poses(motion.joints.empty() ? std::vector<Pose>(kRigJoints) : std::vector<Pose>(motion.joints.begin(), motion.joints.end()));
+  s.poses = whole_body_poses(motion.joints.empty() ? std::vector<Pose>(kRigJoints) : std::vector<Pose>(motion.joints.begin(), motion.joints.end()), s.stock->usual().at);
   if (g.figure) g.figure->repose(s.poses);
   s.skin.resize(g.rest.size());
   s.tension.assign(motion.tension.begin(), motion.tension.end());

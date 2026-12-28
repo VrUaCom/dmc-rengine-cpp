@@ -1,6 +1,7 @@
 #pragma once
 #include "rengine/lsg/joint_skin.hpp"
 #include "rengine/lsg/living_genome.hpp"
+#include "rengine/lsg/mould.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -29,14 +30,19 @@ Scan read_scan(std::string_view body, std::span<const std::uint8_t> bones, std::
 class Stock {
 public:
   explicit Stock(Scan scan, const dna::Species& species = dna::human());
+  // Another body of the same plan, as the usual man after the usual woman. body: json with "v", vertex for vertex as in `from`;
+  // it is moved forwards by mould.away(), and so must be the joints of every pose. fat: mm under this skin.
+  Stock(const Stock& from, const Mould& mould, std::string_view body, float fat);
   const Scan& scan() const noexcept { return scan_; }
   const Body& usual() const noexcept { return usual_; }
   const dna::Species& species() const noexcept { return *species_; }
+  std::uint32_t mark() const noexcept { return mark_; }  // 0, or that of the mould: a saved body wakes only on its own stock
 
 private:
   Scan scan_;
   Body usual_;
   const dna::Species* species_;
+  std::uint32_t mark_{};
 };
 
 struct Breathing { float depth{}, effort{}; };  // as in Breath: how full the lungs are, and whether they fill

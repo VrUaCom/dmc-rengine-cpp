@@ -299,8 +299,8 @@ Body whole_body(std::span<const Bone> skeleton) {
     m.rides = m.volume <= 3000 && std::ranges::all_of(m.path, [&](const Point& p) { return p.joint == from || p.joint == to; }) &&
               (from == to || (from >= kSpine && from <= kHead && to >= kSpine && to <= kHead));
   }
-  body.hinges.push_back({b, kUpper, {164, 1390, -88}, {.674f, -.738f, .012f}, 95});
-  body.hinges.push_back({kUpper, kFore, {332, 1206, -85}, {.674f, -.738f, .012f}, 80});
+  body.hinges.push_back({b, kUpper, body.at.shoulder, {.674f, -.738f, .012f}, 95});
+  body.hinges.push_back({kUpper, kFore, body.at.elbow, {.674f, -.738f, .012f}, 80});
   body.calm.push_back({{95, 895, -180}, 120, .85f});               // the buttock lies under thick fat
   body.fine.push_back({{150, 1350, -90}, 90, 12});
   body.depots = {{{55, 1010, 30}, 110, 1.45f}, {{130, 1060, -70}, 80, 1.35f}, {{150, 930, -90}, 90, 1.25f}, {{95, 895, -190}, 100, 1.2f}, {{120, 760, -60}, 130, 1.15f},
@@ -358,7 +358,7 @@ Body whole_body(std::span<const Bone> skeleton) {
   return body;
 }
 
-JointSkin whole_body_skin(std::span<const float> rest, std::span<const int> tri, std::span<const std::uint8_t> index, std::span<const float> weight, const Places& at, std::span<const float> usual) {
+JointSkin whole_body_skin(std::span<const float> rest, std::span<const int> tri, std::span<const std::uint8_t> index, std::span<const float> weight, const Places& at, std::span<const float> usual, const Places& before) {
   if (usual.empty()) usual = rest;
   if (usual.size() != rest.size()) throw std::invalid_argument("whole body: the usual skin has another size");
   constexpr int hand = kHand, toes = kToes;                       // sixteen joints for each hand, one for the toes of each foot
@@ -381,11 +381,12 @@ JointSkin whole_body_skin(std::span<const float> rest, std::span<const int> tri,
   // Skin over the shoulder blade and the collar bone goes with them as far as it lies on them.
   std::vector<std::uint8_t> joint(index.begin(), index.end()); std::vector<float> share(weight.begin(), weight.end());
   const auto fade = [](float x) { x = std::clamp(x, 0.f, 1.f); return x * x * (3 - 2 * x); };
+  const Vec flat = (before.corner + before.tip) * .5f + Vec{-12, 4, 0};
   for (std::size_t v = 0; v + 2 < rest.size() && 4 * v / 3 + 3 < joint.size(); v += 3) {
     const Vec p{std::abs(usual[v]), usual[v + 1], usual[v + 2]};
-    const float dx = (p.x - 126) / 90, dy = (p.y - 1345) / 115;
-    const float back = .9f * fade(1.25f * (1 - std::sqrt(dx * dx + dy * dy)) + .1f) * fade((-35 - p.z) / 55);
-    const Vec root{16, 1402, -34}, bone = Vec{164, 1432, -92} - root;
+    const float dx = (p.x - flat.x) / 90, dy = (p.y - flat.y) / 115;
+    const float back = .9f * fade(1.25f * (1 - std::sqrt(dx * dx + dy * dy)) + .1f) * fade((before.tip.z + 57 - p.z) / 55);
+    const Vec root = before.collar, bone = before.tip - root;
     const float t = std::clamp(dot(p - root, bone) / dot(bone, bone), 0.f, 1.f);
     const float front = .9f * fade(1.3f * (1 - norm(p - root - bone * t) / 80)) * (1 - back);
     if (back + front <= .01f) continue;
@@ -432,7 +433,11 @@ constexpr float kOutwardTurn = 75;                               // degrees, for
 constexpr float kSocketLimit = 115;                              // degrees between the hanging arm and the blade
 }  // namespace
 
-std::vector<Pose> whole_body_poses(std::span<const Pose> rig) {
+void whole_body_flesh(JointSkin& skin, const Body& body) {
+  for (const int side : {0, 1}) skin.flesh(body.bones, kBladeLeft + side, kUpper + 5 * side);
+}
+
+std::vector<Pose> whole_body_poses(std::span<const Pose> rig, const Places& at) {
   if (rig.size() < static_cast<std::size_t>(kRigJoints)) throw std::invalid_argument("whole body: the rig has too few joints");
   std::vector<Pose> out(rig.begin(), rig.begin() + kRigJoints);
   out.resize(kBodyJoints);
@@ -440,13 +445,14 @@ std::vector<Pose> whole_body_poses(std::span<const Pose> rig) {
   for (const int side_ : {0, 1}) {
     const auto z = [](int i) { return static_cast<std::size_t>(i); };
     const float d = side_ ? -1.f : 1.f;
+    const auto here = [d](Vec v) { return Vec{v.x * d, v.y, v.z}; };
     const Pose &thigh = rig[z(1 + 5 * side_)], &shank = rig[z(2 + 5 * side_)], &arm = rig[z(4 + 5 * side_)];
-    out[z(kKneecapLeft + side_)] = about(thigh, {145 * d, 511, -59}, between(thigh, shank) * .7f);
+    out[z(kKneecapLeft + side_)] = about(thigh, here(at.knee), between(thigh, shank) * .7f);
     // The shoulder girdle. The arm turns in its socket alone only near rest. Then the blade turns with it, about 2 degrees
     // for every 3 of the arm in the socket, and the collar bone rises from the breastbone: the trapezius pulls the whole
     // shoulder up. At the end of its range the socket stops and the girdle alone carries what is left.
     constexpr float degree = 3.14159265f / 180;
-    const Vec shoulder{164 * d, 1390, -88}, root{16 * d, 1402, -34}, tip{164 * d, 1432, -92};
+    const Vec shoulder = here(at.shoulder), root = here(at.collar), tip = here(at.tip);
     const Vec world = turned(arm, {.674f * d, -.738f, .012f});
     const Vec aim{dot(column(chest, 0), world), dot(column(chest, 1), world), dot(column(chest, 2), world)};
     const auto soft = [](float x, float width) { return width * std::log1p(std::exp(std::min(x / width, 40.f))); };
@@ -475,10 +481,10 @@ std::vector<Pose> whole_body_poses(std::span<const Pose> rig) {
     Pose swung = join(about(Pose{}, tip, {0, -d * reach, 0}), about(Pose{}, tip, Vec{-.4f, 0, .917f * d} * (swing * degree)));
     swung.move = swung.move + now - tip;
     // Its lower corner stays on the oval of the ribs: what would swing out to the side goes around to the front.
-    const Vec corner{112 * d, 1250, -150}, heart{0, 1250, -62};
+    const Vec corner = here(at.corner), heart = at.chest;
     const auto level = [&](Vec p) { const float x = (p.x - heart.x) / 150, q = (p.z - heart.z) / 100; return std::sqrt(x * x + q * q); };
     const Vec out_there = turned(swung, corner) + swung.move;
-    const float aside = std::clamp((std::abs(out_there.x) - 112) / 40, 0.f, 1.f), fit = level(corner) * (1 - .1f * aside) / std::max(.2f, level(out_there));
+    const float aside = std::clamp((std::abs(out_there.x) - at.corner.x) / 40, 0.f, 1.f), fit = level(corner) * (1 - .1f * aside) / std::max(.2f, level(out_there));
     const Vec wanted = Vec{heart.x + (out_there.x - heart.x) * fit, out_there.y, heart.z + (out_there.z - heart.z) * fit} - now, had = out_there - now;
     const Vec round = cross(had, wanted); const float bent = norm(round);
     const Pose wrap = about(Pose{}, now, bent > 1e-3f ? round * (std::atan2(bent, dot(had, wanted)) / bent) : Vec{});
@@ -488,10 +494,10 @@ std::vector<Pose> whole_body_poses(std::span<const Pose> rig) {
     // The socket went with the blade, and the arm hangs in it.
     const Vec moved = turned(chest, turned(blade, shoulder) + blade.move - shoulder);
     // A bent elbow shows the turn of the upper arm. A straight one hides half of it: the forearm turns back.
-    const Vec elbow{332 * d, 1206, -85}, lower = turned(rig[z(kFore + 5 * side_)], unit(Vec{118 * d, -129, 147}));
+    const Vec elbow = here(at.elbow), lower = turned(rig[z(kFore + 5 * side_)], unit(Vec{118 * d, -129, 147}));
     const float bent_elbow = norm(cross(lower, world)), joint_turn = -d * missing * degree;
     const Vec socket = turned(arm, shoulder) + arm.move, hinge = turned(arm, elbow) + arm.move;
-    const auto spin = [&](Pose& p, Vec at, float angle) { p = join(about(Pose{}, at, world * angle), p); };
+    const auto spin = [&](Pose& p, Vec about_it, float angle) { p = join(about(Pose{}, about_it, world * angle), p); };
     spin(out[z(kUpper + 5 * side_)], socket, joint_turn);
     spin(out[z(kFore + 5 * side_)], hinge, joint_turn * (.5f + .5f * bent_elbow));
     const int hand = kHand + 16 * side_;

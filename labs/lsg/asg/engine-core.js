@@ -1,16 +1,18 @@
 // The living body of the engine (src/living.cpp) as WebAssembly. Runs in a worker, and in node for the checks.
-const names=['wasm','bones','weights','usual']
+const names=['wasm','bones','weights','usual','mould','man']
+const LEAN=6 // mm of fat under the skin of the usual man
 /** Several files in one: how long each is, then all of them. */
 export function join(files){
- const parts=names.map(n=>files[n]),head=new Uint32Array(parts.map(p=>p.length)),out=new Uint8Array(16+parts.reduce((s,p)=>s+p.length,0));let at=16
+ const parts=names.map(n=>files[n]),head=new Uint32Array(parts.map(p=>p.length)),out=new Uint8Array(4*names.length+parts.reduce((s,p)=>s+p.length,0));let at=4*names.length
  out.set(new Uint8Array(head.buffer));for(const p of parts){out.set(p,at);at+=p.length}
  return out
 }
 export function split(bytes){
- const head=new DataView(bytes.buffer,bytes.byteOffset),out={};let at=16
+ const head=new DataView(bytes.buffer,bytes.byteOffset),out={};let at=4*names.length
  names.forEach((n,i)=>{const long=head.getUint32(4*i,true);out[n]=bytes.subarray(at,at+long);at+=long});return out
 }
-export async function start({wasm,bones,weights,scan}){
+/** other: the points of the skin of the other body, for the man; without them it is the woman of the scan. */
+export async function start({wasm,bones,weights,scan,mould,other}){
  let x,words=''
  const memory=()=>new DataView(x.memory.buffer)
  // The engine only ever writes why it stopped.
@@ -25,6 +27,7 @@ export async function start({wasm,bones,weights,scan}){
  const floats=(f,n)=>{const p=call(f);return new Float32Array(x.memory.buffer,p,n).slice()},ints=(f,n)=>{const p=call(f);return new Uint32Array(x.memory.buffer,p,n).slice()}
  const line=f=>{const p=call(f),b=new Uint8Array(x.memory.buffer,p);return new TextDecoder().decode(b.subarray(0,b.indexOf(0)))}
  lend([new TextEncoder().encode(JSON.stringify({v:Array.from(scan.v),tri:Array.from(scan.tri)})),bones,weights],(...a)=>call('load',...a))
+ if(other)lend([mould,new TextEncoder().encode(JSON.stringify({v:Array.from(other)}))],(...a)=>call('cast',...a,LEAN))
  return {
   wake(saved){lend([saved],(...a)=>call('wake_up',...a))},
   /** Packs the body of the genes that are set; takes half a minute. Returns it as bytes for wake(). */

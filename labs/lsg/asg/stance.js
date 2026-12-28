@@ -4,8 +4,12 @@ import {makeRig,pose} from './motion.js'
 import {landmarks,about,rot,hand} from './flex.js'
 import {skeleton} from './bones.js'
 import ada from './ada.json'
-let rig=null
-const usual=()=>rig??=makeRig(n=>ada.J[n],1,landmarks(skeleton({sex:'ada',warp:p=>p,scale:1,thick:1})))
+import male from './male.json'
+import {D} from './dna.js'
+/** The engine keeps the man this far to the front, so that the axes of both chests meet: `away` of body/male.mould. */
+export const away=()=>D.sex==='male'?55:0
+const rigs={}
+const usual=()=>rigs[D.sex]??=(()=>{const z=away(),warp=([x,y,q])=>[x,y,q+z],J=(D.sex==='male'?male:ada).J;return makeRig(n=>warp(J[n]),1,landmarks(skeleton({sex:D.sex,warp,scale:1,thick:1})))})()
 export const JOINTS=70
 /** mode and moment (0..1) of an exercise, or for mode 'idle' both arms: out to the side and bent, in degrees. */
 export function stance({mode='idle',moment=0,tempo=1,arm=0,bend=0}={}){

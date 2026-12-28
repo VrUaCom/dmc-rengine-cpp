@@ -78,15 +78,17 @@ struct TrunkGenes {
 };
 class Trunk {
 public:
-  explicit Trunk(TrunkGenes genes = {});
+  explicit Trunk(TrunkGenes genes = {}, const Places& at = {});
   Vec apply(Vec rest) const noexcept;
   Vec undo(Vec changed) const noexcept;
   Vec leg(Vec rest) const noexcept;             // what hangs on a hip of the pelvis; at the midline it stays on its side
   Vec shift(Vec joint) const noexcept;          // of what hangs on a joint as a whole
   bool usual() const noexcept;
+  const Places& at() const noexcept { return at_; }
 
 private:
   TrunkGenes g_;
+  Places at_;
   float higher(float y) const noexcept;
   float width(float y) const noexcept;
   float depth(float y) const noexcept;

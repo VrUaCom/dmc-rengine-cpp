@@ -106,10 +106,17 @@ struct Fascia {
 };
 // Fascia that is thick along a line, as the band on the outside of the thigh. In mm at rest.
 struct Sheet { const char* name; Vec from, to; float radius, thickness; };
+// Joints of the left side at rest, and a few places of the shoulder girdle. They move when bones change.
+struct Places {
+  Vec hip{103, 907, -92}, knee{145, 511, -59}, shoulder{164, 1390, -88}, elbow{332, 1206, -85};
+  Vec collar{16, 1402, -34}, tip{164, 1432, -92};  // the two ends of the collar bone
+  Vec corner{112, 1250, -150}, chest{0, 1250, -62};  // the lower corner of the blade, and the axis of the chest behind it
+};
 struct Body { std::vector<Bone> bones; std::vector<Muscle> muscles; std::vector<Fine> fine; std::vector<Hinge> hinges; std::vector<Soft> soft; std::vector<Calm> calm;
   std::vector<Depot> depots;
   std::vector<Sheet> sheets;
   Fascia fascia{};
+  Places at{};
 };
 
 // Something hard the body rests on: a box with rounded edges in the current pose. A seat, a wall, a floor.
@@ -369,6 +376,6 @@ Body left_leg(std::span<const Bone> skeleton);
 constexpr int kRigJoints = 70, kKneecapLeft = 70, kKneecapRight = 71, kBladeLeft = 72, kBladeRight = 73, kCollarLeft = 74, kCollarRight = 75, kBodyJoints = 76;
 // Adds to the joints of the rig the bones that no rig moves: the kneecap hangs on the shin and glides over the thigh, the
 // shoulder blade glides over the ribs with a third of the lift of the arm, the collar bone follows it from the breastbone.
-std::vector<Pose> whole_body_poses(std::span<const Pose> rig);
+std::vector<Pose> whole_body_poses(std::span<const Pose> rig, const Places& at = {});
 Body whole_body(std::span<const Bone> skeleton);
 }  // namespace rengine::lsg::living

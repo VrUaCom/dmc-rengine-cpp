@@ -1,6 +1,6 @@
 # Skeleton data
 
-`skeleton.json`, and the copies of it inside `dist/index.html` and the Android asset `asg.html`, and the formulas fitted to it in `../body/ada.bones` and `../body/male.bones`, are adapted from BodyParts3D 4.0. They are not covered by the MIT license of this repository.
+`skeleton.json`, and the copies of it inside `dist/index.html` and the Android asset `asg.html`, the formulas fitted to it in `../body/ada.bones` and `../body/male.bones`, and the maps between its two copies in `../body/male.mould`, are adapted from BodyParts3D 4.0. They are not covered by the MIT license of this repository.
 
 **BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International**
 

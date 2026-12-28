@@ -43,11 +43,15 @@ std::vector<Vec> surface(const Bone& b) {
   }
   return out;
 }
-template <class Map> Bone remade(const Bone& bone, const Map& map) {
+constexpr float kFrom = .22f, kTo = .78f;                          // the part of the shaft that gives the length
+template <class Map> Bone remade(const Bone& bone, const Map& map) { return living::remade(bone, [&](Vec p) { return map.apply(p); }, [&](Vec p) { return map.undo(p); }); }
+}  // namespace
+
+Bone remade(const Bone& bone, const std::function<Vec(Vec)>& apply, const std::function<Vec(Vec)>& undo) {
   Bone b = bone;
   Vec low{1e9f, 1e9f, 1e9f}, high{-1e9f, -1e9f, -1e9f};
   for (const Vec p : surface(bone)) {
-    const Vec v = map.apply(p) - bone.middle, q{dot(v, b.axes[0]), dot(v, b.axes[1]), dot(v, b.axes[2])};
+    const Vec v = apply(p) - bone.middle, q{dot(v, b.axes[0]), dot(v, b.axes[1]), dot(v, b.axes[2])};
     low = {std::min(low.x, q.x), std::min(low.y, q.y), std::min(low.z, q.z)}; high = {std::max(high.x, q.x), std::max(high.y, q.y), std::max(high.z, q.z)};
   }
   const Vec half = (high - low) * .5f, m = (low + high) * .5f;
@@ -55,11 +59,9 @@ template <class Map> Bone remade(const Bone& bone, const Map& map) {
   const auto cells = [&](float h) { return 2 * static_cast<int>(std::ceil(h / b.cell)) + 5; };
   b.size = {cells(half.x), cells(half.y), cells(half.z)};
   b.corner = Vec{static_cast<float>(b.size[0] - 1), static_cast<float>(b.size[1] - 1), static_cast<float>(b.size[2] - 1)} * (-.5f * b.cell);
-  write_numbers(b, [&](Vec p) { return bone.distance(map.undo(p)); });
+  write_numbers(b, [&](Vec p) { return bone.distance(undo(p)); });
   return b;
 }
-constexpr float kFrom = .22f, kTo = .78f;                          // the part of the shaft that gives the length
-}  // namespace
 
 LongBone::LongBone(const Bone& bone, BoneGene gene) : gene_{gene} {
   gene_.length = std::clamp(gene.length, .75f, 1.3f); gene_.shaft = std::clamp(gene.shaft, .6f, 1.6f); gene_.knee = std::clamp(gene.knee, .8f, 1.3f);
@@ -230,7 +232,7 @@ float narrow(float q, float k, float near, float at) {
 }
 }  // namespace
 
-Trunk::Trunk(TrunkGenes genes) : g_{genes} {
+Trunk::Trunk(TrunkGenes genes, const Places& at) : g_{genes}, at_{at} {
   for (float* v : {&g_.loin, &g_.chest, &g_.neck, &g_.wide, &g_.deep, &g_.hips}) *v = std::clamp(*v, .75f, 1.3f);
 }
 bool Trunk::usual() const noexcept { return g_.loin == 1 && g_.chest == 1 && g_.neck == 1 && g_.wide == 1 && g_.deep == 1 && g_.hips == 1; }
@@ -251,7 +253,7 @@ Vec Trunk::undo(Vec q) const noexcept {
 Vec Trunk::shift(Vec joint) const noexcept { return apply(joint) - joint; }
 Vec Trunk::leg(Vec p) const noexcept {
   const float x = std::abs(p.x);
-  return {std::copysign(x + shift(Places{}.hip).x * fade(0, 60, x), p.x), p.y, p.z};
+  return {std::copysign(x + shift(at_.hip).x * fade(0, 60, x), p.x), p.y, p.z};
 }
 
 namespace {
@@ -290,18 +292,20 @@ Vec carried(const Trunk& trunk, int joint, Vec p) {
     case Goes::with: return trunk.apply(p);
     case Goes::leg: return trunk.leg(p);
     case Goes::head: return p + trunk.shift({0, 1600, -80});
-    default: { const Vec d = trunk.shift(Places{}.shoulder); return p + (on_right(joint) ? flip(d) : d); }
+    default: { const Vec d = trunk.shift(trunk.at().shoulder); return p + (on_right(joint) ? flip(d) : d); }
   }
 }
 }  // namespace
 
 Places Figure::places() const noexcept {
-  const Places usual;
+  const Places& usual = usual_->at;
   const Vec arm = trunk_.shift(usual.shoulder), leg = trunk_.shift(usual.hip);
-  return {usual.hip + leg, part_[1].apply(usual.knee) + leg, usual.shoulder + arm, part_[3].apply(usual.elbow) + arm};
+  Places now = usual;
+  now.hip = usual.hip + leg; now.knee = part_[1].apply(usual.knee) + leg; now.shoulder = usual.shoulder + arm; now.elbow = part_[3].apply(usual.elbow) + arm;
+  return now;
 }
 
-Figure::Figure(const Body& usual, Limbs limbs) : usual_{&usual}, trunk_{limbs.trunk}, inner_{std::clamp(limbs.inner, 0.f, 1.f)}, form_{limbs.form} {
+Figure::Figure(const Body& usual, Limbs limbs) : usual_{&usual}, trunk_{limbs.trunk, usual.at}, inner_{std::clamp(limbs.inner, 0.f, 1.f)}, form_{limbs.form} {
   const std::array<BoneGene, 4> gene{limbs.shank, limbs.thigh, limbs.fore, limbs.upper};
   for (std::size_t i = 0; i < kPieces.size(); ++i) {
     BoneGene g = gene[i];
@@ -352,7 +356,7 @@ Body Figure::body() const {
         b = part_[i].changed(b); made = true;
         // The piece above moves the whole bone.
         for (std::size_t k = 0; k < kPieces.size(); ++k) if (belongs(k, b.joint) == 2) b.middle = b.middle + part_[k].shift();
-        if (!trunk_.usual()) b.middle = b.middle + trunk_.shift(goes(b.joint) == Goes::arm ? Places{}.shoulder : Places{}.hip);
+        if (!trunk_.usual()) b.middle = b.middle + trunk_.shift(goes(b.joint) == Goes::arm ? usual_->at.shoulder : usual_->at.hip);
       }
     if (!made && !trunk_.usual() && goes(b.joint) == Goes::with) { b = remade(b, trunk_); made = true; }
     if (!made) b.middle = moved(b.joint, b.middle);
@@ -461,10 +465,10 @@ void Figure::repose(std::vector<Pose>& poses) const {
   for (const bool right : {false, true}) {
     const auto side = [&](Vec v) { return right ? flip(v) : v; };
     const int collar = kCollarLeft + right, blade = kBladeLeft + right;
-    hang(collar, kChest, side({16, 1402, -34})); hang(blade, collar, side({164, 1432, -92}));
+    hang(collar, kChest, side(usual_->at.collar)); hang(blade, collar, side(usual_->at.tip));
     // Arm and leg go on as a whole from their joint.
     for (const bool leg : {false, true}) {
-      const Vec joint = side(leg ? Places{}.hip : Places{}.shoulder), at = trunk_.apply(joint), more = at - joint;
+      const Vec joint = side(leg ? usual_->at.hip : usual_->at.shoulder), at = trunk_.apply(joint), more = at - joint;
       const int on = leg ? 0 : blade;
       const Vec way = place(poses[z(on)], at) - place(before[z(on)], joint);
       for (int j = 0; j < static_cast<int>(poses.size()); ++j)

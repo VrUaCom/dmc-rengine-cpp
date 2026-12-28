@@ -1,10 +1,11 @@
 // The «Анатомія» screen: bones and muscles of the C++ engine, for the DNA of the page.
 import * as T from 'three'
 import scan from './ada.json'
+import man from './male.json'
 import {D,scale} from './dna.js'
 import {living} from './engine.js'
 import {unknown} from './engine-genes.js'
-import {stance} from './stance.js'
+import {stance,away} from './stance.js'
 import {called,sideOf,zones} from './muscle-names.js'
 import {modes,rate} from './motion.js'
 const $=s=>document.getElementById(s),row=(l,v)=>'<div class="row"><span>'+l+'</span><b>'+v+'</b></div>'
@@ -24,7 +25,7 @@ export function anatomy({scene,changed,named}){
  // For «Фізика»: the exercise, and which point of the skin lies over every point of the muscles, for each level of detail.
  let drive=null,tying=false,tie=null,plainColor=null,lit=false,last3=null;const ties=new Map()
  const pose={mode:'idle',moment:0,arm:0,bend:0,breath:0,tension:50}
- const body=living(scan,{say(s,words=''){if(s!==state)since=Date.now();state=s;why=words;speak();if(s==='ready'||s==='pack')look()},body:born,show:draw})
+ const body=living(scan,man,{say(s,words=''){if(s!==state)since=Date.now();state=s;why=words;speak();if(s==='ready'||s==='pack')look()},body:born,show:draw})
 
  function speak(){
   const missing=unknown(),gone=Math.round((Date.now()-since)/1000)
@@ -84,7 +85,7 @@ export function anatomy({scene,changed,named}){
   const p=f.points,s=drive.skin,n=p.length/3,k=scale(),low=group.position.y,cell=30,grid=new Map(),at=new Uint32Array(n),part=new Float32Array(n),key=(x,y,z)=>(x+500)*1e6+(y+500)*1e3+z+500
   for(let i=0;i<s.length;i+=3){const c=key(Math.floor(s[i]/cell),Math.floor(s[i+1]/cell),Math.floor(s[i+2]/cell)),b=grid.get(c);if(b)b.push(i/3);else grid.set(c,[i/3])}
   for(let i=0;i<n;i++){
-   const x=p[3*i]*k,y=p[3*i+1]*k+low,z=p[3*i+2]*k,a=Math.floor(x/cell),b=Math.floor(y/cell),c=Math.floor(z/cell);let best=Infinity,id=0
+   const x=p[3*i]*k,y=p[3*i+1]*k+low,z=p[3*i+2]*k+group.position.z,a=Math.floor(x/cell),b=Math.floor(y/cell),c=Math.floor(z/cell);let best=Infinity,id=0
    for(let r=1;r<=4&&best>((r-1)*cell)**2;r++)for(let u=-r;u<=r;u++)for(let v=-r;v<=r;v++)for(let w=-r;w<=r;w++){
     if(r>1&&Math.max(Math.abs(u),Math.abs(v),Math.abs(w))<r)continue
     for(const j of grid.get(key(a+u,b+v,c+w))??[]){const d=(s[3*j]-x)**2+(s[3*j+1]-y)**2+(s[3*j+2]-z)**2;if(d<best){best=d;id=j}}
@@ -126,7 +127,7 @@ export function anatomy({scene,changed,named}){
  }
  const look=()=>ask(playing&&!drive?2:1),drag=()=>ask(2)
  function dress(){
-  const k=scale();group.scale.setScalar(k);group.position.y=-(Number.isFinite(floor)?floor:0)*k
+  const k=scale();group.scale.setScalar(k);group.position.y=-(Number.isFinite(floor)?floor:0)*k;group.position.z=-away()*k
   flesh.visible=layers.muscles;bones.visible=layers.bones;for(const m of bones.children)m.material=m.userData.bone===bone?hot:plain
   for(const b of $('layers').children)b.classList.toggle('on',layers[b.dataset.layer]);$('only').classList.toggle('on',only);$('only').disabled=muscle<0
   changed()

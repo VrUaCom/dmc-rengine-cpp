@@ -2,9 +2,9 @@
 import {start,split} from './engine-core.js'
 export function serve(){
  let engine,usual,last=Promise.resolve()
- const own={async start(packed,scan){
+ const own={async start(packed,scan,other){
    const files=split(new Uint8Array(await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()))
-   usual=files.usual;engine=await start({...files,scan})},
+   usual=other?files.man:files.usual;engine=await start({...files,scan,other})},
   wake(saved){engine.wake(saved??usual)}}
  return (name,args)=>last=last.catch(()=>{}).then(()=>own[name]?own[name](...args):engine[name](...args))
 }

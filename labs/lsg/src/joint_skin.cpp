@@ -9,7 +9,7 @@
 
 namespace rengine::lsg::living {
 namespace {
-constexpr float kPi = std::numbers::pi_v<float>;
+constexpr float kPi = std::numbers::pi_v<float>, kPressed = .95f;    // the least share of its rest thickness
 Vec operator+(Vec a, Vec b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
 Vec operator-(Vec a, Vec b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
 Vec operator*(Vec a, float k) { return {a.x * k, a.y * k, a.z * k}; }
@@ -85,6 +85,8 @@ JointSkin::JointSkin(std::span<const float> rest, std::span<const int> tri, std:
     if (d > way[z(v)] || d > 200) continue;
     for (const int o : next[z(v)]) if (const float q = d + norm(at(rest, v) - at(rest, o)); q < way[z(o)]) { way[z(o)] = q; open.push({q, o}); }
   }
+  next_.resize(z(n));
+  for (int v = 0; v < n; ++v) { auto& own = next[z(v)]; std::ranges::sort(own); own.erase(std::ranges::unique(own).begin(), own.end()); next_[z(v)] = std::move(own); }
   near_.resize(hinges_.size()); below_.resize(hinges_.size());
   for (std::size_t h = 0; h < hinges_.size(); ++h) {
     std::vector<char> other(256);
@@ -107,6 +109,47 @@ JointSkin::JointSkin(std::span<const float> rest, std::span<const int> tri, std:
         part = smooth(own / .4f);
       }
       near_[h].push_back({v, smooth((1 - std::abs(along) / hinges_[h].reach) / .2f), part});
+    }
+  }
+}
+
+void JointSkin::flesh(std::span<const Bone> bones, int above, int below) {
+  for (std::size_t h = 0; h < hinges_.size(); ++h) {
+    if (hinges_[h].above != above || hinges_[h].below != below) continue;
+    Held held;
+    for (const auto& b : bones) if (b.joint == above || b.joint == below) held.bones.push_back(b);
+    for (const auto& [v, inside, part] : near_[h]) {
+      float gap = 1e9f;
+      for (const auto& b : held.bones) gap = std::min(gap, b.distance(at(rest_, v)));
+      if (gap > 3 && gap < 70) held.points.push_back({v, kPressed * gap, smooth(inside * part * 2)});
+    }
+    held_.push_back(std::move(held));
+  }
+}
+
+// Flesh keeps its volume: a fold may press it, but not to nothing, and the skin does not come down on the bone.
+void JointSkin::hold(std::span<const Pose> poses, std::span<float> skin) const {
+  std::vector<Vec> push, even;
+  for (const auto& held : held_) {
+    push.assign(rest_.size() / 3, {}); even = push;
+    for (int round = 0; round < 3; ++round) {
+      bool any = false;
+      for (const auto& [v, least, share] : held.points) {
+        float gap = 1e9f; Vec out{};
+        for (const auto& b : held.bones) {
+          Vec way{}; const Pose& p = poses[z(b.joint)];
+          if (const float d = b.distance(back(p, at(skin, v) - p.move), &way); d < gap) { gap = d; out = turned(p, way); }
+        }
+        push[z(v)] = gap < least ? out * ((least - gap) * share) : Vec{};
+        any = any || gap < least - .5f;
+      }
+      if (!any) break;
+      for (const auto& q : held.points) {
+        Vec sum{};
+        for (const int o : next_[z(q.vertex)]) sum = sum + push[z(o)];
+        even[z(q.vertex)] = push[z(q.vertex)] * .5f + sum * (.5f / static_cast<float>(std::max<std::size_t>(1, next_[z(q.vertex)].size())));
+      }
+      for (const auto& q : held.points) { const Vec p = at(skin, q.vertex) + even[z(q.vertex)]; const auto i = z(3 * q.vertex); skin[i] = p.x; skin[i + 1] = p.y; skin[i + 2] = p.z; }
     }
   }
 }
@@ -139,5 +182,6 @@ void JointSkin::pose(std::span<const Pose> poses, std::span<float> skin, std::sp
       put(v, at(skin, v) * (1 - inside) + q * inside);
     }
   }
+  hold(poses, skin);
 }
 }  // namespace rengine::lsg::living

@@ -14,6 +14,7 @@ using namespace rengine::lsg::living;
 namespace {
 std::shared_ptr<const Stock> stock;
 std::unique_ptr<Living> body;
+std::vector<Grip> held;                                              // which bones the muscles hold on to: of the table, for whoever grows from it
 std::unique_ptr<dna::Genome> genome;
 std::vector<std::uint8_t> bytes;
 std::string text;
@@ -31,6 +32,12 @@ ENTRY(give) void give(void* p) { std::free(p); }
 ENTRY(load) void load(const char* scan, int n, const std::uint8_t* bones, int m, const std::uint8_t* weights, int k) {
   stock = std::make_shared<const Stock>(read_scan({scan, static_cast<std::size_t>(n)}, seen(bones, m), seen(weights, k)));
   genome = std::make_unique<dna::Genome>(stock->species());
+  held = grips(stock->usual());
+}
+// From here on the other body of the same plan: see Stock.
+ENTRY(cast) void cast(const std::uint8_t* mould, int n, const char* other, int m, float fat) {
+  stock = std::make_shared<const Stock>(*stock, Mould(seen(mould, n)), std::string_view(other, static_cast<std::size_t>(m)), fat);
+  body.reset(); genome = std::make_unique<dna::Genome>(stock->species());
 }
 ENTRY(wake_up) void wake_up(const std::uint8_t* saved, int n) { body = std::make_unique<Living>(wake(stock, seen(saved, n))); *genome = body->genome(); }
 ENTRY(be_born) void be_born() { body = std::make_unique<Living>(grow(stock, *genome)); }
@@ -58,7 +65,7 @@ ENTRY(differs) int differs() { return !(body->genome() == *genome); }
 ENTRY(names) const char* names() {
   const auto& b = body->body();
   std::vector<std::array<int, 2>> ends(b.muscles.size(), {-1, -1});
-  for (const auto& g : grips(b)) ends[static_cast<std::size_t>(g.muscle)][g.end ? 1 : 0] = g.bone;
+  for (const auto& g : held) ends[static_cast<std::size_t>(g.muscle)][g.end ? 1 : 0] = g.bone;
   text.clear();
   const auto bone = [&](int i) { return i < 0 ? std::string() : b.bones[static_cast<std::size_t>(i)].name; };
   for (std::size_t m = 0; m < b.muscles.size(); ++m) {

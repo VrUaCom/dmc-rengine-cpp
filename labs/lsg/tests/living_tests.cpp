@@ -53,7 +53,8 @@ int main(int argc, char** argv) {
     Solver solver(stock->usual());
     solver.pack(std::vector<Pose>(kBodyJoints), good.skin, tri, good.fat);
     const auto link = solver.bind(good.skin, tri);
-    const auto joints = whole_body_skin(good.skin, tri, good.index, good.weight);
+    auto joints = whole_body_skin(good.skin, tri, good.index, good.weight);
+    whole_body_flesh(joints, solver.body());
     const Breath breath(solver.body());
     const auto poses = whole_body_poses(rig);
     std::vector<float> x(good.skin.size());

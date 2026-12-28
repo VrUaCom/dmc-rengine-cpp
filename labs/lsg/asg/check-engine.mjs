@@ -6,13 +6,13 @@ import {start,split} from './engine-core.js'
 import {called,zones} from './muscle-names.js'
 import {load} from './check-load.mjs'
 import {meat} from './meat.js'
-const {wanted,stance,D,JOINTS}=await load("export {wanted} from './engine-genes.js';export {stance,JOINTS} from './stance.js';export {D} from './dna.js'")
+const {wanted,stance,D,JOINTS,away}=await load("export {wanted} from './engine-genes.js';export {stance,JOINTS,away} from './stance.js';export {D} from './dna.js'")
 const scan=JSON.parse(readFileSync('ada.json')),files=split(gunzipSync(readFileSync('native/living.gz'))),e=await start({...files,scan})
 const fresh=()=>e.wake(files.usual);fresh()
 const {muscles,bones}=e.names();assert(muscles.length>700&&bones.length>250)
 const seen=new Set();for(const m of muscles){const name=called(m.name);assert(name,'no name for '+m.name);assert(zones[m.group],m.group);assert(!seen.has(name+m.name.endsWith(' R')),name);seen.add(name+m.name.endsWith(' R'));for(const b of [m.from,m.to])assert(!b||bones.includes(b),b)}
 const table=e.geneNames();assert.equal(e.genes(wanted(table)),false,'the usual DNA is the packed body')
-assert(e.meat().every((mm,i)=>Math.abs(mm-meat[i])<.26||mm>63))
+assert(e.meat().every((mm,i)=>Math.abs(mm-meat.ada[i])<.26||mm>63))
 const still=e.show({level:1}),size=v=>v.reduce((s,x)=>s+x,0);assert(still.points.every(Number.isFinite))
 // A raised arm takes the muscles of both shoulders along and leaves the calves where they are; nothing gains or loses volume.
 const up=e.show({level:1,pose:stance({arm:80,bend:60})}),each=still.sections*still.rays+2,way=name=>{const m=muscles.findIndex(a=>a.name===name);let d=0;for(let i=3*each*m;i<3*each*(m+1);i++)d=Math.max(d,Math.abs(up.points[i]-still.points[i]));return d}
@@ -28,4 +28,13 @@ const surfaces=e.bones(bones.length,5);let open=0
 for(const {pos,tri} of surfaces){assert(tri.length&&pos.every(Number.isFinite));const edge=new Map();for(let t=0;t<tri.length;t+=3)for(let k=0;k<3;k++){const a=tri[t+k],b=tri[t+(k+1)%3],key=a<b?a+','+b:b+','+a;edge.set(key,(edge.get(key)??0)+(a<b?1:-1))}for(const n of edge.values())if(n)open++}
 assert.equal(open,0,'bones are closed')
 const broken=files.usual.slice();broken[5000]^=1;assert.throws(()=>e.wake(broken),/damaged/)
+// The man: his own engine and body, the same muscles.
+D.sex='male';const man=JSON.parse(readFileSync('male.json')),he=await start({...files,scan,other:man.v});he.wake(files.man)
+assert.equal(away(),new DataView(files.mould.buffer,files.mould.byteOffset).getFloat32(8,true),'the page moves the man as the mould does')
+assert.throws(()=>he.wake(files.usual),/another stock/);assert.throws(()=>e.wake(files.man),/another stock/)
+assert.deepEqual(he.names(),e.names());assert.equal(he.genes(wanted(table)),false,'the usual man is the packed body')
+assert(he.meat().every((mm,i)=>Math.abs(mm-meat.male[i])<.26||mm>63))
+const stands=he.show({level:1}),raised=he.show({level:1,pose:stance({arm:80})}),deltoid=muscles.findIndex(m=>m.name==='deltoid middle')
+assert(Math.abs(size(raised.volumes)/size(stands.volumes)-1)<.03&&raised.volumes[deltoid]>.7*stands.volumes[deltoid]&&size(stands.volumes)>size(still.volumes))
+assert(stands.points.some((x,i)=>Math.abs(x-still.points[i])>30));D.sex='ada'
 console.log(muscles.length,'muscles and',bones.length,'bones of the engine: named, moved, breathing, grown; archive',(readFileSync('native/living.gz').length/1e6).toFixed(2),'MB')

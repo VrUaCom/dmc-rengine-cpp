@@ -18,5 +18,7 @@ std::vector<Muscle> small_muscles();                               // living_sma
 std::vector<Muscle> between_ribs(std::span<const Bone> skeleton);  // rib_cage.cpp
 std::vector<Bone> soft_skeleton();                                 // soft_skeleton.cpp; left of a pair ends with L
 void write_numbers(Bone& box, const std::function<float(Vec)>& distance);  // soft_skeleton.cpp
+// The same bone after a map of space, laid out again in its own box.
+Bone remade(const Bone& bone, const std::function<Vec(Vec)>& apply, const std::function<Vec(Vec)>& undo);
 std::vector<Sheet> thick_fascia();
 }  // namespace rengine::lsg::living

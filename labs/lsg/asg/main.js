@@ -340,7 +340,7 @@ seat.visible=false
 function ensureRig(){
  if(runner)return runner
  const rig=makeRig(joint,scale(),marks)
- runner=prepare(rig,data.v,rest,N,graph,thick,meat,muscleSize(field))
+ runner=prepare(rig,data.v,rest,N,graph,thick,meat[D.sex],muscleSize(field))
  runner.sensors=[330,720].map(y=>{
   let best=Infinity,index=0
   for(let i=0;i<graph.length;i++){
@@ -461,7 +461,7 @@ function step(now){
      colors.setXYZ(j,1,.32+shine*.52,.06);glow[j]=shine
     }
    }
-   a=through*waves[0].at(j)*(.67+.33*Math.min(1,meat[j]/30))/(1+.24*Math.min(1,meat[j]/31))
+   a=through*waves[0].at(j)*(.67+.33*Math.min(1,meat[D.sex][j]/30))/(1+.24*Math.min(1,meat[D.sex][j]/31))
   }
   if(walk){
    const q=active[runner.which[j]]
