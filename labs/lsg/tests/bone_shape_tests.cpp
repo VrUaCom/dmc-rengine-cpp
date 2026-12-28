@@ -123,10 +123,12 @@ int main(int argc, char** argv) {
   std::vector<float> share(4 * n);
   for (std::size_t i = 0; i < share.size(); ++i) share[i] = static_cast<float>(w[4 * n + i]) / 255;
   struct Build { const char* name; Limbs limbs; float fat{1}, tight{1}; };
-  const std::array<Build, 7> builds{Build{"long and strong", {{1.12f, 1.15f, 1.05f}, {1.1f, 1.15f, 1}, {1.12f, 1.2f, 1}, {1.12f, 1.2f, 1}}}, Build{"short", {{.88f, 1, 1}, {.88f, 1, 1}, {.88f, 1, 1}, {.88f, 1, 1}}},
+  const std::array<Build, 9> builds{Build{"long and strong", {{1.12f, 1.15f, 1.05f}, {1.1f, 1.15f, 1}, {1.12f, 1.2f, 1}, {1.12f, 1.2f, 1}}}, Build{"short", {{.88f, 1, 1}, {.88f, 1, 1}, {.88f, 1, 1}, {.88f, 1, 1}}},
                           Build{"thick thigh bones", {{1, 1.5f, 1.1f}, {}, {}, {}}},
                           Build{"long trunk, wide chest", {{}, {}, {}, {}, {1.12f, 1.12f, 1.12f, 1.15f, 1.12f, 1.1f}}}, Build{"short trunk, wide hips", {{.95f, 1, 1}, {}, {1.05f, 1, 1}, {}, {.88f, .88f, .85f, .88f, .92f, 1.2f}}},
-                          Build{"a big belly in loose skin", {{}, {}, {}, {}, {}, 1}, 2, 0}, Build{"taut skin", {{}, {}, {}, {}, {}, .3f}, .5f, 2}};
+                          Build{"a big belly in loose skin", {{}, {}, {}, {}, {}, 1}, 2, 0}, Build{"taut skin", {{}, {}, {}, {}, {}, .3f}, .5f, 2},
+    Build{"full forms", {{}, {}, {}, {}, {}, 0, {{2.2f, 1.2f, 1.2f, 10, -20, 15, 10, .5f, .6f, 0}, {1, 1.6f, 1.2f, 0, 20, 10, 0, .6f, .5f, 15}, {32, 30, 25, 25}}}},
+    Build{"flat forms", {{}, {}, {}, {}, {}, 0, {{.1f, .6f, .8f, -10, 20, -15, -10, -1, 0, 0}, {1, .7f, .8f, 0, -20, -10, 0, -1, 0, -20}, {-8, -30, -30, -25}}}}};
   // A number after the three files runs one of them alone.
   const std::size_t only = argc > 4 ? static_cast<std::size_t>(std::atoi(argv[4])) : builds.size();
   for (std::size_t which = 0; which < builds.size(); ++which) {

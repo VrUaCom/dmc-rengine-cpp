@@ -1,11 +1,11 @@
 // The whole person as one strand of A, C, G and T. Every gene takes four bases, a number from 0 to 255 above its minimum.
-//   head: version and body (4) | genes of body, muscles, fat and skin (41 x 4) | bone groups (12 x 3 x 4) | count of single bones (4) | each: bone (4), sizes (3 x 4) | check (8)
+//   head: version and body (4) | genes of body, muscles, fat, skin, forms and physics (70 x 4) | bone groups (12 x 3 x 4) | count of single bones (4) | each: bone (4), sizes (3 x 4) | check (8)
 import {D,ranges,defaults} from './dna.js'
 import {B,groups,axes,limits,set} from './shape.js'
-const LETTERS='ACGT',PAIR={A:'T',C:'G',G:'C',T:'A'},VERSION=3,SEXES=['ada','male']
+const LETTERS='ACGT',PAIR={A:'T',C:'G',G:'C',T:'A'},VERSION=4,SEXES=['ada','male']
 const own=ranges.map(([id,name,min,max,def,unit,group='body'])=>({id,group,name,min,max,def,unit}))
-export const chain=[...['body','muscles','fat','skin'].flatMap(k=>own.filter(g=>g.group===k)),...groups.flatMap(([group,name])=>axes.map((axis,k)=>({id:group+k,group,axis:k,name:name+' · '+axis.toLowerCase(),min:limits[0],max:limits[1],def:100,unit:'%'})))]
-export const chapters=[['body','Тіло'],['muscles','М’язи'],['fat','Жир'],['skin','Шкіра'],...groups]
+export const chain=[...['body','muscles','fat','skin','pec','breast','glutes','physics'].flatMap(k=>own.filter(g=>g.group===k)),...groups.flatMap(([group,name])=>axes.map((axis,k)=>({id:group+k,group,axis:k,name:name+' · '+axis.toLowerCase(),min:limits[0],max:limits[1],def:100,unit:'%'})))]
+export const chapters=[['body','Тіло'],['muscles','М’язи'],['fat','Жир'],['skin','Шкіра'],['pec','Грудний м’яз'],['breast','Жіночі груди'],['glutes','Сідниці'],['physics','Фізика'],...groups]
 export const read=g=>g.axis===undefined?D[g.id]:B.groups[g.group]?.[g.axis]??100
 export function write(g,value){
  const v=Math.round(Math.min(g.max,Math.max(g.min,value)))

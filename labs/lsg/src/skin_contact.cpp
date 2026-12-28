@@ -340,7 +340,12 @@ void Inertia::step(const Solver& solver, const Skin& skin, std::span<float> x, f
   }
   dt = std::min(dt, .1f);
   const auto normal = skin_normals(x, skin.triangles);
-  const float even = 1 - std::exp(-45 * dt);
+  const Tissue& give = genes.tissue;
+  const float even = 1 - std::exp(-45 * dt * std::sqrt(give.skin));
+  // The usual skin is part of the usual speeds: only what differs from it is added, as the square of a frequency.
+  const float sheet = 370 * (give.skin * std::pow(.25f + .75f * genes.tight, 2.f) - 1);
+  std::vector<char> seat;
+  for (const auto& m : solver.body().muscles) seat.push_back(std::string_view(m.group) == "glutes");
   for (int v = 0; v < n; ++v) {
     const Vec p = at(x, v), speed = (p - place_[z(v)]) * (1 / dt);
     Vec push = ready_ > 1 ? (speed_[z(v)] - speed) * (1 / dt) : Vec{};   // mm/s2, felt from inside
@@ -351,8 +356,14 @@ void Inertia::step(const Solver& solver, const Skin& skin, std::span<float> x, f
     const float fat = hold * std::clamp(skin.fat[z(v)] * genes.fat, 0.f, 60.f), meat = hold * skin.meat[z(v)];
     // A quarter of a shear wave stands in the layers: four times the time it needs to cross them.
     const float soft = breast * std::sqrt(genes.fat);
-    const float across = .001f * (fat / 1.3f + meat / std::lerp(2.f, 8.f, tense) + soft / skin.speed[z(v)]);
-    const float w = 2 * std::numbers::pi_v<float> / (4 * std::max(across, .004f)), damp = (.2f + .25f * tense * hold) * w;
+    const int lead = skin.near[z(v * Skin::kNear)];
+    const float firm = lead >= 0 && lead < static_cast<int>(seat.size()) && seat[z(lead)] ? give.buttock : 1.f;
+    const float loose = std::sqrt(give.fat / firm), stiff_meat = std::sqrt(give.muscle * firm);
+    const float across = .001f * (fat * loose / 1.3f + meat / (std::lerp(2.f, 8.f, tense) * stiff_meat) + soft * std::sqrt(give.fat / give.breast) / skin.speed[z(v)]);
+    const auto pace = [&](float crossing) {
+      const float free = 2 * std::numbers::pi_v<float> / (4 * std::max(crossing, .004f));
+      return sheet == 0 ? free : std::sqrt(std::max(.4f * free * free, free * free + sheet));
+    };
     // Gravity is part of the resting shape. When the body turns, tissue hangs a new way.
     if (const int e = skin.first[z(v)]; e < skin.first[z(v + 1)]) {
       const int u = skin.edges[z(e)];
@@ -368,14 +379,26 @@ void Inertia::step(const Solver& solver, const Skin& skin, std::span<float> x, f
     const float strongest = 60000;
     if (const float s = norm(push); s > strongest) push = push * (strongest / s);
     // Exact answer of the oscillator for a push that is constant during the frame.
-    const Vec goal = push * (1 / (w * w));
-    const float wd = std::sqrt(std::max(1e-6f, w * w - damp * damp)), fade = std::exp(-damp * dt), c = std::cos(wd * dt), s = std::sin(wd * dt);
-    const Vec from = offset_[z(v)] - goal, rate = rate_[z(v)];
-    const Vec b = (rate + from * damp) * (1 / wd);
-    Vec o = goal + (from * c + b * s) * fade;
-    Vec r = (b * (wd * c) - from * (wd * s) - (from * c + b * s) * damp) * fade;
+    const auto swing = [&](float w, Vec pushed, Vec offset, Vec rate) {
+      const float damp = std::min(.95f, (.2f + .25f * tense * hold) * give.damping) * w;
+      const Vec goal = pushed * (1 / (w * w));
+      const float wd = std::sqrt(std::max(1e-6f, w * w - damp * damp)), fade = std::exp(-damp * dt), c = std::cos(wd * dt), s = std::sin(wd * dt);
+      const Vec from = offset - goal, b = (rate + from * damp) * (1 / wd);
+      return std::array<Vec, 2>{goal + (from * c + b * s) * fade, (b * (wd * c) - from * (wd * s) - (from * c + b * s) * damp) * fade};
+    };
+    const float w = pace(across);
+    Vec o, r;
+    if (give.side == 1) { const auto now = swing(w, push, offset_[z(v)], rate_[z(v)]); o = now[0]; r = now[1]; }
+    else {                                                           // along the skin at a pace of its own
+      const Vec a = at(normal, v);
+      const auto up = [&](Vec q) { return a * dot(q, a); };
+      const Vec push_up = up(push), offset_up = up(offset_[z(v)]), rate_up = up(rate_[z(v)]);
+      const float deep = .001f * (fat * loose / 1.3f + soft * std::sqrt(give.fat / give.breast) / skin.speed[z(v)]);
+      const auto rise = swing(w, push_up, offset_up, rate_up), slide = swing(pace(across + deep * (std::sqrt(give.side) - 1)), push - push_up, offset_[z(v)] - offset_up, rate_[z(v)] - rate_up);
+      o = rise[0] + slide[0]; r = rise[1] + slide[1];
+    }
     // Tissue shears easily and is hard to press; it gets stiffer as it stretches.
-    const float most = .35f * (fat + .4f * meat * (1 - tense)) + .55f * soft + .2f, length = norm(o);
+    const float most = (.35f * (fat + .4f * meat * (1 - tense)) + .55f * soft) * std::min(1.5f, .6f + .4f / std::sqrt(give.skin)) + .2f, length = norm(o);
     if (length > .5f * most) {
       const float bent = .5f * most + .5f * most * std::tanh((length - .5f * most) / (.5f * most));
       o = o * (bent / length); r = r * (bent / length);

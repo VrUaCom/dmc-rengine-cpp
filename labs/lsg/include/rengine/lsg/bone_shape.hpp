@@ -1,4 +1,5 @@
 #pragma once
+#include "rengine/lsg/body_form.hpp"
 #include "rengine/lsg/joint_skin.hpp"
 #include "rengine/lsg/living_body.hpp"
 
@@ -96,6 +97,7 @@ struct Limbs {
   BoneGene thigh, shank, upper, fore;
   TrunkGenes trunk{};
   float inner{0};                               // fat around the bowels, 0 to 1: it pushes the wall of the belly out from inside
+  Form form{};                                  // breast, buttock and the hold of the chest muscle
 };
 class Figure {
 public:
@@ -110,6 +112,7 @@ private:
   const Body* usual_;                           // must outlive the figure
   Trunk trunk_;
   float inner_{};
+  Form form_;
   Vec bulge(Vec rest) const;                    // way of a point of the wall of the belly, by the fat behind it
   std::vector<Segment> part_;                   // shank, thigh, forearm, upper arm: the far one first
 };

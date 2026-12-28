@@ -193,12 +193,21 @@ private:
 struct Join { int first, second; std::vector<float> points; std::vector<int> triangles; };
 struct Envelope { std::vector<float> points, thickness; };
 
+// How the soft layers answer when the body moves. All 1 as usual.
+struct Tissue {
+  float fat{1};                                 // softness of fat
+  float side{1};                                // how easily it goes along the skin, on top of what its thickness gives
+  float muscle{1}, skin{1};                     // stiffness
+  float damping{1};
+  float breast{1}, buttock{1};                  // firmness
+};
 struct Genes {
   float muscle{1}, fat{1};
   float definition{0};                          // 0: fat hides the relief as at rest; 1: an even layer that shows it
   std::span<const float> muscles{}, fats{};     // per muscle: its size, and the fat over it; empty for 1
   float bone{0};                                // mm added to every bone
   float tight{1};                               // how strongly the skin is drawn: 0 lies loose, 1 is usual, 2 spans the hollows
+  Tissue tissue{};
 };
 
 // Triangles of a skin, asked from the inside: how far a flat section can grow before it meets them.

@@ -431,5 +431,31 @@ int main(int count, char** arguments) {
     assert(most > 1.5f && most < 40 && last < .3f);
   }
   assert(std::abs(peak[0] / peak[1] - 1) < .35f);
+  // A jerk sideways: the more fat, the easier it goes along the skin; and every gene of the tissue is felt.
+  const auto jerk = [&](const Genes& genes, bool on_breast) {
+    Inertia inertia;
+    double sum = 0; int count = 0;
+    std::vector<float> most(static_cast<std::size_t>(n));
+    for (int k = 0; k <= 45; ++k) {
+      const float t = static_cast<float>(k) / 60;
+      auto now = skin;
+      for (int v = 0; v < n; ++v) now[3 * v] += 25 * std::sin(std::min(t, .25f) * 4 * 6.2831853f);
+      inertia.step(body, link, now, 1.f / 60, genes);
+      for (int v = 0; v < n; ++v) { const auto o = inertia.offsets()[static_cast<std::size_t>(v)]; most[static_cast<std::size_t>(v)] = std::max(most[static_cast<std::size_t>(v)], std::hypot(o.x, o.y, o.z)); }
+    }
+    for (int v = 0; v < n; ++v) if (on_breast ? link.depth[v] > 25 : link.hold[v] > .9f && link.depth[v] <= 0) { sum += static_cast<double>(most[static_cast<std::size_t>(v)]); ++count; }
+    return sum / count;
+  };
+  const auto with = [](auto change) { Genes g; change(g); return g; };
+  const double usual_way = jerk({}, false), lean_way = jerk(with([](Genes& g) { g.fat = .5f; }), false), full_way = jerk(with([](Genes& g) { g.fat = 2.5f; }), false);
+  std::printf("a jerk sideways moves the skin by %.2f mm, lean %.2f, full %.2f\n", usual_way, lean_way, full_way);
+  assert(full_way > 1.8 * usual_way && usual_way > 1.15 * lean_way);
+  const auto felt = [&](auto change, bool more, bool on_breast = false) {
+    const double now = jerk(with(change), on_breast), was = on_breast ? jerk({}, true) : usual_way;
+    if (more ? now <= 1.04 * was : now >= .96 * was) { std::printf("%.3f against %.3f\n", now, was); assert(false); }
+  };
+  felt([](Genes& g) { g.tissue.side = 2.2f; }, true); felt([](Genes& g) { g.tissue.fat = 2.2f; }, true); felt([](Genes& g) { g.tissue.muscle = 2.5f; }, false);
+  felt([](Genes& g) { g.tissue.skin = 2.5f; }, false); felt([](Genes& g) { g.tight = 2; }, false); felt([](Genes& g) { g.tissue.damping = 2.5f; }, false);
+  felt([](Genes& g) { g.tissue.breast = 2.5f; }, false, true); felt([](Genes& g) { g.tissue.breast = .4f; }, true, true);
   std::puts("whole body: joints, muscles, folds, seat, tension and shaking hold");
 }

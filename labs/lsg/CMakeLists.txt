@@ -24,7 +24,7 @@ add_library(rengine_lsg_core STATIC
   src/joint_skin.cpp
   src/living_body.cpp
   src/skin_contact.cpp
-  src/skin_layers.cpp src/muscle_fascia.cpp src/rib_cage.cpp src/living_deep.cpp src/living_small.cpp src/soft_skeleton.cpp src/bone_shape.cpp
+  src/skin_layers.cpp src/muscle_fascia.cpp src/rib_cage.cpp src/living_deep.cpp src/living_small.cpp src/soft_skeleton.cpp src/bone_shape.cpp src/body_form.cpp
   src/skin_refine.cpp
   src/living_leg.cpp
   src/living_table.cpp
@@ -83,7 +83,7 @@ if(RENGINE_LSG_BUILD_TESTS AND NOT ANDROID)
   add_executable(lsg_bone_shape_tests tests/bone_shape_tests.cpp)
   target_link_libraries(lsg_bone_shape_tests PRIVATE rengine_lsg_core)
   target_compile_options(lsg_bone_shape_tests PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
-  foreach(build 0 1 2 3 4 5 6)
+  foreach(build 0 1 2 3 4 5 6 7 8)
     add_test(NAME lsg_bone_shape_tests_${build} COMMAND lsg_bone_shape_tests ${CMAKE_CURRENT_SOURCE_DIR}/asg/ada.json ${CMAKE_CURRENT_SOURCE_DIR}/body/ada.bones ${CMAKE_CURRENT_SOURCE_DIR}/body/ada.weights ${build})
   endforeach()
   add_executable(lsg_garment_tests tests/garment_tests.cpp)

@@ -49,7 +49,35 @@ std::vector<Row> make_rows() {
     {{GeneId::breath_chest, "breath.chest", breath, Region::chest, motion, ratio, frame, false}, kBreath},
     {{GeneId::breath_belly, "breath.belly", breath, Region::loin, motion, ratio, frame, false}, kBreath},
     {{GeneId::fat_inner, "inner fat", fat, Region::belly, size, share, pack, false}, {0, 1, 0}},
-    {{GeneId::skin_tension, "skin.tension", skin, Region::whole, tension, ratio, frame, false}, {0, 2, 1}}};
+    {{GeneId::skin_tension, "skin.tension", skin, Region::whole, tension, ratio, frame, false}, {0, 2, 1}},
+    {{GeneId::pec_gap, "chest hold.gap", muscle, Region::breast, Trait::place, millimetre, pack, false}, {-8, 32, 0}},
+    {{GeneId::pec_low, "chest hold.low", muscle, Region::breast, Trait::end, millimetre, pack, false}, {-30, 30, 0}},
+    {{GeneId::pec_high, "chest hold.high", muscle, Region::breast, Trait::end, millimetre, pack, false}, {-30, 25, 0}},
+    {{GeneId::pec_arm, "chest hold.arm", muscle, Region::breast, Trait::length, millimetre, pack, false}, {-25, 25, 0}},
+    {{GeneId::breast_size, "breast.size", fat, Region::chest, Trait::size, ratio, pack, false}, {.1f, 2.2f, 1}},
+    {{GeneId::breast_depth, "breast.depth", fat, Region::chest, Trait::depth, ratio, pack, false}, {.6f, 1.4f, 1}},
+    {{GeneId::breast_width, "breast.width", fat, Region::chest, Trait::width, ratio, pack, false}, {.8f, 1.3f, 1}},
+    {{GeneId::breast_gap, "breast.gap", fat, Region::chest, Trait::place, millimetre, pack, false}, {-15, 30, 0}},
+    {{GeneId::breast_lift, "breast.lift", fat, Region::chest, Trait::place, millimetre, pack, false}, {-35, 35, 0}},
+    {{GeneId::breast_out, "breast.out", fat, Region::chest, Trait::aim, degree, pack, false}, {-20, 25, 0}},
+    {{GeneId::breast_tilt, "breast.tilt", fat, Region::chest, Trait::aim, degree, pack, false}, {-30, 30, 0}},
+    {{GeneId::breast_top, "breast.top", fat, Region::chest, Trait::shape, share, pack, false}, {-1, 1, 0}},
+    {{GeneId::breast_sag, "breast.sag", fat, Region::chest, Trait::sag, share, pack, false}, {0, 1, 0}},
+    {{GeneId::buttock_depth, "buttock.depth", fat, Region::pelvis, Trait::depth, ratio, pack, false}, {.7f, 1.6f, 1}},
+    {{GeneId::buttock_width, "buttock.width", fat, Region::pelvis, Trait::width, ratio, pack, false}, {.8f, 1.25f, 1}},
+    {{GeneId::buttock_gap, "buttock.gap", fat, Region::pelvis, Trait::place, millimetre, pack, false}, {-15, 25, 0}},
+    {{GeneId::buttock_lift, "buttock.lift", fat, Region::pelvis, Trait::place, millimetre, pack, false}, {-35, 35, 0}},
+    {{GeneId::buttock_out, "buttock.out", fat, Region::pelvis, Trait::aim, degree, pack, false}, {-20, 35, 0}},
+    {{GeneId::buttock_top, "buttock.top", fat, Region::pelvis, Trait::shape, share, pack, false}, {-1, 1, 0}},
+    {{GeneId::buttock_sag, "buttock.sag", fat, Region::pelvis, Trait::sag, share, pack, false}, {0, 1, 0}},
+    {{GeneId::buttock_hold, "buttock.hold", fat, Region::pelvis, Trait::end, millimetre, pack, false}, {-30, 30, 0}},
+    {{GeneId::give_fat, "fat.softness", fat, Region::whole, Trait::softness, ratio, frame, false}, {.3f, 2.5f, 1}},
+    {{GeneId::give_side, "fat.sideways", fat, Region::whole, Trait::softness, ratio, frame, false}, {.3f, 2.5f, 1}},
+    {{GeneId::give_muscle, "muscle.stiffness", muscle, Region::whole, Trait::firmness, ratio, frame, false}, {.4f, 2.5f, 1}},
+    {{GeneId::give_skin, "skin.stiffness", skin, Region::whole, Trait::firmness, ratio, frame, false}, {.3f, 2.5f, 1}},
+    {{GeneId::give_damping, "damping", fat, Region::whole, Trait::firmness, ratio, frame, false}, {.4f, 2.5f, 1}},
+    {{GeneId::firm_breast, "breast.firmness", fat, Region::chest, Trait::firmness, ratio, frame, false}, {.4f, 2.5f, 1}},
+    {{GeneId::firm_buttock, "buttock.firmness", fat, Region::pelvis, Trait::firmness, ratio, frame, false}, {.4f, 2.5f, 1}}};
   for (const auto& g : kGroups) rows.push_back({{muscles_of(g.region), g.muscles, muscle, g.region, size, ratio, frame, true}, kMuscle});
   for (const auto& g : kGroups) rows.push_back({{fat_over(g.region), g.fat, fat, g.region, size, ratio, frame, true}, kFat});
 #define MUSCLE(id, group, name) rows.push_back({{static_cast<GeneId>(id), name, muscle, Region::group, size, ratio, frame, true}, kMuscle});
@@ -83,7 +111,7 @@ const Gene* find(std::string_view name) noexcept {
   const auto it = names.find(name);
   return it == names.end() ? nullptr : it->second;
 }
-float step(Unit unit) noexcept { return unit == Unit::millimetre ? .05f : .005f; }
+float step(Unit unit) noexcept { return unit == Unit::millimetre ? .05f : unit == Unit::degree ? .5f : .005f; }
 
 const Range* Species::range(GeneId id) const noexcept {
   const Gene* gene = find(id);
@@ -185,7 +213,11 @@ Expressed express(const Genome& genome, const living::Body& body) {
   using enum GeneId;
   Expressed out;
   out.limbs = {{get(thigh_length), get(thigh_shaft), get(thigh_knee)}, {get(shank_length), get(shank_shaft), 1}, {get(upper_arm_length), get(upper_arm_shaft), 1},
-               {get(forearm_length), get(forearm_shaft), 1}, {get(loin_length), get(chest_length), get(neck_length), get(chest_width), get(chest_depth), get(pelvis_width)}, get(fat_inner)};
+               {get(forearm_length), get(forearm_shaft), 1}, {get(loin_length), get(chest_length), get(neck_length), get(chest_width), get(chest_depth), get(pelvis_width)}, get(fat_inner),
+               {{get(breast_size), get(breast_depth), get(breast_width), get(breast_gap), get(breast_lift), get(breast_out), get(breast_tilt), get(breast_top), get(breast_sag), 0},
+                {1, get(buttock_depth), get(buttock_width), get(buttock_gap), get(buttock_lift), get(buttock_out), 0, get(buttock_top), get(buttock_sag), get(buttock_hold)},
+                {get(pec_gap), get(pec_low), get(pec_high), get(pec_arm)}}};
+  out.tissue = {get(give_fat), get(give_side), get(give_muscle), get(give_skin), get(give_damping), get(firm_breast), get(firm_buttock)};
   out.breath = {get(breath_chest), get(breath_belly)};
   out.muscle = get(muscle_size); out.fat = get(fat_size); out.definition = get(definition); out.bone = get(bone_size); out.tight = get(skin_tension);
   for (const auto& m : body.muscles) {

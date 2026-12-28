@@ -33,6 +33,10 @@ async function visit(width,height){
  assert(found,'touching a muscle turns the strand to it');const lower=await gene();await page.waitForTimeout(600);await drag(30,0);assert(await read(lower)>105);await page.click('#plainGene');assert.equal(await read(lower),100)
  // Fat and skin have chapters of their own.
  for(const [title,id] of [['Жир','fat'],['Шкіра','tight']]){await page.click(`#chapters button:text-is("${title}")`);await page.waitForTimeout(1200);assert.equal(await gene(),id);const before=await read(id);await drag(30,0);assert(await read(id)>before);await page.click('#plainGene')}
+ // A type sets its genes together; a push aside shakes the more fat the more, and the picture comes to rest.
+ await page.click('#chapters button:text-is("Сідниці")');await page.waitForTimeout(1200);await page.click('#types button:text-is("Круглі")');await page.waitForTimeout(300);assert.equal(await read('g_depth'),128);await page.click('#types button:text-is("Звичайні")');await page.waitForTimeout(300);assert.equal(await read('g_depth'),100)
+ const push=async fat=>{await page.click('#chapters button:text-is("Жир")');await page.waitForTimeout(1200);await page.fill('#geneBar',String(fat));await page.waitForTimeout(700);await page.click('#push button:text-is("Поштовх убік")');await page.waitForTimeout(1500);return +(await page.textContent('#pushSay')).match(/\d+/)[0]}
+ const little=await push(5),much=await push(90);assert(little>0&&much>1.3*little,'push '+little+' '+much);await page.click('#plainGene')
  await page.click('#mutate');await page.waitForTimeout(400);const child=await code();assert.notEqual(child,usual)
  await page.fill('#code',child.slice(0,30)+(child[30]==='A'?'C':'A')+child.slice(31));await page.click('#useCode');assert.match(await page.textContent('#codeSay'),/пошкоджений/);assert.equal(await code(),child)
  await page.fill('#code',usual);await page.click('#useCode');await page.waitForTimeout(400);assert.equal(await code(),usual)

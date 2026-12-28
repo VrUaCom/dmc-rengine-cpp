@@ -6,6 +6,7 @@ import {dirname} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {BufferGeometry,Float32BufferAttribute} from 'three'
 import {atlas,muscleGroups} from './atlas.js'
+import {formGenes,types} from './form.js'
 import {topology} from './surface.js'
 const here=dirname(fileURLToPath(import.meta.url))
 const {outputFiles:[code]}=await build({stdin:{contents:"export * from './dna.js'",resolveDir:here},bundle:true,format:'esm',write:false})
@@ -19,7 +20,9 @@ function area(p,f){
  const [a,b,c]=[3*tri[f],3*tri[f+1],3*tri[f+2]],u=[0,1,2].map(k=>p[b+k]-p[a+k]),w=[0,1,2].map(k=>p[c+k]-p[a+k])
  return [u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]]
 }
-for(const sex of ['ada','male'])for(const gene of [{},{fat:100},{fat:0,muscle:185,tone:100},{fat:100,muscle:185,tone:100},{fat:0,muscle:45},{arms:115,legs:110,width:125,depth:130,pelvis:125},{height:210},{height:145},{...every(180),muscle:185,fat:0},{...every(50),muscle:45},{m_quadriceps:180,m_calf:50},{inner:100},{tight:100},{tight:0,fat:60},{fat:100,inner:100,tight:0,...fats(250)},{fat:100,tight:100,muscle:185,...fats(30)}]){
+const ends=(k,groups=['pec','breast','glutes'])=>Object.fromEntries(formGenes.filter(g=>groups.includes(g[6])).map(([id,,a,b],i)=>[id,(i+k)%2?a:b]))
+const corners=[ends(0),ends(1),{...ends(0),fat:100,muscle:185,tight:0},{b_size:220,b_sag:100,b_depth:140},{b_size:10},...Object.values(types).flat().map(t=>t[1])]
+for(const sex of ['ada','male'])for(const gene of [...corners,{},{fat:100},{fat:0,muscle:185,tone:100},{fat:100,muscle:185,tone:100},{fat:0,muscle:45},{arms:115,legs:110,width:125,depth:130,pelvis:125},{height:210},{height:145},{...every(180),muscle:185,fat:0},{...every(50),muscle:45},{m_quadriceps:180,m_calf:50},{inner:100},{tight:100},{tight:0,fat:60},{fat:100,inner:100,tight:0,...fats(250)},{fat:100,tight:100,muscle:185,...fats(30)}]){
  Object.assign(D,defaults,{sex},gene)
  const src=model().v,g=new BufferGeometry()
  g.setAttribute('position',new Float32BufferAttribute(src,3));g.setIndex(tri);g.computeVertexNormals()
@@ -54,6 +57,11 @@ for(let i=0;i<usual.length;i+=3){const d=belly[i+2]-usual[i+2];front=Math.max(fr
 assert(front>50&&limbs<.01,'belly '+front+' limbs '+limbs)
 const sheet=p=>{let s=0;for(let f=0;f<tri.length;f+=3)s+=Math.hypot(...area(p,f))/200;return s},loose=sheet(skinOf({tight:0})),mid=sheet(usual),taut=sheet(skinOf({tight:100}))
 assert(taut<mid&&taut<loose,`skin ${loose} ${mid} ${taut}`)
+// Every gene of form is seen in its own place, on its own body, and nowhere else.
+for(const [id,,a,b,,,group] of formGenes)if(group!=='physics'&&!id.endsWith('_firm')){
+ let most=0,off=0;for(const end of [a,b]){const p=skinOf({[id]:end});for(let i=0;i<p.length;i+=3){const d=Math.hypot(p[i]-usual[i],p[i+1]-usual[i+1],p[i+2]-usual[i+2]),y=reference.v[i+1];if(group==='glutes'?y>700&&y<1080:y>1100&&y<1440)most=Math.max(most,d);else off=Math.max(off,d)}}
+ assert(most>4&&off<.01,id+' moves the skin by '+most+', elsewhere by '+off)
+}
 Object.assign(D,defaults)
 console.log(`inner fat: belly ${front.toFixed(0)} mm forward; skin ${loose.toFixed(0)} cm2 loose, ${mid.toFixed(0)} usual, ${taut.toFixed(0)} taut`)
-console.log('2 bodies x 16 DNA corners: no turned triangles, exact height; mm at 180%:',sizes.join(', '))
+console.log(`2 bodies x ${16+corners.length} DNA corners: no turned triangles, exact height; mm at 180%:`,sizes.join(', '))

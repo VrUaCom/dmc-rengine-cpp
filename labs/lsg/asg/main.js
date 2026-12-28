@@ -8,6 +8,8 @@ import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {topology,travel,pathTo,lod,levels,response} from './surface.js'
 import {atlas,groups,muscleGroups} from './atlas.js'
+import {Tissue} from './tissue.js'
+import {types,formGenes} from './form.js'
 import data from './ada.json'
 import {D,defaults,ranges,load,model,warp,scale,reshape,muscleSize} from './dna.js'
 import {chain,chapters,read,write,encode,decode,apply,mutate,isDefault} from './code.js'
@@ -386,7 +388,7 @@ function rebuild(rough=false){
   let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(model().v,3));g.setIndex(data.tri);g.computeVertexNormals()
   normals=g.attributes.normal.array;normals.sex=D.sex;g.dispose()
  }
- reshape(bind,normals,field,depths)
+ pads=reshape(bind,normals,field,depths)
  if(form){
   // The hold of the skin on the bones belongs to one body profile; only bone genes may reuse it.
   const profile=JSON.stringify(D)
@@ -439,6 +441,10 @@ function initDNA(){
   if(!strand)return
   const g=strand.gene(),v=Math.round(read(g)),bar=$('geneBar')
   bar.min=g.min;bar.max=g.max;bar.value=v;$('geneName').textContent=g.name;$('geneOut').value=v+g.unit;$('plainGene').disabled=isDefault(g)
+  const kinds=types[g.group],female=D.sex!=='male'||g.group!=='breast'
+  if($('types').dataset.of!==g.group){$('types').dataset.of=g.group;$('types').replaceChildren();for(const [name,set] of kinds??[]){const b=button('types',name,()=>{for(const [id,,,,def,,group] of formGenes)if(group===g.group)D[id]=set[id]??def;sync();keep()});b.genes=set}}
+  $('types').hidden=!kinds;for(const b of $('types').children)b.classList.toggle('on',formGenes.every(([id,,,,def,,group])=>group!==g.group||D[id]===(b.genes[id]??def)))
+  $('push').hidden=!['muscles','fat','skin','breast','glutes','physics'].includes(g.group);$('formSay').textContent=female?'':'Ці гени діють лише на жіночій основі тіла'
   for(const b of $('chapters').children){const on=b.dataset.id===g.group;if(on&&!b.classList.contains('on'))$('chapters').scrollTo({left:b.offsetLeft-$('chapters').offsetLeft-60,behavior:'smooth'});b.classList.toggle('on',on)}
   if(document.activeElement!==$('code'))$('code').value=code().replace(/(.{4})/g,'$1 ').trim()
   $('undo').disabled=past.length<2;strand.draw()
@@ -453,6 +459,7 @@ function initDNA(){
   show();if(xray)render()
  }})
  for(const [id,name] of chapters){const b=button('chapters',name,()=>strand.go(chain.find(g=>g.group===id)));b.dataset.id=id;b.style.setProperty('--hue',colour({group:id},62))}
+ for(const b of $('push').querySelectorAll('button'))b.onclick=()=>nudge(b.dataset.way.split(',').map(Number))
  $('geneBar').oninput=()=>put(strand.gene(),+$('geneBar').value,false);$('geneBar').onchange=()=>put(strand.gene(),+$('geneBar').value,true)
  $('plainGene').onclick=()=>put(strand.gene(),strand.gene().def,true)
  $('mutate').onclick=()=>{const n=mutate().length;size();sync();keep();say('Змінено генів: '+n)}
@@ -463,6 +470,7 @@ function initDNA(){
  // A touch on the body turns the strand to the genes of the bones beneath.
  // In the chapters of muscles and fat it is their group that is found, elsewhere the bone.
  touchBody=i=>{
+  if(['pec','breast','glutes','physics'].includes(strand.gene().group))return
   const kind={muscles:'m_',fat:'f_'}[strand.gene().group],share=muscleGroups.map((m,k)=>field.shares[k][i]),most=share.indexOf(Math.max(...share))
   const g=kind?share[most]>.1&&chain.find(g=>g.id===kind+muscleGroups[most][0]):chain.find(g=>g.group===genes.groupOf(weights[i][0].b.scan));if(g)strand.go(g)
  }
@@ -545,7 +553,18 @@ function ballDesign(i){
  }
  Array.from($('balls').children).forEach((el,k)=>el.classList.toggle('on',i===k));projectile.visible=false
 }
+// Soft tissue over the moving body, and a push that shakes it.
+let shake=null,shift=null,wobble=null;const tissue=new Tissue(graph)
+function ensureTissue(){
+ const r=ensureRig();if(tissue.of===r)return tissue
+ const n=graph.length,pad=new Float32Array(n),firm=new Float32Array(n),fat=new Float32Array(n)
+ for(let i=0;i<n;i++){const b=pads.breast[i],g=.45*pads.glute[i];pad[i]=b+g;firm[i]=b+g>.01?(b*D.b_firm+g*D.g_firm)/(b+g)/100:1;fat[i]=runner.fat[i]}
+ tissue.set({fat,meat:runner.muscle,pad,firm,hold:pads.hold,rest,normals:N,genes:D,tight:D.tight/50,density:density});tissue.of=r;return tissue
+}
+/** The body is jerked aside, up or forward and stands still again: the bones stay in place, the tissue feels it. */
+function nudge(way){clearShot();ensureTissue();if(!walk)tissue.reset();shake={way,time:clock};shift=[0,0,0];paused=false;$('pause').classList.remove('on');run()}
 let mode='idle',phase=0,tempo=1,tension=0,runner=null,angleIndex=0,anchor5=null,route5=null,samples=[]
+let pads=null
 const seat=group()
 seat.visible=false
 function ensureRig(){
@@ -631,6 +650,7 @@ function step(now){
  const state=walk?ensureRig().animate(mode,prev,phase,dt,tempo,tension,clock):null
  const base=walk?runner.out:rest,dirs=walk?runner.nor:N,active=state?.active??[tension,tension]
  if(anchor5){target.set(0,0,0);anchor5.ids.forEach((j,h)=>target.addScaledVector(V().fromArray(base,j*3),anchor5.w.getComponent(h)));if(hit&&clock-dt<hit.time)hit.p.copy(target)}
+ const inertia=$('inertia').checked
  let pos=skinGeometry.attributes.position,t=hit?clock-hit.time:-1,disp=[0,0,0]
  if(hit){
   projectile.visible=t<.44
@@ -639,8 +659,21 @@ function step(now){
   projectile.rotation.y+=dt*4
   if(t>5){hit=null;projectile.visible=false;t=-1}
  }
+ wobble=null
+ if(inertia&&(walk||shake||hit||tissue.moving>1.5)){
+  ensureTissue();const age=shake?clock-shake.time:9,a=shake&&age<.25?26000*sin(2*Math.PI*age/.25):0
+  if(shake&&age>.3&&(walk||tissue.moving<=1.5||age>4))shake=null
+  if(hit&&t>=0&&!hit.felt){hit.felt=true;const far=basis[1].dist,d=hit.side.clone().multiplyScalar(-1).addScaledVector(hit.dir,-.35).normalize().multiplyScalar(9*hit.force)
+   tissue.kick(j=>Math.exp(-((far[j]/(70*scale()))**2)),d.x,d.y,d.z)}
+  tissue.step(base,dirs,dt,j=>active[runner.which[j]],a?shake.way.map(k=>k*a):null);wobble=tissue.offset
+  if(shift){
+   // Fat of the body, breasts, buttocks: each has its own largest way.
+   for(let i=0;i<rest.length;i+=3){const j=i/3,k=pads.breast[j]>8?1:pads.glute[j]>8?2:0,d=Math.hypot(wobble[i],wobble[i+1],wobble[i+2]);if(d>shift[k])shift[k]=d}
+   $('pushSay').textContent='Найбільший зсув: тіло '+shift[0].toFixed(0)+' мм'+(shift[1]?' · груди '+shift[1].toFixed(0)+' мм':'')+' · сідниці '+shift[2].toFixed(0)+' мм'
+  }
+ }
  const waves=hit&&t>=0?basis.map(({dist,path},i)=>response(dist,t,i?630:780,frameLOD,D.fat/100,D.muscle/100,density,hit.force,!i,{path,active,bulk:runner.bulk,which:runner.which,gain:runner.tissue[source]})):null
- const inertia=$('inertia').checked,land=$('land').checked
+ const land=$('land').checked
  let max=0
  let colors=skinGeometry.attributes.color
  if(baseColors)colors.array.set(baseColors)
@@ -658,10 +691,7 @@ function step(now){
    a=waves[0].at(j)*(.67+.33*field.shade[j])/(1+.24*deepWeight[j])
   }
   if(walk){
-   const side=runner.which[j],yy=data.v[i+1],q=active[side]
-   const mask=Math.exp(-(((yy-720)/157)**2))+.48*Math.exp(-(((yy-336)/108)**2))
-   w=(runner.part[j]%12>=4+side*5?state.arm[side]*.43:mask*state.response[side])*(.52+Math.abs(dirs[i+1])*.48)*runner.tissue[j]
-   if(!inertia)w=0
+   const q=active[runner.which[j]]
    if(land)for(const e of state.events){
     const foot=runner.feet[e.leg],d=foot.dist[j],age=clock-e.time
     if(d>age*1100)continue
@@ -673,7 +703,8 @@ function step(now){
   const outer=waves?waves[1].at(j):0
   core.x[i]=a+.44*w;core.x[i+1]=.44*a+.56*outer+.85*w;core.x[i+2]=.2*a+.8*outer+w
  }
- if(waves||walk){
+ if(wobble){for(let i=0;i<rest.length;i+=3){const o=wobble,n=o[i]*dirs[i]+o[i+1]*dirs[i+1]+o[i+2]*dirs[i+2];core.x[i]+=.3*n;core.x[i+1]+=.8*n;core.x[i+2]+=n}}
+ if(waves||walk||wobble){
   const m=core.solve(frameLOD)
   $('solver').innerHTML='<strong>'+m.engine+' · '+m.passes+' ітер.</strong>'+row('Макс. похибка об’єму · шар від 2 мм',m.after===null?'немає ділянок':(m.before*100).toFixed(1)+' → '+(m.after*100).toFixed(1)+'%')+row('Мін. проміжок',m.gap.toFixed(2)+' мм')+row('Контактні корекції',m.contacts)
  }
@@ -683,7 +714,9 @@ function step(now){
   if(Math.abs(a)>Math.abs(disp[layer]))disp=[core.x[i],core.x[i+1],core.x[i+2]]
   max=Math.max(max,Math.abs(a+w))
   a-=layer===2?0:layer===1?1.15*scale():depths[j]
-  for(let h=0;h<3;h++)pos.array[i+h]=base[i+h]+a*dirs[i+h]
+  // Along the skin the layers slide over each other: the deeper, the less.
+  const o=wobble,n=o?o[i]*dirs[i]+o[i+1]*dirs[i+1]+o[i+2]*dirs[i+2]:0,part=layer===2?1:layer===1?.9:.3
+  for(let h=0;h<3;h++)pos.array[i+h]=base[i+h]+a*dirs[i+h]+(o?part*(o[i+h]-n*dirs[i+h]):0)
  }
  colors.needsUpdate=true;steps=waves?waves[0].count()+waves[1].count():0;peak=Math.max(peak,max)
  pos.needsUpdate=true;skinGeometry.computeVertexNormals();skinGeometry.computeBoundingSphere()
@@ -693,7 +726,7 @@ function step(now){
  if(!$('lab').hidden)plot5(state)
  $('hud').textContent='Δ '+max.toFixed(1)+' мм　 пік '+peak.toFixed(1)+' мм'
  $('report').innerHTML=['М’яз','Жир','Шкіра'].map((v,i)=>row(v+' · у хвилі',disp[i].toFixed(1)+' мм')).join('')
- moveBones();render();if(hit||(walk&&mode!=="chair"))raf=requestAnimationFrame(step)
+ moveBones();render();if(hit||shake||(wobble&&tissue.moving>1.5)||(walk&&mode!=="chair"))raf=requestAnimationFrame(step)
 }
 function seeBones(on){xray=on;$('xray').checked=$('xrayDNA').checked=on;for(const b of boneList)b.obj.material=tint(b);look();moveBones();render()}
 function initLab(){

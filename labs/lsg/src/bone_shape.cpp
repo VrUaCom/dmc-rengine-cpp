@@ -301,7 +301,7 @@ Places Figure::places() const noexcept {
   return {usual.hip + leg, part_[1].apply(usual.knee) + leg, usual.shoulder + arm, part_[3].apply(usual.elbow) + arm};
 }
 
-Figure::Figure(const Body& usual, Limbs limbs) : usual_{&usual}, trunk_{limbs.trunk}, inner_{std::clamp(limbs.inner, 0.f, 1.f)} {
+Figure::Figure(const Body& usual, Limbs limbs) : usual_{&usual}, trunk_{limbs.trunk}, inner_{std::clamp(limbs.inner, 0.f, 1.f)}, form_{limbs.form} {
   const std::array<BoneGene, 4> gene{limbs.shank, limbs.thigh, limbs.fore, limbs.upper};
   for (std::size_t i = 0; i < kPieces.size(); ++i) {
     BoneGene g = gene[i];
@@ -312,6 +312,14 @@ Figure::Figure(const Body& usual, Limbs limbs) : usual_{&usual}, trunk_{limbs.tr
 
 Body Figure::body() const {
   Body body = *usual_;
+  hold_chest(body, form_.chest);
+  for (auto& s : body.soft) {                                        // the breast itself
+    const auto& g = form_.breast;
+    if (g == MoundGene{}) break;
+    const Vec way = form_way(form_, s.centre); const float grow = std::sqrt(std::sqrt(g.size));
+    s.centre = s.centre + Vec{(s.centre.x < 0 ? -g.gap : g.gap), g.lift, 0} + Vec{0, 0, .5f * way.z};
+    s.radius *= grow * std::max(1.f, g.width); s.depth *= std::sqrt(g.size) * g.depth;
+  }
   // A point that goes with a joint, through every piece that carries it.
   const auto moved = [&](int joint, Vec p) {
     const bool right = on_right(joint);
@@ -394,6 +402,11 @@ std::vector<float> Figure::skin(std::span<const float> rest, std::span<const std
   std::vector<float> out(rest.begin(), rest.end());
   for (std::size_t v = 0; 3 * v + 2 < out.size() && 4 * v + 3 < index.size(); ++v) {
     Vec p{out[3 * v], out[3 * v + 1], out[3 * v + 2]};
+    if (form_ != Form{}) {
+      float arm = 0;                                                 // hands and arms beside the body are not meant
+      for (std::size_t k = 4 * v; k < 4 * v + 4; ++k) if (index[k] != 0 && index[k] != 1 && index[k] != 6 && !(index[k] >= kSpine && index[k] < kHead)) arm += weight[k];
+      p = p + form_way(form_, p) * (1 - std::min(1.f, arm));
+    }
     if (inner_ > 0) {
       float trunk = 0;
       for (std::size_t k = 4 * v; k < 4 * v + 4; ++k) if (index[k] == 0 || (index[k] >= kSpine && index[k] < kHead)) trunk += weight[k];

@@ -1,6 +1,7 @@
 import male from './male.json'
 import ada from './ada.json'
 import {muscleGroups} from './atlas.js'
+import {forms,formGenes} from './form.js'
 export const ranges=[
  ['height','Зріст',145,210,171,' см'],
  ['pelvis','Ширина таза',80,125,100,'%'],
@@ -16,7 +17,8 @@ export const ranges=[
  ['tight','Натяг шкіри',0,100,50,'%','skin'],
  ['muscle','М’язистість',45,185,100,'%','muscles'],
  ['tone','Рельєф м’язів',0,100,50,'%','muscles'],
- ...muscleGroups.map(([id,name])=>['m_'+id,name+' · об’єм',50,180,100,'%','muscles'])]
+ ...muscleGroups.map(([id,name])=>['m_'+id,name+' · об’єм',50,180,100,'%','muscles']),
+ ...formGenes]
 export const defaults=Object.fromEntries(ranges.map(([k,,, ,v])=>[k,v]))
 export const D={...defaults,sex:'ada'}
 export function load(o){
@@ -141,5 +143,9 @@ export function reshape(bind,normals,atlas,layerDepth){
  }
  unfold(bind,normals,gains,tri)
  for(let i=0;i<src.length;i++)bind[i]+=normals[i]*gains[Math.floor(i/3)]
+ // Places of attachment and forms: ways of their own, not along the normals.
+ const form=forms(D,src,ada.v,atlas.graph,D.sex!=='male',normals),one=new Float32Array(src.length/3).fill(scale())
+ if(form.way.some(x=>x)){unfold(bind,form.way,one,tri,90,src);for(let i=0;i<src.length;i++)bind[i]+=form.way[i]*one[Math.floor(i/3)]}
  drape(bind,normals,atlas,soft,hold,tri,src)
+ return {hold,breast:form.breast.map(x=>x*scale()),glute:form.glute.map(x=>x*scale())}
 }
