@@ -1,4 +1,4 @@
-#include "rengine/lsg/joint_skin.hpp"
+#include "rengine/lsg/living.hpp"
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -227,13 +227,7 @@ int main(int count, char** arguments) {
   const auto dress = [&](const std::vector<Pose>& p, std::span<const float> tension, std::span<const Solid> solids, Genes genes = {}) {
     std::vector<float> now(skin.size());
     joints.pose(p, now);
-    body.fold(link, now);
-    const auto normals = skin_normals(now, tri);
-    body.solve(p, Level::full, genes, tension, solids, {&link, now});
-    body.cover(link, now, normals, genes);
-    body.tighten(link, now, genes);
-    body.contact(link, now);
-    body.enclose(link, now);
+    rengine::lsg::living::dress(body, link, p, now, {.genes = genes, .tension = tension, .solids = solids});
     for (const float v : now) assert(std::isfinite(v) && std::abs(v) < 3000);
     return now;
   };

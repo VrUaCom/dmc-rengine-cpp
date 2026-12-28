@@ -296,6 +296,7 @@ public:
 
   const Body& body() const noexcept { return body_; }
   std::span<const Shape> shapes() const noexcept { return shapes_; }
+  std::span<const Pose> bone_poses() const noexcept { return bone_poses_; }   // after solve(), what moves within the joints included
   int rays() const noexcept { return rays_; }
 
 private:

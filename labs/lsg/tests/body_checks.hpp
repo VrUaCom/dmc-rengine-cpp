@@ -1,5 +1,5 @@
 #pragma once
-#include "rengine/lsg/living_body.hpp"
+#include "rengine/lsg/living.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -78,4 +79,10 @@ inline std::vector<char> file(const char* name) {
   std::ifstream in(name, std::ios::binary);
   return {std::istreambuf_iterator<char>(in), {}};
 }
+inline Scan scan(const char* body, const char* bones, const char* weights) {
+  const auto text = file(body), shape = file(bones), hang = file(weights);
+  const auto bytes = [](const std::vector<char>& f) { return std::span(reinterpret_cast<const std::uint8_t*>(f.data()), f.size()); };
+  return read_scan({text.data(), text.size()}, bytes(shape), bytes(hang));
+}
+inline std::shared_ptr<const Stock> stock(char** files) { return std::make_shared<const Stock>(scan(files[1], files[2], files[3])); }
 }  // namespace checks

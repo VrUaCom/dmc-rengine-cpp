@@ -1,6 +1,5 @@
 #include "rengine/lsg/bone_shape.hpp"
-#include "rengine/lsg/joint_skin.hpp"
-#include "rengine/lsg/breath.hpp"
+#include "rengine/lsg/living.hpp"
 #include "real_poses.hpp"
 
 #include <array>
@@ -16,16 +15,6 @@
 // The bones of the limbs as shapes: longer, shorter, thicker. Muscles must stay on it, and the whole body must still hold.
 using namespace rengine::lsg::living;
 namespace {
-template <class T> std::vector<T> numbers(const std::string& json, const char* key) {
-  std::vector<T> out;
-  auto at = json.find('[', json.find(std::string("\"") + key + "\":")) + 1;
-  while (json[at - 1] != ']') {
-    char* end = nullptr;
-    out.push_back(static_cast<T>(std::strtod(json.c_str() + at, &end)));
-    at = static_cast<std::size_t>(end - json.c_str()) + 1;
-  }
-  return out;
-}
 std::vector<char> file(const char* name) { std::ifstream in(name, std::ios::binary); return {std::istreambuf_iterator<char>(in), {}}; }
 float apart(Vec a, Vec b) { return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z); }
 const Bone& named(const Body& body, const char* name) { for (const auto& b : body.bones) if (b.name == name) return b; std::abort(); }
@@ -113,15 +102,8 @@ int main(int argc, char** argv) {
   assert(common > .85 * both);
 
   // The whole body with other limbs, standing and in a lunge.
-  const std::string json(text.begin(), text.end());
-  const auto skin = numbers<float>(json, "v");
-  const auto tri = numbers<int>(json, "tri");
-  const std::size_t n = skin.size() / 3;
-  assert(weights.size() == 4 + 8 * n);
-  const auto* w = reinterpret_cast<const std::uint8_t*>(weights.data()) + 4;
-  const std::vector<std::uint8_t> index(w, w + 4 * n);
-  std::vector<float> share(4 * n);
-  for (std::size_t i = 0; i < share.size(); ++i) share[i] = static_cast<float>(w[4 * n + i]) / 255;
+  const Scan scan = read_scan({text.data(), text.size()}, {reinterpret_cast<const std::uint8_t*>(bones.data()), bones.size()}, {reinterpret_cast<const std::uint8_t*>(weights.data()), weights.size()});
+  const auto &skin = scan.skin; const auto &tri = scan.triangles; const auto &index = scan.index; const auto &share = scan.weight;
   struct Build { const char* name; Limbs limbs; float fat{1}, tight{1}; };
   const std::array<Build, 9> builds{Build{"long and strong", {{1.12f, 1.15f, 1.05f}, {1.1f, 1.15f, 1}, {1.12f, 1.2f, 1}, {1.12f, 1.2f, 1}}}, Build{"short", {{.88f, 1, 1}, {.88f, 1, 1}, {.88f, 1, 1}, {.88f, 1, 1}}},
                           Build{"thick thigh bones", {{1, 1.5f, 1.1f}, {}, {}, {}}},
@@ -152,10 +134,7 @@ int main(int argc, char** argv) {
       figure.repose(poses);
       std::vector<float> x(rest.size());
       joints.pose(poses, x);
-      body.fold(link, x);
-      const auto normals = skin_normals(x, tri);
-      body.solve(poses, Level::full, genes, {}, {}, {&link, x});
-      body.cover(link, x, normals, genes); body.tighten(link, x, genes); body.contact(link, x); body.enclose(link, x);
+      dress(body, link, poses, x, {.genes = genes});
       for (const float v : x) assert(std::isfinite(v) && std::abs(v) < 4000);
       float now = 0, target = 0;
       for (const auto& a : body.shapes()) { now += a.volume; target += a.target; }
@@ -187,10 +166,7 @@ int main(int argc, char** argv) {
         const auto reach = breath.reach(rest, index, share);
         joints.pose(poses, x, reach, 1);
         body.move(breath.at(1));
-        body.fold(link, x);
-        const auto again = skin_normals(x, tri);
-        body.solve(poses, Level::full, genes, {}, {}, {&link, x});
-        body.cover(link, x, again, genes); body.tighten(link, x, genes); body.contact(link, x); body.enclose(link, x);
+        dress(body, link, poses, x, {.genes = genes});
         body.move({});
         std::printf("%s, a deep breath: diaphragm %.0f mm, outside the skin %d\n", name, static_cast<double>(breath.dome()), outside(body, x, tri));
         assert(outside(body, x, tri) == 0 && breath.dome() > 15 && breath.dome() < 60);

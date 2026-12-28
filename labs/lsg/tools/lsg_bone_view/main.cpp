@@ -1,8 +1,8 @@
 // Writes the skeleton for bone_view/index.html: the formulas of the bones as they are, and a few poses of their joints.
-//   lsg_bone_view asg/ada.json body/ada.bones asg/skeleton.json > bone_view/bones.js
+//   lsg_bone_view asg/ada.json body/ada.bones body/ada.weights asg/skeleton.json > bone_view/bones.js
 #include "../../tests/real_poses.hpp"
 #include "rengine/lsg/bone_shape.hpp"
-#include "rengine/lsg/breath.hpp"
+#include "rengine/lsg/living.hpp"
 
 #include <array>
 #include <cstdio>
@@ -11,6 +11,8 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -19,18 +21,6 @@ namespace {
 std::string file(const char* name) {
   std::ifstream in(name, std::ios::binary);
   return {std::istreambuf_iterator<char>(in), {}};
-}
-template <class T> std::vector<T> numbers(const std::string& s, const char* key) {
-  std::vector<T> out;
-  const auto at = s.find("\"" + std::string(key) + "\"");
-  if (at == std::string::npos) return out;
-  for (const char* p = s.c_str() + s.find('[', at) + 1; *p && *p != ']';) {
-    if (*p == ',' || *p == ' ' || *p == '[') { ++p; continue; }
-    char* end{}; const double v = std::strtod(p, &end);
-    if (end == p) break;
-    out.push_back(static_cast<T>(v)); p = end;
-  }
-  return out;
 }
 std::string base64(const std::uint8_t* p, std::size_t n) {
   static const char* a = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -69,10 +59,10 @@ const char* kind(Part part) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc < 4) { std::fprintf(stderr, "lsg_bone_view body.json body.bones skeleton.json\n"); return 2; }
-  const auto json = file(argv[1]), raw = file(argv[2]), names = file(argv[3]);
-  Solver body(whole_body(read_bones({reinterpret_cast<const std::uint8_t*>(raw.data()), raw.size()})));
-  body.pack(std::vector<Pose>(kBodyJoints), numbers<float>(json, "v"), numbers<int>(json, "tri"), 12);   // moves bones into the skin
+  if (argc < 5) { std::fprintf(stderr, "lsg_bone_view body.json body.bones body.weights skeleton.json\n"); return 2; }
+  const auto json = file(argv[1]), raw = file(argv[2]), hang = file(argv[3]), names = file(argv[4]);
+  const auto bytes_of = [](const std::string& f) { return std::span(reinterpret_cast<const std::uint8_t*>(f.data()), f.size()); };
+  const auto body = grow(std::make_shared<const Stock>(read_scan(json, bytes_of(raw), bytes_of(hang))), rengine::lsg::dna::Genome(rengine::lsg::dna::human()));
 
   // The right side uses the numbers of the left one, so every formula is stored once.
   std::map<std::vector<std::int8_t>, int> known;
