@@ -35,7 +35,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Configure LSG C++23 core and tools
-        run: cmake -S labs/lsg -B build-lsg -G Ninja -DRENGINE_LSG_BUILD_VIEWER=OFF
+        # Optimized, or the tests of the whole body take hours; the assertions stay.
+        run: cmake -S labs/lsg -B build-lsg -G Ninja -DRENGINE_LSG_BUILD_VIEWER=OFF -DCMAKE_CXX_FLAGS=-O2
       - name: Build LSG core and tools
         run: cmake --build build-lsg --parallel 2
       - name: Test LSG deterministic contract
