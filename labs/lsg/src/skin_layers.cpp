@@ -419,37 +419,53 @@ void Solver::string(const Skin& skin, std::span<float> x, std::span<const Pose> 
 
 void Solver::span(const Skin& skin, std::span<float> x, std::span<const Pose> poses) const {
   if (rays_ == 0) return;
-  constexpr float kReach = 165;
   const int n = static_cast<int>(skin.hold.size());
+  // Where a sheet of fascia is drawn over the side of a joint: its middle at rest, how far it reaches, the parts it joins, from which bend on.
+  struct Drawn { Vec middle; float reach; int above, below; float side, begins; };
+  std::vector<Drawn> places;
   for (const auto& s : body_.sheets) {
     if (std::string_view(s.name) != "iliotibial band") continue;
-    const bool right = s.from.x < 0;
-    const Pose &hip = poses[0], &thigh = poses[right ? 6 : 1];
-    float same = 0; for (std::size_t r = 0; r < 3; ++r) same += dot(hip.row[r], thigh.row[r]);
-    const float bend = std::acos(std::clamp(.5f * (same - 1), -1.f, 1.f)), begun = std::clamp((bend - .9f) / .8f, 0.f, 1.f), drawn = begun * begun * (3 - 2 * begun);
-    if (drawn <= 0) continue;
-    const float d = right ? -1.f : 1.f;
-    const auto side = [&](const Pose& p) { return Vec{p.row[0].x * d, p.row[1].x * d, p.row[2].x * d}; };
-    const Vec out = unit(side(hip) + side(thigh)), upper = s.from + (s.to - s.from) * .08f;
+    const float d = s.from.x < 0 ? -1.f : 1.f;
+    const Vec upper = s.from + (s.to - s.from) * .08f;
     Vec middle = upper;                                              // the trochanter: what stands out most at the top of the thigh bone
     float most = -1e9f;
     for (const auto& stud : skin.studs) if (body_.bones[z(stud.bone)].role.part == Part::femur && norm(stud.rest - upper) < 75 && stud.rest.x * d > most) { most = stud.rest.x * d; middle = stud.rest; }
+    places.push_back({middle, 165, 0, d < 0 ? 6 : 1, d, .9f});
+    // Both sides of the hollow of the knee.
+    const int thigh = d < 0 ? 6 : 1;
+    for (const auto& h : body_.hinges) if (h.above == thigh && h.below == thigh + 1)
+      for (const float way : {d, -d}) places.push_back({h.centre + Vec{45 * way, 0, -35}, way == d ? 105.f : 75.f, h.above, h.below, way, 1.2f});
+  }
+  for (const auto& at_place : places) {
+    const float d = at_place.side, kReach = at_place.reach;
+    const Vec middle = at_place.middle;
+    const Pose &one = poses[z(at_place.above)], &two = poses[z(at_place.below)];
+    float same = 0; for (std::size_t r = 0; r < 3; ++r) same += dot(one.row[r], two.row[r]);
+    const float bend = std::acos(std::clamp(.5f * (same - 1), -1.f, 1.f)), begun = std::clamp((bend - at_place.begins) / .8f, 0.f, 1.f), drawn = begun * begun * (3 - 2 * begun);
+    if (drawn <= 0) continue;
+    const auto side = [&](const Pose& p) { return Vec{p.row[0].x * d, p.row[1].x * d, p.row[2].x * d}; };
+    const Vec out = unit(side(one) + side(two));
     std::vector<int> patch; std::vector<float> loose;
     for (int v = 0; v < n; ++v) {
       if (skin.hold[z(v)] <= 0) continue;
       const float in = std::clamp((1 - norm(at(skin.rest, v) - middle) / kReach) / .45f, 0.f, 1.f) *
-                       std::clamp((at(skin.normal, v).x * d + .05f) / .4f, 0.f, 1.f);     // the outer side only: the groin folds by itself
+                       std::clamp((at(skin.normal, v).x * d + .05f) / .4f, 0.f, 1.f) *     // this side only: the groin folds by itself
+                       (at_place.above ? std::clamp((middle.z + 45 - at(skin.rest, v).z) / 30, 0.f, 1.f) : 1.f);     // and not the knee-cap
       if (in > 0) { patch.push_back(v); loose.push_back(in * in * (3 - 2 * in) * skin.hold[z(v)]); }
     }
-    // The trochanter carries it like the pole of a tent.
+    // What stands out of the bone carries it like the pole of a tent.
     struct Pole { Vec top; float clear; };
     std::vector<Pole> poles;
-    for (const auto& stud : skin.studs) if (dot(stud.rest, {d, 0, 0}) > 0 && body_.bones[z(stud.bone)].role.part == Part::femur && norm(stud.rest - middle) < .6f * kReach)
-      poles.push_back({placed(thigh, stud.rest), std::clamp(.6f * stud.deep, 4.f, 9.f)});
+    for (const auto& stud : skin.studs) {
+      const Part part = body_.bones[z(stud.bone)].role.part;
+      const bool upper = part == Part::femur, lower = at_place.above != 0 && (part == Part::tibia || part == Part::fibula);
+      if ((upper || lower) && dot(stud.rest - (at_place.above ? middle - Vec{45 * d, 0, 0} : Vec{}), {d, 0, 0}) > 0 && norm(stud.rest - middle) < .6f * kReach)
+        poles.push_back({placed(upper == (at_place.above != 0) ? one : two, stud.rest), std::clamp(.6f * stud.deep, 4.f, 9.f)});
+    }
     // A sheet that is drawn lies smooth between its rims. What it loses of the form it had at rest is laid on again, turned with the skin.
     const auto drawn_out = [&](std::span<const float> from_skin) {
       std::vector<float> even(from_skin.begin(), from_skin.end());
-      for (int sweep = 0; sweep < 100; ++sweep)
+      for (int sweep = 0; sweep < (at_place.above ? 40 : 100); ++sweep)
         for (std::size_t i = 0; i < patch.size(); ++i) {
           const int v = patch[i], from = skin.first[z(v)], to = skin.first[z(v + 1)];
           Vec sum{};

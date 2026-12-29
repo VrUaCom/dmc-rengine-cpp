@@ -119,7 +119,11 @@ int dress(Solver& solver, const Skin& link, std::span<const Pose> poses, std::ve
     if (how.flow) how.flow->ride(before, x);
   }
   const int touched = solver.contact(link, x);                       // folds and seats
+  const auto rested = how.solids.empty() ? std::vector<float>{} : x;
   solver.span(link, x, poses);
+  solver.string(link, x, poses);                                     // the tendons carry the drawn sheet as well
+  for (std::size_t v = 0; v + 2 < rested.size(); v += 3)             // what lies on a seat stays there
+    for (const auto& s : how.solids) if (std::abs(s.distance({rested[v], rested[v + 1], rested[v + 2]})) < .5f) std::copy_n(rested.begin() + static_cast<std::ptrdiff_t>(v), 3, x.begin() + static_cast<std::ptrdiff_t>(v));
   solver.enclose(link, x, moving ? how.flow : nullptr);              // the last word: nothing leaves the skin
   return touched;
 }
