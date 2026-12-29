@@ -54,7 +54,8 @@ set_target_properties(rengine_lsg_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(MSVC)
   target_compile_options(rengine_lsg_core PRIVATE /W4 /permissive-)
 else()
-  target_compile_options(rengine_lsg_core PRIVATE -Wall -Wextra -Wpedantic -Wconversion)
+  # The web build adds and multiplies in two steps; so must this one, or the numbers differ in the last bit where the CPU can do both in one.
+  target_compile_options(rengine_lsg_core PRIVATE -Wall -Wextra -Wpedantic -Wconversion -ffp-contract=off)
 endif()
 
 if(RENGINE_LSG_BUILD_TESTS AND NOT ANDROID)
