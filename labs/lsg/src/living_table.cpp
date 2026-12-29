@@ -376,7 +376,7 @@ Body whole_body(std::span<const Bone> skeleton) {
         const float d = std::abs(bone.distance(end.rest)) + (collar ? 20 : 0);
         if (d < least) { least = d; hold = &bone; }
       }
-      const float high = name.starts_with("deltoid") ? 7.f : 1.f;  // a fleshy head lies as high over the bone as it is thick
+      const float high = name.starts_with("deltoid") ? 6.f : 1.f;  // a fleshy head lies as high over the bone as it is thick
       if (!hold || least < high + .5f) continue;
       float share = 1;
       for (int step = 0; step < 40; ++step) {
