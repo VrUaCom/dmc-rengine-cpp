@@ -1,6 +1,7 @@
 // The face as a map of space: nothing below the neck moves, both sides alike, no mixture of genes folds it, and it can be undone.
 #include "rengine/lsg/living_genome.hpp"
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
