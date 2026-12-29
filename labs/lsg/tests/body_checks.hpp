@@ -1,4 +1,5 @@
 #pragma once
+#include "crash_report.hpp"
 #include "rengine/lsg/living.hpp"
 #include <algorithm>
 #include <cmath>

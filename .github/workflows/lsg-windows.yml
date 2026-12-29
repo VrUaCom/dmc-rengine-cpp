@@ -43,7 +43,8 @@ jobs:
           "VULKAN_SDK=$($sdk.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "$($sdk.FullName)\Bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Configure C++23 Win32 Vulkan viewer and tools
-        run: cmake -S labs/lsg -B build-lsg-win -G "Visual Studio 18 2026" -A x64
+        # With line numbers, so that a test that crashes names its place; /OPT keeps the programs as they were.
+        run: cmake -S labs/lsg -B build-lsg-win -G "Visual Studio 18 2026" -A x64 "-DCMAKE_CXX_FLAGS_RELEASE=/O2 /Ob2 /DNDEBUG /Zi" "-DCMAKE_EXE_LINKER_FLAGS_RELEASE=/DEBUG /OPT:REF /OPT:ICF /INCREMENTAL:NO"
       - name: Build mesh/profile/report tools
         shell: pwsh
         run: |
