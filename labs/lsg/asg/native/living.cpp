@@ -1,6 +1,7 @@
 // The living body for the browser: what asg/engine.js calls. All numbers go through the memory; a pointer stays good until the next call.
 #include "rengine/lsg/bone_shape.hpp"
 #include "rengine/lsg/living.hpp"
+#include "rengine/lsg/sinew.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -20,6 +21,7 @@ std::vector<std::uint8_t> bytes;
 std::string text;
 std::vector<float> points, places;
 Surface surface;
+std::vector<Fibre> roots; std::vector<Vec> ends; Sinews tied; std::vector<Vec> bands; int root_level{-1};    // made for one level of one body
 Frame frame;
 int sections{}, rays{};
 std::span<const std::uint8_t> seen(const std::uint8_t* p, int n) { return {p, static_cast<std::size_t>(n)}; }
@@ -39,8 +41,8 @@ ENTRY(cast) void cast(const std::uint8_t* mould, int n, const char* other, int m
   stock = std::make_shared<const Stock>(*stock, Mould(seen(mould, n)), std::string_view(other, static_cast<std::size_t>(m)), fat);
   body.reset(); genome = std::make_unique<dna::Genome>(stock->species());
 }
-ENTRY(wake_up) void wake_up(const std::uint8_t* saved, int n) { body = std::make_unique<Living>(wake(stock, seen(saved, n))); *genome = body->genome(); }
-ENTRY(be_born) void be_born() { body = std::make_unique<Living>(grow(stock, *genome)); }
+ENTRY(wake_up) void wake_up(const std::uint8_t* saved, int n) { root_level = -1; body = std::make_unique<Living>(wake(stock, seen(saved, n))); *genome = body->genome(); }
+ENTRY(be_born) void be_born() { root_level = -1; body = std::make_unique<Living>(grow(stock, *genome)); }
 ENTRY(keep) const std::uint8_t* keep() { bytes = body->save(); return bytes.data(); }
 ENTRY(kept) int kept() { return static_cast<int>(bytes.size()); }
 
@@ -54,6 +56,7 @@ ENTRY(gene_names) const char* gene_names() {
   return text.c_str();
 }
 ENTRY(change) int change(int quick) {
+  root_level = -1;
   dna::Genome to = quick ? body->genome() : *genome;
   if (quick) for (const auto& g : dna::genes()) if (g.cost == dna::Cost::frame) for (const auto side : {dna::Side::left, dna::Side::right})
     if (side == dna::Side::left || g.paired) to.set(g.id, genome->get(g.id, side), g.paired ? side : dna::Side::both);
@@ -87,6 +90,10 @@ ENTRY(show) int show(const float* pose, float depth, float effort, float tension
   const std::vector<float> pull(tension == .5f ? 0 : body->body().muscles.size(), tension);
   Motion motion{.joints = joints, .tension = pull, .level = static_cast<Level>(level), .skin = skin != 0};
   if (depth > 0 || effort > 0) motion.breath = Breathing{depth, effort};
+  if (level != root_level) {
+    const Frame still = body->frame({.level = motion.level, .skin = false});
+    roots = fibres(body->body(), still.muscles, body->solver().rays()); tied = sinews(body->body(), still.muscles, roots, body->solver().rays()); root_level = level;
+  }
   frame = body->frame(motion);
   // Each muscle: its sections with their rays, then the middle of the first and of the last.
   points.clear();
@@ -106,6 +113,25 @@ ENTRY(show) int show(const float* pose, float depth, float effort, float tension
     places.insert(places.end(), {p.row[r].x, p.row[r].y, p.row[r].z, r == 0 ? p.move.x : r == 1 ? p.move.y : p.move.z});
   return static_cast<int>(points.size() / 3);
 }
+// Where the last fibres of the muscles end: muscles x 2 ends x rays x 3 numbers.
+ENTRY(fibre_points) const float* fibre_points() { ends = fibre_ends(roots, frame.muscles, frame.bones, rays); return &ends.data()->x; }
+// The sinews of the level shown last, a line each: kind, the ends they join, the bone. An end is twice the muscle, and one more for its far end.
+ENTRY(sinew_list) const char* sinew_list() {
+  text.clear();
+  for (const auto& s : tied.list) {
+    text += std::to_string(static_cast<int>(s.kind)) + '|';
+    for (const int e : s.ends) text += std::to_string(e) + ',';
+    text += '|' + (s.bone < 0 ? std::string() : body->body().bones[static_cast<std::size_t>(s.bone)].name) + '|' + (s.ring < 0 ? "" : tied.rings[static_cast<std::size_t>(s.ring)].name) + '\n';
+  }
+  return text.c_str();
+}
+// The bands of wrist and ankle: rings x 2 edges x 32 points x 3 numbers.
+ENTRY(band_count) int band_count() { return static_cast<int>(tied.rings.size()); }
+ENTRY(band_points) const float* band_points() {
+  bands.clear();
+  for (const auto& r : tied.rings) { const auto p = ring_places(r, frame.muscles, frame.joints, frame.bones, rays); bands.insert(bands.end(), p.begin(), p.end()); }
+  return bands.empty() ? nullptr : &bands.data()->x;
+}
 ENTRY(section_count) int section_count() { return sections; }
 ENTRY(ray_count) int ray_count() { return rays; }
 ENTRY(muscle_points) const float* muscle_points() { return points.data(); }
@@ -120,6 +146,15 @@ ENTRY(all_faces) const int* all_faces() { return stock->scan().triangles.data();
 ENTRY(face_numbers) int face_numbers() { return static_cast<int>(stock->scan().triangles.size()); }
 ENTRY(parents) const int* parents() { return stock->finer().parents.front().data(); }
 ENTRY(meat) const float* meat() { return body->link().meat.data(); }           // mm of muscle under each vertex of the skin
+// mm of fat under each vertex, as the genes have it.
+ENTRY(fat_depth) const float* fat_depth() {
+  const Skin& s = body->link(); const float whole = body->genes().fat;
+  bands.assign(s.fat.size() / 3 + 1, {});
+  float* out = &bands.data()->x;
+  for (std::size_t v = 0; v < s.fat.size(); ++v) out[v] = s.fat[v] > 1e6f ? 1.5f : std::max(.5f, s.fat[v] * std::pow(whole, v < s.depot.size() ? s.depot[v] : 1.f));   // on hands and face the skin is only a film
+  return out;
+}
+ENTRY(fat_numbers) int fat_numbers() { return static_cast<int>(body->link().fat.size()); }
 ENTRY(muscle_length) float muscle_length(int m) { return frame.muscles[static_cast<std::size_t>(m)].length; }
 ENTRY(muscle_volume) float muscle_volume(int m) { return frame.muscles[static_cast<std::size_t>(m)].volume; }
 

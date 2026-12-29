@@ -20,7 +20,7 @@ import data from './ada.json'
 import {D,defaults,ranges,load,model,warp,scale,reshape,muscleSize} from './dna.js'
 import {chain,chapters,read,write,encode,decode,apply,mutate,isDefault} from './code.js'
 import {helix,colour} from './helix.js'
-import {suitEdge,suitTrunk,suitCut,dress,sew,overlay,mannequin} from './wear.js'
+import {suitEdge,plainEdge,suitTrunk,suitCut,dress,sew,overlay,mannequin} from './wear.js'
 const $=s=>document.getElementById(s),host=$('view'),V=(...v)=>new T.Vector3(...v),P=a=>V(...a),pi=Math.PI,rad=pi/180,{sin,cos}=Math
 import {renderer} from './cpu.js'
 const r=renderer()
@@ -83,30 +83,30 @@ let xray=false,suitMode='on'
 try{if(['clear','off'].includes(localStorage.asgSuit))suitMode=localStorage.asgSuit}catch{}
 const suited=()=>solid&&layer!==0
 let cutTo=suitCut(data.v,D.sex!=='male'),dressed=D.sex
-const cloth=suitEdge(data.v,data.J,D.sex==='male'),around=suitTrunk(data.v,data.J),clothShown={value:0}
+const cloth=suitEdge(data.v,data.J,D.sex==='male'),bare=plainEdge(data.v,data.J,cloth,D.sex==='male'),around=suitTrunk(data.v,data.J),clothShown={value:0}
 skinGeometry.setAttribute('suit',new T.BufferAttribute(cloth,1));sew(suit,clothShown)
 const film=overlay(skinGeometry,cloth,graph);scene.add(film.mesh)
 /** The woman wears a suit, the man shorts. */
 function tailor(){
  if(dressed===D.sex)return
- dressed=D.sex;cloth.set(suitEdge(data.v,data.J,dressed==='male'));cutTo=suitCut(data.v,dressed!=='male');skinGeometry.attributes.suit.needsUpdate=true;film.cut();fine?.cut()
+ dressed=D.sex;cloth.set(suitEdge(data.v,data.J,dressed==='male'));bare.set(plainEdge(data.v,data.J,cloth,dressed==='male'));cutTo=suitCut(data.v,dressed!=='male');skinGeometry.attributes.suit.needsUpdate=true;film.cut();fine?.cut();inside.tailor()
 }
 // The skin of the engine has more points where forms are small. Each new one lies between two others, and `rise` apart from their middle.
 let fine=null,fitted=null,quick=null
 function finer({tri,parents}){
- const n=graph.length,m=n+parents.length/2,g=new T.BufferGeometry(),edge=new Float32Array(m),place=new T.BufferAttribute(new Float32Array(3*m),3)
+ const n=graph.length,m=n+parents.length/2,g=new T.BufferGeometry(),edge=new Float32Array(m),plain=new Float32Array(m),place=new T.BufferAttribute(new Float32Array(3*m),3)
  g.setAttribute('position',place);g.setAttribute('normal',new T.BufferAttribute(new Float32Array(3*m),3));g.setAttribute('suit',new T.BufferAttribute(edge,1));g.setIndex(new T.BufferAttribute(tri,1))
  {const c=new T.Color(0x56b6ba),dye=new Float32Array(3*m);for(let i=0;i<m;i++)c.toArray(dye,3*i);g.setAttribute('color',new T.BufferAttribute(dye,3))}
  const mesh=put(scene,g,suit),rise=new Float32Array(3*(m-n));mesh.frustumCulled=false;mesh.visible=false;let seen=-1
  const each=f=>{for(let i=n;i<m;i++)f(i,parents[2*(i-n)],parents[2*(i-n)+1])}
- const cut=()=>{edge.set(cloth);each((i,a,b)=>edge[i]=(edge[a]+edge[b])/2);g.attributes.suit.needsUpdate=true};cut()
+ const cut=()=>{edge.set(cloth);plain.set(bare);each((i,a,b)=>{edge[i]=(edge[a]+edge[b])/2;plain[i]=(plain[a]+plain[b])/2});g.attributes.suit.needsUpdate=true};cut()
  return {mesh,cut,
   learn(skin){each((i,a,b)=>{for(let k=0;k<3;k++)rise[3*(i-n)+k]=skin[3*i+k]-(skin[3*a+k]+skin[3*b+k])/2});seen=-1},
   follow(){
    const from=skinGeometry.attributes.position;if(!mesh.visible||seen===from.version)return
-   seen=from.version;const p=place.array,k=scale();p.set(from.array)
+   seen=from.version;const p=place.array,k=scale(),still=suitMode==='on'?edge:plain;p.set(from.array)
    // Cloth, or the plain skin of the mannequin, takes no small forms.
-   each((i,a,b)=>{const free=k*(1-Math.min(1,Math.max(0,edge[i]/25)));for(let c=0;c<3;c++)p[3*i+c]=(p[3*a+c]+p[3*b+c])/2+free*rise[3*(i-n)+c]})
+   each((i,a,b)=>{const free=k*(1-Math.min(1,Math.max(0,still[i]/25)));for(let c=0;c<3;c++)p[3*i+c]=(p[3*a+c]+p[3*b+c])/2+free*rise[3*(i-n)+c]})
    place.needsUpdate=true;g.computeVertexNormals()
   }}
 }
@@ -115,7 +115,7 @@ function skin(){
  const g=skinGeometry.attributes;g.position.array.set(bind)
  skinGeometry.computeVertexNormals()
  const laid=suitMode==='on'?g.position.array:g.position.array.slice();if(suitMode!=='off')dress(laid,g.normal.array,cloth,around,graph,45,20,cutTo)
- if(suitMode!=='on')mannequin(g.position.array,g.normal.array,cloth,graph)
+ if(suitMode!=='on')mannequin(g.position.array,g.normal.array,bare,graph)
  if(suitMode==='clear'){skinGeometry.computeVertexNormals();const {out,press}=film.take(laid);$('gap').textContent=`відходить до ${Math.round(out)} мм, притискає до ${Math.round(press)} мм`}
  g.position.needsUpdate=true
  look()
@@ -155,7 +155,7 @@ function render(){
  l.hidden=x<0||y<0||x>host.clientWidth||y>host.clientHeight
  l.style.left=Math.max(6,Math.min(host.clientWidth-l.offsetWidth-7,x+23))+'px';l.style.top=Math.max(5,Math.min(host.clientHeight-70,y-16))+'px'
 }
-const inside=anatomy({scene,changed:()=>render(),named:id=>bones[id],skin:clothe,told(state,words){$('skinSay').textContent=solid?words:''}})
+const inside=anatomy({scene,changed:()=>render(),named:id=>bones[id],skin:clothe,graph,cut:{cloth,bare,around,tri:data.tri,cutTo:()=>cutTo},told(state,words){$('skinSay').textContent=solid?words:''}})
 function resize(){
  let w=host.clientWidth,h=host.clientHeight;r.setSize(w,h,false)
  let aspect=w/h,range=Math.max(span,span*(whole()?.71:1.04)/aspect)/2

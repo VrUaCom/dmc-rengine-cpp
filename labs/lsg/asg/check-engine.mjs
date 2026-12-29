@@ -33,6 +33,10 @@ assert(apart<.015*points,'the usual skin is the scan but for its folds, '+apart+
 D.fat=80;e.genes(wanted(table));const thick=e.show({level:1,skin:true}).skin;D.fat=20;e.genes(wanted(table))
 let least=Infinity,most=0;for(let i=0;i<scan.v.length;i+=3)if(Math.abs(scan.v[i])<110&&scan.v[i+1]>1000&&scan.v[i+1]<1130&&scan.v[i+2]>-20){const gain=Math.hypot(...[0,1,2].map(k=>thick[i+k]-worn[i+k]));least=Math.min(least,gain);most=Math.max(most,gain)}
 assert(least>5&&most<4*least,'fat from '+least+' to '+most)
+// Sinew: each piece says its kind and whose it is; what is not looked at is not counted. Fat lies under every point of the skin.
+const cords=e.sinews(),fat=e.fat();assert(cords.length>1000&&cords.some(s=>s.kind===1&&s.ends.length>2)&&cords.every(s=>s.kind>=0&&s.kind<6&&s.ends.every(x=>x<2*muscles.length)))
+assert(still.ends.length&&still.ends.length%(6*muscles.length)===0&&still.ends.every(Number.isFinite)&&!e.show({level:1,fibres:false}).ends)
+assert(fat.length===points+parents.length/2&&fat.every(mm=>mm>=.4&&mm<120))
 const surfaces=e.bones(bones.length,5);let open=0
 for(const {pos,tri} of surfaces){assert(tri.length&&pos.every(Number.isFinite));const edge=new Map();for(let t=0;t<tri.length;t+=3)for(let k=0;k<3;k++){const a=tri[t+k],b=tri[t+(k+1)%3],key=a<b?a+','+b:b+','+a;edge.set(key,(edge.get(key)??0)+(a<b?1:-1))}for(const n of edge.values())if(n)open++}
 assert.equal(open,0,'bones are closed')

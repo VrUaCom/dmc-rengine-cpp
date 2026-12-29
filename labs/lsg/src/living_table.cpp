@@ -347,6 +347,47 @@ Body whole_body(std::span<const Bone> skeleton) {
       {"extensor indicis", ulna, none}, {"flexor pollicis longus", radius, none}, {"articularis cubiti", humerus, humerus}};
   for (auto& m : body.muscles) for (const auto& hold : holds) if (m.name.starts_with(hold.muscle)) { settle(m.path.front(), hold.start); settle(m.path.back(), hold.end); break; }
 
+  // Everywhere else the bone at hand is the right one: first that of the same joint; on the trunk, where many joints lie close, the nearest.
+  // These end in a sheet or on another muscle, or slide over the bone near their end.
+  static constexpr struct { std::string_view name; bool start, end; } soft[]{
+      {"deltoid front", true, false}, {"deltoid back", true, false},  // a short tendon: when the arm goes up the flesh needs the room
+      {"external oblique", false, true}, {"internal oblique", false, true}, {"transversus abdominis", false, true}, {"diaphragm", false, true}, {"rectus abdominis", true, true},
+      {"tensor fasciae latae", false, true}, {"gluteus maximus upper", false, true}, {"lumbrical", true, false}, {"quadratus plantae", false, true},
+      {"flexor hallucis longus", false, true}, {"flexor digitorum longus", false, true}, {"puborectalis", true, true}, {"sphincter", true, true}, {"bulbospongiosus", true, true}};
+  // How far, in mm, the end may lie from its bone; what is written further off belongs to something else.
+  static constexpr struct { std::string_view name; float far; } reach[]{
+      {"sternocleidomastoid", 45}, {"splenius cervicis", 28}, {"splenius", 45}, {"semispinalis", 45}, {"trapezius upper", 48}, {"serratus", 38}, {"deltoid", 38}, {"latissimus", 34}, {"psoas minor", 45}};
+  for (auto& m : body.muscles) {
+    const std::string_view group = m.group, name = m.name;
+    if (m.cord || group == "eyes" || group == "throat" || (group == "head" && !name.starts_with("masseter") && !name.starts_with("temporalis") && !name.starts_with("pterygoid"))) continue;
+    for (const bool last : {false, true}) {
+      if (last && group == "forearms") continue;                    // tendons that go on to the fingers
+      if (std::ranges::any_of(soft, [&](const auto& s) { return name.starts_with(s.name) && (last ? s.end : s.start); })) continue;
+      const auto wide = std::ranges::find_if(reach, [&](const auto& r) { return name.starts_with(r.name); });
+      const float far = wide == std::end(reach) ? 28 : wide->far;
+      Point& end = last ? m.path.back() : m.path.front();
+      const auto trunk = [](int joint) { return joint == 0 || (joint >= kSpine && joint < kHead); };
+      const Bone* hold = nullptr; float least = far;
+      for (const auto& bone : body.bones) {
+        const Part part = bone.role.part;
+        if (part == Part::chest_wall || part == Part::disc || part == Part::eye || part == Part::throat || part == Part::sesamoid || bone.role.flank == Flank::right) continue;
+        const bool own = bone.joint == end.joint, near = trunk(end.joint) && trunk(bone.joint), collar = part == Part::collar && trunk(end.joint);
+        if (!own && !near && !collar) continue;
+        const float d = std::abs(bone.distance(end.rest)) + (collar ? 20 : 0);
+        if (d < least) { least = d; hold = &bone; }
+      }
+      const float high = name.starts_with("deltoid") ? 7.f : 1.f;  // a fleshy head lies as high over the bone as it is thick
+      if (!hold || least < high + .5f) continue;
+      float share = 1;
+      for (int step = 0; step < 40; ++step) {
+        Vec out{}; const float off = hold->distance(end.rest, &out) - high;
+        if (std::abs(off) < .05f) break;
+        end.rest = end.rest - out * (off * share); share = std::max(.2f, share * .9f);
+      }
+      end.joint = hold->joint;
+    }
+  }
+
   // The mirror. A bundle of a fan must not join one of the other side.
   const auto flip = [](Vec v) { return Vec{-v.x, v.y, v.z}; };
   const std::size_t half = body.muscles.size();

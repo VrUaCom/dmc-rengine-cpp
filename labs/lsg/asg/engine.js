@@ -29,7 +29,7 @@ export function living(scan,man,{say,body,show}){
  async function pump(){
   if(busy||!want||!ready)return
   busy=true;const now=want;want=null
-  const mine=engine;try{const f=await mine.call('show',now);if(ready&&mine===engine)show(f,now)}catch(e){words(e)}
+  const mine=engine;try{const f=now.sinews?(await mine.call('show',{level:now.level}),await mine.call('sinews')):now.cover?await mine.call('cover'):await mine.call('show',now);if(ready&&mine===engine)show(f,now)}catch(e){words(e)}
   busy=false;pump()
  }
  async function open(){
@@ -52,7 +52,8 @@ export function living(scan,man,{say,body,show}){
    if(made!==key)return
    const mine=packer=one()
    await mine.call('plan',list);const saved=await mine.call('grow');mine.end();if(packer!==mine)return
-   packer=null;await engine.call('wake',saved);await engine.call('genes',list);await anew();say('ready')
+   packer=null;const its=engine;await its.call('wake',saved);if(made!==key||engine!==its)return
+   await engine.call('genes',list);await anew();say('ready')
   }catch(e){if(made===key)words(e)}
  }
  /** made: the genes of the body that ask() will show. fits(): whether they are those of the page. */

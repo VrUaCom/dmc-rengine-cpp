@@ -16,6 +16,15 @@ export function suitEdge(v,joint,shorts=false){
   return Math.max(-60,Math.min(60,p[1]-knee[1]-170,neck[1]-p[1],arm,throat))
  })
 }
+/** What a mannequin keeps plain once its suit is off: the middle of the pelvis, and the chest of the woman. Everything else is the skin as it grew,
+ *  so nothing that the cloth pressed stays pressed. mm inside that place, as above. */
+export function plainEdge(v,joint,cloth,man=false){
+ const hip=joint['l-upper-leg'],chest=joint['l-shoulder'][1]
+ return Float32Array.from(cloth,(d,i)=>{
+  const x=Math.abs(v[3*i]),y=v[3*i+1],z=v[3*i+2],groin=Math.min((z>hip[2]-20?58:32)-x,hip[1]+45-y,y-hip[1]+140)
+  return Math.max(-60,Math.min(d,Math.max(groin,man?-60:Math.min(z-hip[2]-10,chest+10-y,y-chest+230))))
+ })
+}
 /** 1 on the trunk, where the cloth goes around as one; 0 on the legs, by the place at rest. */
 export const suitTrunk=(v,joint)=>Float32Array.from({length:v.length/3},(_,i)=>clip((v[3*i+1]-joint['l-upper-leg'][1]-10)/90))
 const turns=72,tall=12,slope=.45
