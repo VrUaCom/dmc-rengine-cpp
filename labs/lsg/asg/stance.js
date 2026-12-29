@@ -14,7 +14,8 @@ export const JOINTS=70
 /** mode and moment (0..1) of an exercise, or for mode 'idle' both arms: out to the side and bent, in degrees. */
 export function stance({mode='idle',moment=0,tempo=1,arm=0,bend=0,weights=null}={}){
  const r=usual();let mats
- if(mode==='stand')mats=stand(r,moment,weights).mats
+ if(mode==='still')mats=stand(r,0,weights).mats       // the natural stance, without breath or sway
+ else if(mode==='stand')mats=stand(r,moment,weights).mats
  else if(mode!=='idle')mats=pose(r,mode,moment,tempo).mats
  else{
   if(!arm&&!bend)return null

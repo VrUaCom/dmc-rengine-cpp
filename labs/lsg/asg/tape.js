@@ -6,7 +6,7 @@ const MM=.1,TURN=1/16000                                              // of a pl
 const place=j=>j%4===3?MM:TURN
 const whole=(v,step)=>{const o=new Int16Array(v.length);for(let i=0;i<o.length;i++)o[i]=Math.max(-32767,Math.min(32767,Math.round(v[i]/step(i))));return o}
 const mm=()=>MM
-const PARTS=[['points',3],['skin',3],['ends',3],['bands',3],['places',12]]   // muscles, skin, the ends of the sinews and their rings, bones; how many numbers belong together
+const PARTS=[['points',3],['skin',3],['ends',3],['bands',3],['places',12],['lengths',1]]   // muscles, skin, the ends of the sinews and their rings, bones, how long each muscle is; how many numbers belong together
 
 /** What is kept of a frame of the engine. */
 export const note=f=>Object.fromEntries(PARTS.map(([part])=>[part,whole(f[part],part==='places'?place:mm)]))

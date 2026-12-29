@@ -1,4 +1,5 @@
-import {modes,rate,makeRig,pose,prepare,ripple,transmission} from './motion.js'
+import {learn,carry} from './poise.js'
+import {modes,rate,makeRig,pose,stand,prepare,ripple,transmission} from './motion.js'
 import {anatomy} from './anatomy.js'
 import {meat} from './meat.js'
 import {solver} from './solver.js'
@@ -143,6 +144,24 @@ function skin(){
  for(let i=0;i<thick.length;i++)thick[i]=depths[i]+pads.breast[i]          // all that is soft over the muscle
  core.configure(thick,1.15*scale());skinGeometry.computeVertexNormals();rest=g.position.array.slice();N=g.normal.array.slice();inner=bind.map((x,i)=>x-pads.lift[i]-N[i]*depths[Math.floor(i/3)]);skinGeometry.computeBoundingSphere();suit.roughness=.86-.45*D.tone/100
  for(let i=0;i<off.length;i++){off[i]=0;for(let k=0;k<3;k++)off[i]+=(rest[3*i+k]-bind[3*i+k])*N[3*i+k]}
+ built={rest,N};still=null
+}
+// «Форма» stands as people do. The body is built with its arms away from it; the engine puts it in the stance, and until then the last one is carried on.
+let built=null,still=null,rising=0;const poise={}
+const standing=()=>solid&&!walk&&layer===2&&!$('dna').hidden&&$('natural').checked
+function rise(to){const p=skinGeometry.attributes.position;p.array.set(to);p.needsUpdate=true;rest=to;N=shade(to,data.tri).slice();skinGeometry.computeVertexNormals();skinGeometry.computeBoundingSphere()}
+/** Into the stance as soon as the engine has it, and out of it. */
+function stance(){
+ if(!built)return
+ if(!standing()){if(rest!==built.rest){cancelAnimationFrame(rising);rising=0;still=null;rise(built.rest);({rest,N}=built);if(fitted)fine?.learn(fitted.points)}return}
+ if(rest===built.rest&&poise[D.sex])rise(carry(poise[D.sex],rest))
+ if(still||fitted?.sex!==D.sex||!inside.current()||raf)return
+ const f=inside.film({mode:'still'});if(!f)return
+ still={places:f.places.slice()};const k=scale(),to=new Float32Array(bind.length);for(let i=0;i<to.length;i++)to[i]=k*(f.skin[i]+fitted.shift[i%3])
+ const n=shade(to,data.tri);for(let i=0;i<to.length;i++)to[i]+=off[Math.floor(i/3)]*n[i]
+ const was=rest,t0=performance.now();rise(to);poise[D.sex]=learn(built.rest,built.N,rest,N,graph);fine?.learn(f.skin)
+ const p=skinGeometry.attributes.position,go=()=>{rising=0;if(rest!==to||raf)return;const q=Math.min(1,(performance.now()-t0)/350);for(let i=0;i<to.length;i++)p.array[i]=was[i]+(to[i]-was[i])*q;p.needsUpdate=true;if(q<1)rising=requestAnimationFrame(go);else skinGeometry.computeVertexNormals();render()}
+ look();go()
 }
 function poseBones(of){
  for(let b of boneList){const m=of(b.scan);if(m)b.obj.matrix.copy(m);else b.obj.matrix.identity();b.obj.matrixWorldNeedsUpdate=true}
@@ -153,7 +172,7 @@ let real=null,came=0,off=new Float32Array(graph.length)         // the frame of 
 function atRest(){if(real){real=null;fine?.learn(fitted.points)}}
 const lit=name=>!!bones[name]&&chosen(bones[name])
 /** The skeleton of formulas, where the engine has the body of this DNA; else the quick one of the page. */
-const formula=()=>inside.skeleton(seeThrough()&&!!fitted&&inside.current()&&(!walk||!!real),fitted?.shift,walk?real:null,lit)
+const formula=()=>inside.skeleton(seeThrough()&&!!fitted&&inside.current()&&(!walk||!!real),fitted?.shift,walk?real:still,lit)
 const seeThrough=()=>solid&&layer!==0&&xray&&!($('lab').hidden&&$('dna').hidden)
 function look(){
  film.visible=suited()&&layer===2&&suitMode!=='off'&&wear.worn&&!torn;film.material=stuff[suitMode==='clear'||seeThrough()?'clear':'on'];clothShown.value=film.visible&&film.material===stuff.on?1:0;$('suits').hidden=!suited();$('gap').hidden=suitMode!=='clear'
@@ -171,6 +190,7 @@ let moved=false
 function moveBones(){
  const own=formula();skeleton.visible=!own&&seeThrough();if(own||!seeThrough())return
  if(walk&&runner){poseBones(drive(runner.rig,pose(runner.rig,mode,phase,tempo).mats));moved=true}
+ else if(rest&&built&&rest!==built.rest){const r=makeRig(joint,scale(),marks);poseBones(drive(r,stand(r,0,null).mats));moved=true}
  else if(moved){poseBones(()=>null);moved=false}
 }
 function update(){
@@ -183,6 +203,7 @@ function update(){
  render()
 }
 function render(){
+ stance()
  showLOD();fine?.follow();drape();if(marker.visible)marker.quaternion.copy(camera.quaternion);r.render(scene,camera)
  const mark=solid?null:inside.mark(),l=$('label');l.hidden=!mark;if(!mark)return
  l.textContent=mark.text;const p=mark.at.project(camera),x=(p.x+1)*host.clientWidth/2,y=(1-p.y)*host.clientHeight/2
@@ -244,7 +265,7 @@ function panel(which){
  }
  document.querySelector('aside').scrollTop=0
  for(const b of boneList)b.obj.material=tint(b)
- look();moveBones()
+ stance();look();moveBones()
 }
 const whole=()=>['all','dna','map'].includes(focus)
 let closeUp=false                                    // the chapter of the face looks at the head
@@ -385,7 +406,7 @@ function initDNA(){
  }
  for(const box of ['morph','sizes'])$(box).addEventListener('change',keep)
  $('sizeOne').addEventListener('click',keep);$('sizeAll').addEventListener('click',keep)
- window.asgLayers=()=>({breast:Array.from(pads.breast),fat:runner?Array.from(runner.fat):null,shown:body.visible});window.asgAnatomy=inside.report;window.asgSkin=()=>({cloth:film.visible?{...wear.fit(),points:wear.geometry.attributes.position.count,calm:wear.calm}:null,far:camera.far_,fine:!!fine?.mesh.visible,real:!!real,points:fine?.mesh.geometry.attributes.position.count??0,fits:!!fitted&&inside.current(),low,high});window.asgStrand={bustCodes,chain,code,use,go:id=>strand.go(chain.find(g=>g.id===id),true),gene:()=>strand.gene().id,read:id=>read(chain.find(g=>g.id===id)),height:()=>high-low}
+ window.asgLayers=()=>({breast:Array.from(pads.breast),fat:runner?Array.from(runner.fat):null,shown:body.visible});window.asgAnatomy=inside.report;window.asgSkin=()=>({cloth:film.visible?{...wear.fit(),points:wear.geometry.attributes.position.count,calm:wear.calm}:null,far:camera.far_,fine:!!fine?.mesh.visible,real:!!real,stands:!!still,points:fine?.mesh.geometry.attributes.position.count??0,fits:!!fitted&&inside.current(),low,high});window.asgStrand={bustCodes,chain,code,use,go:id=>strand.go(chain.find(g=>g.id===id),true),gene:()=>strand.gene().id,read:id=>read(chain.find(g=>g.id===id)),height:()=>high-low}
  size();keep()
  $('genes').onclick=()=>view('dna');$('inspect').onclick=()=>{if(solid)view('map')}
  $('test').onclick=()=>{view('dna');panel('lab');paint();angleView(.86);exercise('walk')}
@@ -431,7 +452,7 @@ seat.visible=false
 function ensureRig(){
  if(runner)return runner
  const rig=makeRig(joint,scale(),marks)
- runner=prepare(rig,data.v,rest,N,graph,thick,meat[D.sex],muscleSize(field))
+ runner=prepare(rig,data.v,built.rest,built.N,graph,thick,meat[D.sex],muscleSize(field))
  runner.sensors=[330,720].map(y=>{
   let best=Infinity,index=0
   for(let i=0;i<graph.length;i++){
@@ -600,10 +621,12 @@ function step(now){
  $('hud').textContent='Δ '+max.toFixed(1)+' мм　 пік '+peak.toFixed(1)+' мм'
  $('report').innerHTML=['М’яз','Жир','Шкіра'].map((v,i)=>row(v+' · у хвилі',disp[i].toFixed(1)+' мм')).join('')
  moveBones();if(layer===0){flex(active);inside.wave(core.x,dirs,glow)}
- render();if(hit||shake||(wobble&&tissue.moving>1.5)||(walk&&mode!=="chair"))raf=requestAnimationFrame(step)
+ render();if(hit||shake||(wobble&&tissue.moving>1.5)||(walk&&(mode!=="chair"||mix<1)))raf=requestAnimationFrame(step)
 }
 function seeBones(on){xray=on;$('xray').checked=$('xrayDNA').checked=on;for(const b of boneList)b.obj.material=tint(b);look();moveBones();render()}
 function initLab(){
+ try{$('natural').checked=localStorage.asgStance!=='scan'}catch{}
+ $('natural').onchange=()=>{try{localStorage.asgStance=$('natural').checked?'natural':'scan'}catch{}stance();look();moveBones();render()}
  for(const id of ['xray','xrayDNA'])$(id).onchange=()=>seeBones($(id).checked)
  $('credit').textContent=credit
  for(let [id,m] of [['plus',1.45],['minus',1/1.45]])$(id).onclick=()=>{camera.zoom=Math.max(.22,Math.min(9,camera.zoom*m));camera.updateProjectionMatrix();render()}

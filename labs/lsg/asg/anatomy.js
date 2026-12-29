@@ -27,16 +27,16 @@ export function anatomy({scene,changed,named,skin,told,cut,graph,firm,fabric}){
  let list=[],boneNames=[],frame=null,owner=null,state='',why='',since=0,muscle=-1,bone=-1,zone='all',only=false,shown=null,view=null,timer=0,playing=false,last=0,floor=0
  // A movement is worked out once, frame by frame, and then played from tape. Tapes: of this body, the last few.
  let reel=null,taking=null,rolling=0;const tapes=new Map(),shot={}
- const named_=(o,breath,tempo)=>[body.made,D.sex,o.mode,o.tension,breath,tempo].join('|')+(o.mode==='stand'&&weighed!==body.made?'|even':''),take=()=>named_(pose,pose.breath,1)
+ const named_=(o,breath,tempo)=>[body.made,D.sex,o.mode,o.tension,breath,tempo].join('|')+(['stand','still'].includes(o.mode)&&weighed!==body.made?'|even':''),take=()=>named_(pose,pose.breath,1)
  // The movement of «Фізика», for the whole body: taken while there is nothing more urgent.
- let film={of:''};const inner=new T.Group();inner.visible=false;scene.add(inner);let resting=null
+ let film={of:''},weighing='';const inner=new T.Group();inner.visible=false;scene.add(inner);let resting=null
  // Every other frame comes first: from those the movement can already be played, and the rest makes it exact meanwhile.
  const ORDER=[0,1].flatMap(s=>Array.from({length:FRAMES/2},(_,k)=>2*k+s))
- function onward(){const {mode,tempo,count,got}=film,k=count>1?ORDER[got]:0;told('tape','Записую рух: '+got+' з '+count);body.later('film',{film:k,of:film.of,skin:true,pose:stance({mode,moment:k/count,tempo,weights:weighed===body.made?heavy:null}),tension:film.tension/100,level:2})}
+ function onward(){const {mode,tempo,count,got}=film,k=count>1?ORDER[got]:0;if(mode!=='still')told('tape','Записую рух: '+got+' з '+count);body.later('film',{film:k,of:film.of,skin:true,pose:stance({mode,moment:k/count,tempo,weights:weighed===body.made?heavy:null}),tension:film.tension/100,level:2})}
  function filmed(f,{film:k,of}){
   if(film.of!==of||!film.frames||film.frames[k])return
   film.frames[k]=note(f);film.got++
-  const {sections,rays,volumes,lengths}=f,all=film.got===film.count,reel=frames=>({frames,plain:{sections,rays,volumes:[...volumes],lengths:[...lengths]}})
+  const {sections,rays,volumes}=f,all=film.got===film.count,reel=frames=>({frames,plain:{sections,rays,volumes:[...volumes]}})
   if(!all){if(film.got===FRAMES/2){film.reel=reel(film.frames.filter((_,i)=>i%2===0));changed()}return onward()}
   film.reel=reel(film.frames);film.at=null;film.frames=null;told(state,'');keepTape(of,film.reel);changed()
  }
@@ -122,7 +122,7 @@ export function anatomy({scene,changed,named,skin,told,cut,graph,firm,fabric}){
   if(asked.film!==undefined){filmed(f,asked);return}
   if('made' in asked){if(asked.made===body.made&&state==='ready'&&body.fits()){resting={of:body.made+D.sex,places:f.places};skin(f.skin,weaving);if(asked.level)fit(0);else fitted=asked.made}return}
   if(asked.tie){tying=false;if(drive){dress();ties.set(asked.level,fasten(f));ask(asked.level)}else ask(1);return}
-  if(asked.weights){heavy=f;weighed=asked.of;ask(asked.level);return}
+  if(asked.weights){heavy=f;weighed=asked.of;if(group.visible)ask(asked.level);else changed();return}
   if(asked.sinews){holds.know(f);if(frame){weave();dye()}ask(asked.level);return}
   if(asked.cover){covers=f;const {press}=over.body(weaving,f.fat,f.skin,firm());clad=body.made+D.sex;$('coverSay').textContent=over.see.cloth?'Одяг втискає тіло до '+Math.round(press)+' мм':'';over.pressing=press;ask(1);return}
   if(asked.tape!==undefined&&!record(f,asked)){look();return}
@@ -150,16 +150,17 @@ export function anatomy({scene,changed,named,skin,told,cut,graph,firm,fabric}){
   if(taking?.of!==of||taking.frames.length!==tape)return false
   taking.frames.push(note(f));pose.moment=tape/FRAMES;at()
   if(tape+1===FRAMES){
-   const {sections,rays,volumes,lengths}=f,made=reel={of,frames:taking.frames,plain:{sections,rays,volumes:[...volumes],lengths:[...lengths]}};taking=null;keepTape(of,made)
+   const {sections,rays,volumes}=f,made=reel={of,frames:taking.frames,plain:{sections,rays,volumes:[...volumes]}};taking=null;keepTape(of,made)
   }
   return true
  }
  const at=()=>{$('moment').value=100*pose.moment;$('momentout').value=Math.round(100*pose.moment)+'%';$('tapeSay').textContent=taking?'Записую рух: '+taking.frames.length+' з '+FRAMES:''}
+ let told_=0                                                        // when the numbers of the chosen muscle were last written
  function roll(){
   rolling=0;if(!playing||drive||!group.visible)return
   if(reel?.of!==take()){look();return}
   const now=performance.now(),dt=Math.min(.1,(now-last)/1000);last=now;pose.moment=(pose.moment+dt*rate(pose.mode)*.5)%1;at()
-  picture(play(reel,pose.moment,shot),{level:2,skin:true});rolling=requestAnimationFrame(roll)
+  picture(play(reel,pose.moment,shot),{level:2,skin:true});if(muscle>=0&&now-told_>200){told_=now;tell()}rolling=requestAnimationFrame(roll)
  }
  // What covers the flesh keeps it in: it goes along with the skin above, the less the deeper it lies, and never comes out of it.
  const loose=new Map()
@@ -275,9 +276,11 @@ export function anatomy({scene,changed,named,skin,told,cut,graph,firm,fabric}){
   /** The whole body at a moment of a movement, as the engine has it; null while that is still being worked out. */
   film({mode,moment=0,tempo=1,tension=50}){
    if(state!=='ready'||!body.fits())return null
+   // To stand it has to know what it weighs, and where.
+   if(mode==='still'&&weighed!==body.made){if(weighing!==body.made){weighing=body.made;body.later('weights',{weights:true,of:body.made,level:2})}return null}
    const of=named_({mode,tension},0,tempo)
    if(film.of!==of){
-    film={of,mode,tempo,tension,frames:[],got:0,count:rate(mode)?FRAMES:1,shot:{},reel:null}
+    film={of,mode,tempo,tension,frames:[],got:0,count:mode!=='still'&&rate(mode)?FRAMES:1,shot:{},reel:null}
     const kept=tapes.get(of),mine=film;if(kept)unpack(kept).then(r=>{mine.reel=r;changed()}).catch(onward);else onward()
    }
    if(!film.reel)return null

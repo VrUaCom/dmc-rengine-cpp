@@ -13,6 +13,8 @@ async function visit(width,height){
  const drag=async(dx,dy)=>{const b=await box(),x=b.x+b.width/2,y=b.y+b.height/2;await page.mouse.move(x,y);await page.mouse.down();for(let i=1;i<=6;i++)await page.mouse.move(x+dx*i/6,y+dy*i/6);await page.mouse.up();await page.waitForTimeout(500)}
  // «Форма» shows the skin of the engine, with more points than the scan has.
  const dressed=()=>page.waitForFunction(()=>asgSkin().fine&&asgSkin().fits,null,{timeout:60000});await dressed();assert(await ask(()=>asgSkin().points)>20000)
+ // It stands there as people do; as it was scanned only when that is wanted.
+ {const stands=on=>page.waitForFunction(on=>asgSkin().stands===on,on,{timeout:60000});await stands(true);await page.uncheck('#natural');await stands(false);await page.check('#natural');await stands(true)}
  const usual=await code(),tall=await ask(()=>asgStrand.height())
  // The suit on the usual body: worn, clear over the mannequin, off; the choice is kept.
  assert.equal(await page.getAttribute('[data-suit=on]','aria-pressed'),'true');assert(await page.isHidden('#gap'))
@@ -73,7 +75,7 @@ async function visit(width,height){
  await page.click('#genes');await page.fill('#code',usual);await page.click('#useCode');await page.waitForTimeout(400);await page.waitForFunction(()=>asgSkin().fits,null,{timeout:20000});await page.click('#test')      // the stock body is there at once
  // The skin of «Фізика» is the body of the engine as well, with all its points, and so is the skeleton in it.
  await page.selectOption('#exercise','walk');await page.waitForFunction(()=>asgSkin().real&&asgSkin().fine,null,{timeout:150000});assert(!await ask(()=>asgAnatomy().film.whole),'it moves before the tape is full');await page.waitForFunction(()=>asgAnatomy().film.whole,null,{timeout:150000});assert.equal(await page.textContent('#skinSay'),'','the tape is ready')
- await page.check('#xray');await page.waitForTimeout(500);assert(await ask(()=>asgAnatomy().inner&&asgSkin().real));await page.uncheck('#xray');await page.waitForTimeout(300);assert(await ask(()=>!asgAnatomy().inner));await page.click('#genes');assert(await ask(()=>!asgSkin().real))
+ await page.selectOption('#exercise','chair');await page.waitForFunction(()=>asgSkin().real,null,{timeout:60000});await page.selectOption('#exercise','walk');await page.waitForFunction(()=>asgSkin().real,null,{timeout:60000});await page.check('#xray');await page.waitForTimeout(500);assert(await ask(()=>asgAnatomy().inner&&asgSkin().real));await page.uncheck('#xray');await page.waitForTimeout(300);assert(await ask(()=>!asgAnatomy().inner));await page.click('#genes');assert(await ask(()=>!asgSkin().real))
  // Everything back to the stock DNA, and that can be taken back.
  {await page.click('#mutate');await page.waitForTimeout(400);const mine=await code();assert.notEqual(mine,usual);await page.click('#stock');await page.waitForTimeout(400);assert.equal(await code(),usual);await page.click('#undo');await page.waitForTimeout(400);assert.equal(await code(),mine)}
  // The bodies of the engine: all muscles, one of them with its bones, a pose, and the DNA of the page.
