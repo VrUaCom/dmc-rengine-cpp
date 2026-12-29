@@ -322,19 +322,45 @@ bool append_primitive(const fastgltf::Asset& asset, const fastgltf::Primitive& p
   return true;
 }
 
+// Moves what was appended since `vertex` and `index`. A mirrored instance keeps its outside outside.
+void bake(const fastgltf::math::fmat4x4& place, RMeshV0& mesh, std::size_t vertex, std::size_t index) {
+  for (std::size_t i = vertex; i < mesh.vertices.size(); ++i) {
+    auto& p = mesh.vertices[i].position;
+    const auto to = place * fastgltf::math::fvec4(p[0], p[1], p[2], 1.f);
+    p = {to[0], to[1], to[2]};
+  }
+  const auto a = place.col(0), b = place.col(1), c = place.col(2);
+  const float turn = a[0] * (b[1] * c[2] - b[2] * c[1]) - b[0] * (a[1] * c[2] - a[2] * c[1]) + c[0] * (a[1] * b[2] - a[2] * b[1]);
+  if (turn < 0) for (std::size_t i = index; i + 2 < mesh.indices.size(); i += 3) std::swap(mesh.indices[i + 1], mesh.indices[i + 2]);
+}
+
 bool load_gltf(const std::filesystem::path& input, RMeshV0& mesh, std::string& error) {
   auto source = fastgltf::MappedGltfFile::FromPath(input);
   if (!source) { error = std::string{"failed to open glTF: "} + std::string{fastgltf::getErrorMessage(source.error())}; return false; }
   fastgltf::Parser parser;
   constexpr auto options = fastgltf::Options::LoadExternalBuffers | fastgltf::Options::GenerateMeshIndices;
-  auto loaded = parser.loadGltf(source.get(), input.parent_path(), options);
+  auto loaded = parser.loadGltf(source.get(), input.has_parent_path() ? input.parent_path() : std::filesystem::path{"."}, options);
   if (!loaded) { error = std::string{"failed to parse glTF: "} + std::string{fastgltf::getErrorMessage(loaded.error())}; return false; }
   if (const auto validation = fastgltf::validate(loaded.get()); validation != fastgltf::Error::None) { error = std::string{"glTF validation failed: "} + std::string{fastgltf::getErrorMessage(validation)}; return false; }
   const auto& asset = loaded.get(); if (asset.meshes.empty()) { error = "glTF contains no meshes"; return false; }
   std::size_t max_joints = 0; for (const auto& skin : asset.skins) max_joints = std::max(max_joints, skin.joints.size());
   mesh.joint_count = static_cast<std::uint16_t>(std::min<std::size_t>(max_joints, 65535u));
-  for (const auto& source_mesh : asset.meshes) for (const auto& primitive : source_mesh.primitives) if (!append_primitive(asset, primitive, mesh, error)) return false;
-  return true;
+  if (asset.scenes.empty()) {                                        // a library of meshes that nothing places
+    for (const auto& source_mesh : asset.meshes) for (const auto& primitive : source_mesh.primitives) if (!append_primitive(asset, primitive, mesh, error)) return false;
+    return true;
+  }
+  // Every node of the scene that shows a mesh is one instance of it, in the place its parents give it.
+  bool good = true;
+  fastgltf::iterateSceneNodes(asset, asset.defaultScene.value_or(0), fastgltf::math::fmat4x4(1.f), [&](const fastgltf::Node& node, const fastgltf::math::fmat4x4& place) {
+    if (!good || !node.meshIndex.has_value()) return;
+    for (const auto& primitive : asset.meshes[*node.meshIndex].primitives) {
+      const std::size_t vertex = mesh.vertices.size(), index = mesh.indices.size();
+      if (!append_primitive(asset, primitive, mesh, error)) { good = false; return; }
+      if (!node.skinIndex.has_value()) bake(place, mesh, vertex, index);   // the joints alone place a skinned mesh
+    }
+  });
+  if (good && mesh.vertices.empty()) { error = "the scene of the glTF shows no mesh"; return false; }
+  return good;
 }
 
 struct ObjKey {

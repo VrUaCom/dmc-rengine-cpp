@@ -461,7 +461,7 @@ std::int32_t on_input(android_app* app, AInputEvent* event) {
           handle_ui_row(*state, row);
         }
       } else if (!state->moved) {
-        const std::int64_t now_ms = AMotionEvent_getEventTime(event);
+        const std::int64_t now_ms = AMotionEvent_getEventTime(event) / 1'000'000;   // the event counts nanoseconds
         const float tap_distance = std::hypot(x - state->last_tap_x, y - state->last_tap_y);
         if (now_ms - state->last_tap_ms <= 350 && tap_distance < 0.10f * std::min(width, height)) {
           cycle_camera_preset(*state); state->last_tap_ms = -1000;
