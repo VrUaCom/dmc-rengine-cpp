@@ -41,6 +41,8 @@ export async function start({wasm,bones,weights,scan,mould,other}){
   genes(list){call('usual');for(const [id,value] of list)if(!call('gene',id,value))throw Error('no gene '+id);call('change',1);return !!call('differs')},
   /** The skin that show({skin:true}) moves: triangles, and for each point after those of the scan the two it lies between. */
   weave(){return {tri:ints('all_faces',call('face_numbers')),parents:ints('parents',2*(call('all_points')-scan.v.length/3))}},
+  /** What moves with each joint: kg and its centre at rest, four numbers for each of the seventy. */
+  weights(){return floats('weights',280)},
   /** The standing body at ease: its skin and the fat under it. */
   cover(){const f=this.show({level:1,skin:true,fibres:false});return {skin:f.skin,fat:this.fat()}},
   /** mm of fat under each point of the skin. */

@@ -29,7 +29,7 @@ export function living(scan,man,{say,body,show}){
  async function pump(){
   if(busy||!want||!ready)return
   busy=true;const now=want;want=null
-  const mine=engine;try{const f=now.sinews?(await mine.call('show',{level:now.level}),await mine.call('sinews')):now.cover?await mine.call('cover'):await mine.call('show',now);if(ready&&mine===engine)show(f,now)}catch(e){words(e)}
+  const mine=engine;try{const f=now.sinews?(await mine.call('show',{level:now.level}),await mine.call('sinews')):now.weights?await mine.call('weights'):now.cover?await mine.call('cover'):await mine.call('show',now);if(ready&&mine===engine)show(f,now)}catch(e){words(e)}
   busy=false;pump()
  }
  async function open(){

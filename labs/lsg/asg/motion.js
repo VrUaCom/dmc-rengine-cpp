@@ -5,7 +5,7 @@ import {column,fingers,toes,roll,skinning,rot,SPINE,CHEST} from './flex.js'
 const V=(...a)=>new Vector3(...a),tau=2*Math.PI,{sin,cos,max,min,exp,sqrt}=Math
 const clip=x=>max(0,min(1,x)),smooth=x=>clip(x)**2*(3-2*clip(x))
 export const modes={
- idle:['Спокій',0],walk:['Ходьба',108],run:['Біг',166],sprint:['Спринт',236],
+ idle:['Спокій',0],stand:['Природна стійка',8],walk:['Ходьба',108],run:['Біг',166],sprint:['Спринт',236],
  knees:['Високі коліна',148],march:['Марш',102],sit:['Сісти й встати',14],chair:['Сидіння',0],
  squat:['Присідання',22],lunge:['Випади',30],jump:['Стрибки',46],bounce:['Підйоми на носки',50],
  bend:['Нахили',20],sway:['Перенесення ваги',30],arms:['Підйоми рук',28],box:['Удари руками',72]
@@ -16,7 +16,7 @@ const orient=(a,b,c,d)=>transform(a,c,new Quaternion().setFromUnitVectors(b.clon
 const LUNGE=560,X=V(1,0,0),Y=V(0,1,0),Z=V(0,0,1)
 // Part of the forward lean made by the hips; the lumbar spine bends for the rest.
 const HIPS={walk:.3,run:.55,sprint:.55,knees:.3,march:.3,sit:.8,chair:.8,squat:.85,lunge:.6,jump:.8,bend:.58,box:.4}
-const CURL={idle:.22,walk:.3,run:.62,sprint:.2,knees:.5,march:.8,sit:.15,chair:.15,squat:.12,lunge:.35,jump:.3,bounce:.25,bend:.25,sway:.28,arms:.05,box:1}
+const CURL={idle:.22,stand:.32,walk:.3,run:.62,sprint:.2,knees:.5,march:.8,sit:.15,chair:.15,squat:.12,lunge:.35,jump:.3,bounce:.25,bend:.25,sway:.28,arms:.05,box:1}
 const bump=(p,a,b,c,d)=>smooth((p-a)/(b-a))*(1-smooth((p-c)/(d-c)))
 /** joint(name) gives body joints; marks are the landmarks() of the skeleton in the same space. */
 export function makeRig(joint,k,marks){
@@ -42,7 +42,20 @@ function trunk(rig,g,p,height){
  const b=pelvis(g,p),root=rig.center.clone().add(V(b.side*rig.leg,height,0))
  return transform(rig.center,root,rot(Y,b.turn).multiply(rot(Z,b.tilt)).multiply(rot(X,g.lean*.4)))
 }
-export function pose(rig,mode,phase,tempo){
+/** Quiet standing. The line of weight falls 47 mm before the ankles and wanders there by 18 mm, as measured on people:
+ https://www.frontiersin.org/articles/10.3389/fphys.2019.00625/pdf. weights: of the parts, from the engine. The hips go where that asks for. */
+export function stand(rig,phase=0,weights=null){
+ const by=new Vector3(),t=phase*tau,goal=V(4*sin(t),0,rig.sides[0].A.z+(47+7*sin(2*t)+2*sin(5*t))*rig.leg);let p=pose(rig,'stand',phase,1,by)
+ if(weights)for(let i=0;i<5;i++){const c=weight(p.mats,weights);by.x+=goal.x-c.x;by.z+=goal.z-c.z;p=pose(rig,'stand',phase,1,by)}
+ return p
+}
+/** Where the weight of the whole body hangs in a pose. */
+export function weight(mats,weights){
+ const sum=new Vector3(),v=new Vector3();let whole=0
+ mats.forEach((m,j)=>{const k=weights[4*j];if(!(k>0))return;whole+=k;sum.addScaledVector(v.set(weights[4*j+1],weights[4*j+2],weights[4*j+3]).applyMatrix4(m),k)})
+ return sum.divideScalar(whole)
+}
+export function pose(rig,mode,phase,tempo,by=null){
  const {sides,center,leg,marks}=rig, p=phase%1,t=p*tau,u=.5-.5*cos(t),g=gait.includes(mode),walking=g?strideOf(rig,mode,tempo):null
  let down=0,back=0,lean=0,side=0,yaw=0,turn=0,tilt=0,up=0,lift=0,reach=0,heel=0,bent=.22,spread=.15,inward=.1
  if(g){const b=pelvis(walking.g,p);lean=walking.g.lean;side=b.side;tilt=b.tilt;turn=b.turn;yaw=b.yaw}
@@ -71,7 +84,13 @@ export function pose(rig,mode,phase,tempo){
  // Boxing: the hands guard the chin; a straight from the left, one from the right, each out fast and back at once.
  const blow=mode==='box'?[bump(p,.06,.17,.2,.36),bump(p,.52,.64,.67,.86)]:[0,0]
  if(mode==='box'){yaw=.2-.3*blow[0]+.62*blow[1]-.0;turn=.12-.06*blow[0]+.26*blow[1];down=52+10*(blow[0]+blow[1]);lean=.13+.05*(blow[0]+blow[1]);back=-14*(blow[0]+blow[1])}
- const root=center.clone().add(V(side,up-down,-back).multiplyScalar(leg))
+ const root=center.clone().add(V(side,up-down,-back).multiplyScalar(leg)),still=mode==='stand'
+ // Standing: the feet under the hips and the knees not quite straight, so high are the hips then.
+ const narrow=A=>.55*A.x+.45*Math.sign(A.x)*center.distanceTo(sides[0].H)
+ if(still){
+  root.add(by??V(0,0,40*leg)) // of the usual body, when its parts are not weighed
+  root.y=Math.min(...sides.map(({H,A,th,shin})=>A.y+sqrt((.9985*(th+shin))**2-(root.x+H.x-center.x-narrow(A))**2-(root.z+H.z-center.z-A.z)**2)-(H.y-center.y)))
+ }
  const hips=HIPS[mode]??.5,arch=mode==='arms'?-.12*u:mode==='jump'?-.1*bump(p,.3,.4,.5,.62):0
  const torso=g?trunk(rig,walking.g,p,walking.height(p)):transform(center,root,rot(Y,turn).multiply(rot(Z,tilt)).multiply(rot(X,lean*hips)))
  if(g)root.copy(center).applyMatrix4(torso)
@@ -89,7 +108,8 @@ export function pose(rig,mode,phase,tempo){
    if(mode==='jump'){const fly=p>=AIR&&p<LAND;footY=fly?up-roll(marks.sides[0],sides[0].A,heel).y/leg:0;toe=heel*(fly?1-.7*sin(Math.PI*(p-AIR)/(LAND-AIR)):1)}
    if(mode==='box')footZ=130*d
    contact=footY<.1
-   ank=A.clone().add(V(0,footY,footZ).multiplyScalar(leg)).add(roll(marks.sides[i],A,pitch))
+   ank=A.clone();if(still)ank.x=narrow(A)
+   ank.add(V(0,footY,footZ).multiplyScalar(leg)).add(roll(marks.sides[i],A,pitch))
   }
   const hip=H.clone().applyMatrix4(torso)
   // Analytic two-link IK, knee pole points anteriorly.
@@ -101,7 +121,7 @@ export function pose(rig,mode,phase,tempo){
   let pole=V((g?.02:.055)*d,0,1).applyAxisAngle(Y,g?turn*.5:0);pole.addScaledVector(dir,-pole.dot(dir)).normalize()
   let knee=hip.clone().addScaledVector(dir,along).addScaledVector(pole,sqrt(max(0,th*th-along*along)))
   if(length>d1||g)ank.copy(hip).addScaledVector(dir,d1)
-  const foot=transform(A,ank,rot(X,pitch))
+  const foot=transform(A,ank,still?rot(Y,.1*d):rot(X,pitch))
   mats.push(orient(H,K,hip,knee),orient(K,A,knee,ank),foot);tips.push(toes(marks.sides[i],foot,toe))
   feet.push({ank,hip,knee,contact,raise:footY,ball:marks.sides[i].ball.clone().applyMatrix4(foot),heel:marks.sides[i].heel.clone().applyMatrix4(foot)})
   const q=(p+.5*i)%1,st=walking?.g.stance
@@ -109,6 +129,7 @@ export function pose(rig,mode,phase,tempo){
   let swing=reach,elbow=bent,fan=spread+lift,fold=inward
   // Arms go against the legs; the elbow opens behind and closes in front.
   if(g){const {arm,elbow:e,inward:w}=walking.g,c=-d*cos(t-.12),k=min(1.15,.55+.45*tempo);swing=arm[0]+arm[1]*k*c;elbow=e[0]+e[1]*c;fan=.14;fold=w*(.6+.4*c)}
+  if(still){swing=-.02;elbow=.24;fan=.17;fold=.1}
   if(mode==='arms'){elbow=.22*(1-.6*u);fold=0}
   if(mode==='box'){const b=blow[i];swing=.55+.98*b;elbow=2.05*(1-b)+.06;fan=.2-.22*b;fold=.42*(1-b)+.05}
   const shoulder=S.clone().applyMatrix4(chest)

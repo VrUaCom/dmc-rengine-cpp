@@ -2,6 +2,7 @@
 #include "rengine/lsg/bone_shape.hpp"
 #include "rengine/lsg/living.hpp"
 #include "rengine/lsg/sinew.hpp"
+#include "rengine/lsg/balance.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -20,6 +21,7 @@ std::unique_ptr<dna::Genome> genome;
 std::vector<std::uint8_t> bytes;
 std::string text;
 std::vector<float> points, places;
+std::vector<float> heavy;
 Surface surface;
 std::vector<Fibre> roots; std::vector<Vec> ends; Sinews tied; std::vector<Vec> bands; int root_level{-1};    // made for one level of one body
 Frame frame;
@@ -131,6 +133,14 @@ ENTRY(band_points) const float* band_points() {
   bands.clear();
   for (const auto& r : tied.rings) { const auto p = ring_places(r, frame.muscles, frame.joints, frame.bones, rays); bands.insert(bands.end(), p.begin(), p.end()); }
   return bands.empty() ? nullptr : &bands.data()->x;
+}
+// What moves with each joint of the rig: kg, then its centre in the resting pose; four numbers each.
+ENTRY(weights) const float* weights() {
+  const Frame still = body->frame({.level = Level::coarse});
+  const auto w = weigh(body->solver(), still.skin, still.triangles, 20);
+  heavy.clear();
+  for (std::size_t j = 0; j < w.mass.size(); ++j) heavy.insert(heavy.end(), {w.mass[j], w.centre[j].x, w.centre[j].y, w.centre[j].z});
+  return heavy.data();
 }
 ENTRY(section_count) int section_count() { return sections; }
 ENTRY(ray_count) int ray_count() { return rays; }
