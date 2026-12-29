@@ -20,7 +20,7 @@ import data from './ada.json'
 import {D,defaults,ranges,load,model,warp,scale,reshape,muscleSize} from './dna.js'
 import {chain,chapters,read,write,encode,decode,apply,mutate,isDefault} from './code.js'
 import {helix,colour} from './helix.js'
-import {suitEdge,plainEdge,suitTrunk,suitCut,dress,sew,overlay,mannequin} from './wear.js'
+import {recover,GRIP,suitEdge,plainEdge,suitTrunk,suitCut,dress,sew,overlay,mannequin} from './wear.js'
 const $=s=>document.getElementById(s),host=$('view'),V=(...v)=>new T.Vector3(...v),P=a=>V(...a),pi=Math.PI,rad=pi/180,{sin,cos}=Math
 import {renderer} from './cpu.js'
 const r=renderer()
@@ -97,7 +97,7 @@ function finer({tri,parents}){
  const n=graph.length,m=n+parents.length/2,g=new T.BufferGeometry(),edge=new Float32Array(m),plain=new Float32Array(m),place=new T.BufferAttribute(new Float32Array(3*m),3)
  g.setAttribute('position',place);g.setAttribute('normal',new T.BufferAttribute(new Float32Array(3*m),3));g.setAttribute('suit',new T.BufferAttribute(edge,1));g.setIndex(new T.BufferAttribute(tri,1))
  {const c=new T.Color(0x56b6ba),dye=new Float32Array(3*m);for(let i=0;i<m;i++)c.toArray(dye,3*i);g.setAttribute('color',new T.BufferAttribute(dye,3))}
- const mesh=put(scene,g,suit),rise=new Float32Array(3*(m-n));mesh.frustumCulled=false;mesh.visible=false;let seen=-1
+ const mesh=put(scene,g,suit),rise=new Float32Array(3*(m-n));mesh.frustumCulled=false;mesh.visible=false;let seen=-1,before=null,freed=0
  const each=f=>{for(let i=n;i<m;i++)f(i,parents[2*(i-n)],parents[2*(i-n)+1])}
  const cut=()=>{edge.set(cloth);plain.set(bare);each((i,a,b)=>{edge[i]=(edge[a]+edge[b])/2;plain[i]=(plain[a]+plain[b])/2});g.attributes.suit.needsUpdate=true};cut()
  return {mesh,cut,
@@ -107,7 +107,14 @@ function finer({tri,parents}){
    seen=from.version;const p=place.array,k=scale(),still=suitMode==='on'?edge:plain;p.set(from.array)
    // Cloth, or the plain skin of the mannequin, takes no small forms.
    each((i,a,b)=>{const free=k*(1-Math.min(1,Math.max(0,still[i]/25)));for(let c=0;c<3;c++)p[3*i+c]=(p[3*a+c]+p[3*b+c])/2+free*rise[3*(i-n)+c]})
+   if(before){const t=performance.now()-freed,q=t<GRIP?recover(t/1000):0;if(q&&before.length===p.length)for(let i=0;i<p.length;i++)p[i]+=(before[i]-p[i])*q;else before=null}
    place.needsUpdate=true;g.computeVertexNormals()
+  },
+  /** The clothes come off: what they held springs back and the print fades. */
+  free(){
+   if(!mesh.visible)return
+   before=place.array.slice();freed=performance.now()
+   const go=()=>{if(!before||!mesh.visible)return;seen=-1;render();requestAnimationFrame(go)};requestAnimationFrame(go)
   }}
 }
 function skin(){
@@ -337,7 +344,7 @@ function initDNA(){
  $('undo').onclick=()=>{if(past.length<2)return;past.pop();use(past.at(-1));say('')}
  $('copyCode').onclick=async()=>{try{await navigator.clipboard.writeText(code());say('Код скопійовано')}catch{$('code').focus();$('code').select();say('Код виділено, скопіюйте його')}}
  $('useCode').onclick=()=>{const wrong=use($('code').value);$('code').blur();if(wrong)say(wrong,true);else{keep();say('Код застосовано')}}
- for(const b of $('suits').querySelectorAll('button'))b.onclick=()=>{suitMode=b.dataset.suit;try{localStorage.asgSuit=suitMode}catch{}clearShot();runner=null;update();if(walk){paused=false;$('pause').classList.remove('on');run()}}
+ for(const b of $('suits').querySelectorAll('button'))b.onclick=()=>{if(suitMode==='on'&&b.dataset.suit!=='on'&&!walk)fine?.free();suitMode=b.dataset.suit;try{localStorage.asgSuit=suitMode}catch{}clearShot();runner=null;update();if(walk){paused=false;$('pause').classList.remove('on');run()}}
  // A touch on the body turns the strand to the genes of the bones beneath.
  // In the chapters of muscles and fat it is their group that is found, elsewhere the bone.
  touchBody=i=>{

@@ -7,7 +7,7 @@ const clip=x=>max(0,min(1,x)),smooth=x=>clip(x)**2*(3-2*clip(x))
 export const modes={
  idle:['Спокій',0],stand:['Природна стійка',8],walk:['Ходьба',108],run:['Біг',166],sprint:['Спринт',236],
  knees:['Високі коліна',148],march:['Марш',102],sit:['Сісти й встати',14],chair:['Сидіння',0],
- squat:['Присідання',22],lunge:['Випади',30],jump:['Стрибки',46],bounce:['Підйоми на носки',50],
+ squat:['Присідання',22],deep:['Глибокий присід',12],lunge:['Випади',30],jump:['Стрибки',46],bounce:['Підйоми на носки',50],
  bend:['Нахили',20],sway:['Перенесення ваги',30],arms:['Підйоми рук',28],box:['Удари руками',72]
 }
 const gait=gaits,LAND=.66,AIR=.34                   // a jump: when the feet leave and when they are back
@@ -15,8 +15,8 @@ const transform=(from,to,q)=>new Matrix4().makeTranslation(...to.toArray()).mult
 const orient=(a,b,c,d)=>transform(a,c,new Quaternion().setFromUnitVectors(b.clone().sub(a).normalize(),d.clone().sub(c).normalize()))
 const LUNGE=560,X=V(1,0,0),Y=V(0,1,0),Z=V(0,0,1)
 // Part of the forward lean made by the hips; the lumbar spine bends for the rest.
-const HIPS={walk:.3,run:.55,sprint:.55,knees:.3,march:.3,sit:.8,chair:.8,squat:.85,lunge:.6,jump:.8,bend:.58,box:.4}
-const CURL={idle:.22,stand:.32,walk:.3,run:.62,sprint:.2,knees:.5,march:.8,sit:.15,chair:.15,squat:.12,lunge:.35,jump:.3,bounce:.25,bend:.25,sway:.28,arms:.05,box:1}
+const HIPS={walk:.3,run:.55,sprint:.55,knees:.3,march:.3,sit:.8,chair:.8,squat:.85,deep:.6,lunge:.6,jump:.8,bend:.58,box:.4}
+const CURL={idle:.22,stand:.32,walk:.3,run:.62,sprint:.2,knees:.5,march:.8,sit:.15,chair:.15,squat:.12,deep:.2,lunge:.35,jump:.3,bounce:.25,bend:.25,sway:.28,arms:.05,box:1}
 const bump=(p,a,b,c,d)=>smooth((p-a)/(b-a))*(1-smooth((p-c)/(d-c)))
 /** joint(name) gives body joints; marks are the landmarks() of the skeleton in the same space. */
 export function makeRig(joint,k,marks){
@@ -63,6 +63,7 @@ export function pose(rig,mode,phase,tempo,by=null){
   // The trunk leans over the feet first, then the hips go down and back; the hands come to rest on the thighs.
   let s=mode==='chair'?1:smooth((u-.08)/.7);down=402*s;back=385*s;lean=.09*s+.72*sin(Math.PI*s)**1.2;reach=.3*s+.08*sin(Math.PI*s);bent=.22+.42*s;inward=.1+.12*s
  }
+ if(mode==='deep'){down=590*u;back=245*u;lean=.8*u;reach=1.15*u;bent=.22+.25*u}
  if(mode==='squat'){down=405*u;back=197*u;lean=.63*u;reach=1.5*u;bent=.22-.1*u}
  // Lunge: each half cycle one foot steps out, holds and returns while the other stays planted.
  const half=2*p%1,step=mode==='lunge'?smooth(half/.38)-smooth((half-.62)/.38):0,ahead=p<.5?0:1
@@ -118,7 +119,7 @@ export function pose(rig,mode,phase,tempo,by=null){
   if(g){const a=STRETCH*(th+shin),b=.9985*(th+shin)-a;if(length>a)length=a+b*(1-Math.exp((a-length)/b))}
   let d1=min(th+shin-.001,max(Math.abs(th-shin)+.001,length))
   const along=(th*th-shin*shin+d1*d1)/(2*d1)
-  let pole=V((g?.02:.055)*d,0,1).applyAxisAngle(Y,g?turn*.5:0);pole.addScaledVector(dir,-pole.dot(dir)).normalize()
+  let pole=V((g?.02:mode==='deep'?.055+.45*u:.055)*d,0,1).applyAxisAngle(Y,g?turn*.5:0);pole.addScaledVector(dir,-pole.dot(dir)).normalize()
   let knee=hip.clone().addScaledVector(dir,along).addScaledVector(pole,sqrt(max(0,th*th-along*along)))
   if(length>d1||g)ank.copy(hip).addScaledVector(dir,d1)
   const foot=transform(A,ank,still?rot(Y,.1*d):rot(X,pitch))
@@ -129,7 +130,7 @@ export function pose(rig,mode,phase,tempo,by=null){
   let swing=reach,elbow=bent,fan=spread+lift,fold=inward
   // Arms go against the legs; the elbow opens behind and closes in front.
   if(g){const {arm,elbow:e,inward:w}=walking.g,c=-d*cos(t-.12),k=min(1.15,.55+.45*tempo);swing=arm[0]+arm[1]*k*c;elbow=e[0]+e[1]*c;fan=.14;fold=w*(.6+.4*c)}
-  if(still){swing=-.02;elbow=.24;fan=.17;fold=.1}
+  if(still){swing=-.02;elbow=.24;fan=.2;fold=.1}
   if(mode==='arms'){elbow=.22*(1-.6*u);fold=0}
   if(mode==='box'){const b=blow[i];swing=.55+.98*b;elbow=2.05*(1-b)+.06;fan=.2-.22*b;fold=.42*(1-b)+.05}
   const shoulder=S.clone().applyMatrix4(chest)

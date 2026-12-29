@@ -27,6 +27,10 @@ export function plainEdge(v,joint,cloth,man=false){
 }
 /** 1 on the trunk, where the cloth goes around as one; 0 on the legs, by the place at rest. */
 export const suitTrunk=(v,joint)=>Float32Array.from({length:v.length/3},(_,i)=>clip((v[3*i+1]-joint['l-upper-leg'][1]-10)/90))
+/** ms until flesh that was held lies as it did. */
+export const GRIP=5000
+/** What is left of the hold t seconds after the clothes are off: the muscles spring back at once and swing, the print in skin and fat fades slowly. */
+export const recover=t=>t*1000>=GRIP?0:.72*Math.exp(-t/.16)*Math.cos(14*t)+.28*Math.exp(-t/1.1)*(1-t*1000/GRIP)
 const turns=72,tall=12,slope=.45
 /** Around the trunk cloth never follows a hollow: each level is its convex outline, and below a rise it comes back slowly.
  *  All points of the trunk then lie on that outline, which is evened first, so nothing small shows through. */

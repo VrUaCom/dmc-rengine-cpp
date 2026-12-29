@@ -289,6 +289,8 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
     }
   }
 
+  if (within.path) return;
+
   // Bounds with room to grow, used to skip muscles that cannot meet.
   const auto bounds = [&] {
     for (auto& a : shapes_) {
@@ -517,7 +519,8 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
     auto& a = shapes_[m];
     a.radius.resize(d.sections * d.rays);
     float previous = 0; a.volume = 0;
-    std::array<std::array<float, kMaxRays>, 24> limits, shape;       // per section: room, and the outline it tries to keep
+    std::array<std::array<float, kMaxRays>, 24> limits, shape, roof;  // per section: room, the outline it tries to keep, and the skin
+    for (auto& r : roof) r.fill(1e9f);
     std::array<const Shape*, 160> near; int count = 0;
     for (std::size_t o = 0; o < shapes_.size() && count < 160; ++o) if (o != m && !apart(a, shapes_[o])) near[count++] = &shapes_[o];
     for (int i = 0; i < d.sections; ++i) {
@@ -608,7 +611,7 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
       if (shell) {
         std::array<float, kMaxRays> open; std::array<int, kMaxRays> facing;
         shell->look(walls[m], s, most + 15, {open.data(), static_cast<std::size_t>(d.rays)}, {facing.data(), static_cast<std::size_t>(d.rays)});
-        for (int j = 0; j < d.rays; ++j) if (open[j] < 1e8f) limit[j] = std::min(limit[j], facing[j] < 0 ? .5f : std::max(.5f, open[j] - std::min(thin(m), .3f * open[j])));
+        for (int j = 0; j < d.rays; ++j) if (open[j] < 1e8f) limit[j] = roof[i][j] = std::min(limit[j], facing[j] < 0 ? .5f : std::max(.5f, open[j] - std::min(thin(m), .3f * open[j])));
       }
       // Fill what is left until the section has its area.
       // Muscle is soft: it does not end in a thin spike where neighbours leave a corner free. A sheet may be flat.
@@ -662,7 +665,9 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
         else want[i] = got[i];
     }
     for (int i = 0; i < d.sections; ++i) {
-      for (int j = 0; j < d.rays; ++j) a.radius[i * d.rays + j] = std::min(cap[i] * shape[i][j], limits[i][j]);
+      // A tendon is no flesh: whatever lies beside it does not press it flat, it stays a cord. A sheet has no such tendon.
+      const float u = f(i) / f(d.sections - 1), cord = packing || pinned(body_.muscles[m]) || body_.muscles[m].fan || std::max(body_.muscles[m].tendon_start, body_.muscles[m].tendon_end) < .1f || !i || i == d.sections - 1 || (u > body_.muscles[m].tendon_start && u < 1 - body_.muscles[m].tendon_end) ? 0.f : std::min(2.2f, .8f * a.sections[i].size);
+      for (int j = 0; j < d.rays; ++j) a.radius[i * d.rays + j] = std::max(std::min(cap[i] * shape[i][j], limits[i][j]), std::min(cord, roof[i][j]));
       const float now = area(i, cap[i]);
       if (i) a.volume += .5f * (now + previous) * norm(a.sections[i].centre - a.sections[i - 1].centre);
       previous = now;
@@ -699,7 +704,7 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
         for (std::size_t o = 0; o < all && !again[m]; ++o) if (pressed[o] && (o == m || !apart(shapes_[m], shapes_[o]))) again[m] = 1;
       each(static_cast<int>(all), [&](int m) { if (again[static_cast<std::size_t>(m)]) swell(m); });
     }
-  if (level != Level::full) return;
+  if (level == Level::coarse) return;
   // What rides on one bone among others of the same bone has nothing to give way to.
   const auto moved = [&](std::size_t m) { return body_.muscles[m].rides && !body_.muscles[m].thin; };
   // The fascia pushes: a tendon whose middle ended up inside a larger muscle slides to its surface.
@@ -739,6 +744,7 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
     for (int i = 0; i < d.sections; ++i) widest[m][i] = *std::max_element(shapes_[m].radius.begin() + i * d.rays, shapes_[m].radius.begin() + (i + 1) * d.rays);
   };
   for (std::size_t m = 0; m < shapes_.size(); ++m) measure(m);
+  const int cuts = level == Level::full ? 4 : 2;
   // Paths that cross at an angle can still cut a corner. Pull those points back to the neighbour's
   // finished surface, one muscle after another, so that a pair never retreats twice.
   for (std::size_t m = 0; m < shapes_.size(); ++m) {
@@ -758,9 +764,11 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
         for (int j = 0; j < d.rays; ++j) {
           float& r = a.radius[i * d.rays + j];
           const Vec ray = s.side * cosine[j] + s.up * sine[j];
-          for (int k = 0; k < 4; ++k) {
+          for (int k = 0; k < cuts; ++k) {
             int hint = there;
-            const float depth = muscle_distance(static_cast<int>(o), s.centre + ray * r, nullptr, &hint);
+            const Vec p = s.centre + ray * r;
+            if (p.x < b.low.x || p.x > b.high.x || p.y < b.low.y || p.y > b.high.y || p.z < b.low.z || p.z > b.high.z) break;
+            const float depth = muscle_distance(static_cast<int>(o), p, nullptr, &hint);
             if (depth > -.3f || r <= .2f) break;
             r = std::max(.2f, r + 1.2f * depth);
           }
@@ -1456,6 +1464,22 @@ Skin Solver::bind(std::span<const float> skin, std::span<const int> tri, float r
       out.hold[v] = sum / weight;
     }
   for (auto& h : out.hold) h = h > .97f ? 1.f : std::clamp(1.25f * h - .2125f, 0.f, 1.f);
+  // What is outside the region hangs together as the head, two hands and two feet. All but the head can press other flesh.
+  {
+    out.blunt.assign(static_cast<std::size_t>(n), 0);
+    std::vector<char> seen(static_cast<std::size_t>(n));
+    float top = -1e9f, floor = 1e9f;
+    for (int v = 0; v < n; ++v) { top = std::max(top, skin[3 * v + 1]); floor = std::min(floor, skin[3 * v + 1]); }
+    for (int v = 0; v < n; ++v) {
+      if (seen[v] || out.hold[v] > 0) continue;
+      std::vector<int> part{v}; seen[v] = 1; float high = -1e9f;
+      for (std::size_t i = 0; i < part.size(); ++i) {
+        const int a = part[i]; high = std::max(high, skin[3 * a + 1]);
+        for (int e = out.first[a]; e < out.first[a + 1]; ++e) if (const int o = out.edges[e]; !seen[o] && out.hold[o] <= 0) { seen[o] = 1; part.push_back(o); }
+      }
+      if (high < floor + .75f * (top - floor)) for (const int a : part) out.blunt[a] = 1;
+    }
+  }
   for (std::size_t t = 0; t + 2 < tri.size(); t += 3)
     if (out.hold[tri[t]] > 0 || out.hold[tri[t + 1]] > 0 || out.hold[tri[t + 2]] > 0) out.inner.insert(out.inner.end(), {tri[t], tri[t + 1], tri[t + 2]});
   for (int pass = 0; pass < 8; ++pass) {
