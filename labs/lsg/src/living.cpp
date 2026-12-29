@@ -102,6 +102,7 @@ int dress(Solver& solver, const Skin& link, std::span<const Pose> poses, std::ve
   if (how.level == Level::skinning) return 0;
   const bool moving = how.dt > 0;
   if (moving && how.flow) how.flow->start(x, how.dt);
+  solver.span(link, x, poses);                                       // the fascia of the thigh bridges the bent hip
   solver.make_room(link, x, how.genes);                              // larger muscles need a larger room
   solver.fold(link, x, how.level);                                   // the two walls of a fold meet halfway
   solver.solve(poses, how.level, how.genes, how.tension, how.solids, {.path = true});
@@ -118,6 +119,7 @@ int dress(Solver& solver, const Skin& link, std::span<const Pose> poses, std::ve
     if (how.flow) how.flow->ride(before, x);
   }
   const int touched = solver.contact(link, x);                       // folds and seats
+  solver.span(link, x, poses);
   solver.enclose(link, x, moving ? how.flow : nullptr);              // the last word: nothing leaves the skin
   return touched;
 }

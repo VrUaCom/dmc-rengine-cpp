@@ -319,6 +319,8 @@ public:
   // A bent knee or elbow draws the tendons beside it like the string of a bow, away from the joint. They are harder than the skin over
   // them: it is lifted, and stands between them like a tent. Before solve(), on the bare paths, and once more after tighten().
   void string(const Skin&, std::span<float> skin, std::span<const Pose> poses) const;
+  // The fascia of the thigh is drawn from the pelvis over the outer side of the hip: when the thigh is lifted, the skin there does not sink in.
+  void span(const Skin&, std::span<float> skin, std::span<const Pose> poses) const;
   float tension_at(const Skin&, int vertex) const noexcept;
 
   const Body& body() const noexcept { return body_; }

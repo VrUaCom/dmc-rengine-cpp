@@ -417,6 +417,96 @@ void Solver::string(const Skin& skin, std::span<float> x, std::span<const Pose> 
   for (int v = 0; v < n; ++v) if (dot(push[z(v)], push[z(v)]) > 1e-4f) put(x, v, at(x, v) + push[z(v)]);
 }
 
+void Solver::span(const Skin& skin, std::span<float> x, std::span<const Pose> poses) const {
+  if (rays_ == 0) return;
+  constexpr float kReach = 165;
+  const int n = static_cast<int>(skin.hold.size());
+  for (const auto& s : body_.sheets) {
+    if (std::string_view(s.name) != "iliotibial band") continue;
+    const bool right = s.from.x < 0;
+    const Pose &hip = poses[0], &thigh = poses[right ? 6 : 1];
+    float same = 0; for (std::size_t r = 0; r < 3; ++r) same += dot(hip.row[r], thigh.row[r]);
+    const float bend = std::acos(std::clamp(.5f * (same - 1), -1.f, 1.f)), begun = std::clamp((bend - .9f) / .8f, 0.f, 1.f), drawn = begun * begun * (3 - 2 * begun);
+    if (drawn <= 0) continue;
+    const float d = right ? -1.f : 1.f;
+    const auto side = [&](const Pose& p) { return Vec{p.row[0].x * d, p.row[1].x * d, p.row[2].x * d}; };
+    const Vec out = unit(side(hip) + side(thigh)), upper = s.from + (s.to - s.from) * .08f;
+    Vec middle = upper;                                              // the trochanter: what stands out most at the top of the thigh bone
+    float most = -1e9f;
+    for (const auto& stud : skin.studs) if (body_.bones[z(stud.bone)].role.part == Part::femur && norm(stud.rest - upper) < 75 && stud.rest.x * d > most) { most = stud.rest.x * d; middle = stud.rest; }
+    std::vector<int> patch; std::vector<float> loose;
+    for (int v = 0; v < n; ++v) {
+      if (skin.hold[z(v)] <= 0) continue;
+      const float in = std::clamp((1 - norm(at(skin.rest, v) - middle) / kReach) / .45f, 0.f, 1.f) *
+                       std::clamp((at(skin.normal, v).x * d + .05f) / .4f, 0.f, 1.f);     // the outer side only: the groin folds by itself
+      if (in > 0) { patch.push_back(v); loose.push_back(in * in * (3 - 2 * in) * skin.hold[z(v)]); }
+    }
+    // The trochanter carries it like the pole of a tent.
+    struct Pole { Vec top; float clear; };
+    std::vector<Pole> poles;
+    for (const auto& stud : skin.studs) if (dot(stud.rest, {d, 0, 0}) > 0 && body_.bones[z(stud.bone)].role.part == Part::femur && norm(stud.rest - middle) < .6f * kReach)
+      poles.push_back({placed(thigh, stud.rest), std::clamp(.6f * stud.deep, 4.f, 9.f)});
+    // A sheet that is drawn lies smooth between its rims. What it loses of the form it had at rest is laid on again, turned with the skin.
+    const auto drawn_out = [&](std::span<const float> from_skin) {
+      std::vector<float> even(from_skin.begin(), from_skin.end());
+      for (int sweep = 0; sweep < 100; ++sweep)
+        for (std::size_t i = 0; i < patch.size(); ++i) {
+          const int v = patch[i], from = skin.first[z(v)], to = skin.first[z(v + 1)];
+          Vec sum{};
+          for (int e = from; e < to; ++e) sum = sum + at(even, skin.edges[z(e)]);
+          if (from < to) put(even, v, at(even, v) + (sum * (1 / static_cast<float>(to - from)) - at(even, v)) * loose[i]);
+        }
+      return even;
+    };
+    const auto calm = drawn_out(skin.rest);
+    auto even = drawn_out(x);
+    const auto calm_out = skin_normals(calm, skin.triangles), even_out = skin_normals(even, skin.triangles);
+    std::vector<Vec> form(patch.size());
+    for (std::size_t i = 0; i < patch.size(); ++i) {
+      const int v = patch[i];
+      const Vec lost = at(skin.rest, v) - at(calm, v), n0 = at(calm_out, v), n1 = at(even_out, v);
+      int got = 0;
+      for (int e = skin.first[z(v)]; e < skin.first[z(v + 1)]; ++e) {
+        const int o = skin.edges[z(e)];
+        Vec a = at(calm, o) - at(calm, v), b = at(even, o) - at(even, v);
+        a = a - n0 * dot(a, n0); b = b - n1 * dot(b, n1);
+        if (norm(a) < 1e-3f || norm(b) < 1e-3f) continue;
+        a = unit(a); b = unit(b); ++got;
+        form[i] = form[i] + n1 * dot(lost, n0) + b * dot(lost, a) + cross(n1, b) * dot(lost, cross(n0, a));
+      }
+      if (got) form[i] = form[i] * (1 / static_cast<float>(got));
+    }
+    for (std::size_t i = 0; i < patch.size(); ++i) {
+      const int v = patch[i];
+      put(even, v, at(x, v) + (at(even, v) + form[i] - at(x, v)) * (drawn * std::min(1.f, 2 * loose[i])));
+    }
+    // Over the trochanter it is lifted, and what lies around goes along.
+    std::vector<float> lift(z(n)), next(z(n));
+    for (int turn = 0; turn < 3; ++turn) {
+      for (std::size_t i = 0; i < patch.size(); ++i) {
+        const Vec p = at(even, patch[i]) + out * lift[z(patch[i])];
+        float need = 0;
+        for (const auto& pole : poles) {
+          const Vec way = pole.top - p; const float up = dot(way, out) + pole.clear * drawn;
+          if (up > need && dot(way, way) - dot(way, out) * dot(way, out) < 200) need = up;
+        }
+        lift[z(patch[i])] += std::min(need, 40.f) * std::min(1.f, 3 * loose[i]);
+      }
+      if (turn == 2) break;
+      for (int sweep = 0; sweep < 8; ++sweep) {
+        next = lift;
+        for (const int v : patch) {
+          float sum = 0; const int from = skin.first[z(v)], to = skin.first[z(v + 1)];
+          for (int e = from; e < to; ++e) sum += lift[z(skin.edges[z(e)])];
+          next[z(v)] = std::max(lift[z(v)], .97f * sum / static_cast<float>(std::max(1, to - from)));
+        }
+        lift.swap(next);
+      }
+    }
+    for (const int v : patch) put(x, v, at(even, v) + out * lift[z(v)]);
+  }
+}
+
 void Solver::enclose(const Skin& skin, std::span<float> x, Flow* flow) {
   const int n = static_cast<int>(skin.hold.size());
   // 1. Bone is hard: the skin over it moves out.
