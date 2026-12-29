@@ -35,6 +35,7 @@ public:
   Stock(const Stock& from, const Mould& mould, std::string_view body, float fat);
   const Scan& scan() const noexcept { return scan_; }
   const Refined& finer() const noexcept { return finer_; }     // where the points after those of the scan come from
+  std::span<const int> faces() const noexcept { return faces_; }   // of the scan alone, without those points
   const Body& usual() const noexcept { return usual_; }
   const dna::Species& species() const noexcept { return *species_; }
   std::uint32_t mark() const noexcept { return mark_; }  // 0, or that of the mould: a saved body wakes only on its own stock
