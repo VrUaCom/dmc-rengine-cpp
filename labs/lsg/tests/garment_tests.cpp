@@ -101,5 +101,31 @@ int main(int count, char** arguments) {
   assert(throws([&] { (void)Garment::legwear(skin, tri, wrong); }));
   auto g = Garment::legwear(skin, tri, shorts_cut());
   assert(throws([&] { g.step(std::span(skin).first(30), .01f); }));
+  {  // Cloth along an edge that is given: the shorts again, here by how far each point lies within them.
+    const auto cut = shorts_cut();
+    std::vector<float> within(skin.size() / 3, -1);
+    const auto under = g.hidden();
+    for (std::size_t t = 0; t < under.size(); ++t) if (under[t]) for (int k = 0; k < 3; ++k) {
+      const auto v = static_cast<std::size_t>(tri[3 * t + k]);
+      within[v] = std::min(cut.waist - skin[3 * v + 1], skin[3 * v + 1] - cut.hem);
+    }
+    SuitCut how; how.hangs = 850;
+    auto suit = Garment::suit(skin, tri, within, {}, 3, how);
+    const auto deep = suit.taken(within);
+    assert(deep.size() == suit.vertices().size() / 3 && *std::min_element(deep.begin(), deep.end()) > -.5f);
+    for (int k = 0; k < 60; ++k) suit.step(skin, 1 / 60.f);
+    std::printf("suit: %zu points, stands off %.0f mm, drawn out %.0f%%, inside %d\n", deep.size(), suit.away(), 100 * suit.drawn(), buried(suit, skin, tri));
+    assert(buried(suit, skin, tri) == 0 && suit.away() > 3 && suit.drawn() < .2f);
+    const float home = average(suit, 0);
+    auto moved = skin;
+    for (std::size_t i = 0; i < skin.size(); i += 3) moved[i] += 20;
+    suit.step(moved, 1 / 60.f);
+    assert(home + 20 - average(suit, 0) > .3f);
+    for (int k = 0; k < 60; ++k) suit.step(moved, 1 / 60.f);
+    assert(std::abs(average(suit, 0) - home - 20) < 5);
+    assert(throws([&] { (void)Garment::suit(skin, tri, within, {}, 5, how); }));
+    assert(throws([&] { (void)Garment::suit(skin, tri, std::span(within).first(9), {}, 3, how); }));
+    assert(throws([&] { (void)suit.taken(std::span(within).first(9)); }));
+  }
   std::puts("garment: shorts and leggings hold");
 }

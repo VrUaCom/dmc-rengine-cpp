@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {Tissue} from './tissue.js'
 import {topology} from './surface.js'
 import {usualForm} from './form.js'
+import {load} from './check-load.mjs'
 const {v,tri}=JSON.parse(readFileSync('ada.json')),n=v.length/3,graph=topology(tri,n),x=Float32Array.from(v),N=new Float32Array(3*n)
 for(let t=0;t<tri.length;t+=3){const [a,b,c]=[3*tri[t],3*tri[t+1],3*tri[t+2]],u=[0,1,2].map(k=>v[b+k]-v[a+k]),w=[0,1,2].map(k=>v[c+k]-v[a+k]),m=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]];for(const i of [a,b,c])for(let k=0;k<3;k++)N[i+k]+=m[k]}
 for(let i=0;i<3*n;i+=3){const l=Math.hypot(N[i],N[i+1],N[i+2])||1;for(let k=0;k<3;k++)N[i+k]/=l}
@@ -31,7 +32,7 @@ const far=x.map(q=>q+900);still.step(far,N,1/60,()=>0);for(let k=0;k<240;k++)sti
 const t0=performance.now();const t=make();for(let k=0;k<40;k++)t.step(x,N,1/60,()=>.3)
 console.log(`a jerk sideways, along the skin: ${lean.along.toFixed(1)} mm with 6 mm of fat, ${usual.along.toFixed(1)} with 12, ${full.along.toFixed(1)} with 35 (across ${full.across.toFixed(1)}); a step takes ${((performance.now()-t0)/40).toFixed(1)} ms`)
 // The colour of fat: the thicker the stronger, the firmer the redder, and each says nothing of the other.
-{const {fatColour}=await import('./shell.js'),{fatFirm}=await import('./tissue.js'),hsv=(mm,k)=>{const c=[1,3,5].map(i=>parseInt(('#'+fatColour(mm,k).getHexString()).slice(i,i+2),16)/255),hi=Math.max(...c),lo=Math.min(...c);return {s:(hi-lo)/hi,h:60*(c[1]-c[2])/(hi-lo),v:hi}}
+{const {fatColour}=await load("export {fatColour} from './shell.js'"),{fatFirm}=await import('./tissue.js'),hsv=(mm,k)=>{const c=[1,3,5].map(i=>parseInt(('#'+fatColour(mm,k).getHexString()).slice(i,i+2),16)/255),hi=Math.max(...c),lo=Math.min(...c);return {s:(hi-lo)/hi,h:60*(c[1]-c[2])/(hi-lo),v:hi}}
  for(const k of [.4,1,2.5]){let last=-1;for(const mm of [0,2,5,10,20,40]){const {s}=hsv(mm,k);assert(s>last+.02,'thicker fat has a stronger colour: '+mm+' mm '+s);last=s}}
  for(const mm of [5,20,40]){let last=99;for(const k of [.45,.7,1,1.5,2.4]){const {h}=hsv(mm,k);assert(h<last-1,'firmer fat is redder: '+k+' '+h);last=h}assert(last>8,'and still not the red of muscle')}
  const pads={breast:[0,30],glute:[0,0]};assert.deepEqual([...fatFirm(pads,{b_firm:200,g_firm:100,p_fat:100})],[1,2]);assert(fatFirm(pads,{b_firm:100,g_firm:100,p_fat:250})[0]<.41)}

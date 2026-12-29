@@ -16,7 +16,11 @@ async function visit(width,height){
  const usual=await code(),tall=await ask(()=>asgStrand.height())
  // The suit on the usual body: worn, clear over the mannequin, off; the choice is kept.
  assert.equal(await page.getAttribute('[data-suit=on]','aria-pressed'),'true');assert(await page.isHidden('#gap'))
- await page.click('[data-suit=clear]');const [out,press]=(await page.textContent('#gap')).match(/\d+/g).map(Number);assert(Math.abs(out-58)<4&&Math.abs(press-14)<4,'gap '+out+' '+press)
+ {const cloth=()=>ask(()=>asgSkin().cloth),words=()=>page.textContent('#gap');const a=await cloth();assert(a.points>1500&&a.away>15&&a.drawn<.3,'cloth over the body '+JSON.stringify(a));await page.waitForFunction(()=>asgSkin().cloth.calm,null,{timeout:20000})
+  await page.click('[data-suit=clear]');assert.match(await words(),/відходить до \d+ мм, розтягнута до \d+%/);await page.click('#render summary');const usually=(await cloth()).away;await page.selectOption('#fabric','loose');await page.waitForFunction(was=>asgSkin().cloth.away>was+5,usually,{timeout:20000});await page.selectOption('#fabric','cotton')
+  // The view: an eye 3 m away as a rule, a plan without perspective, and what is kept.
+  assert.equal(await ask(()=>asgSkin().far),3000);await page.fill('#look-depth','0');assert.equal(await page.textContent('#look-depthout'),'немає');assert.equal(await ask(()=>asgSkin().far),Infinity);await page.fill('#look-depth','100');await page.fill('#look-light','120');await page.fill('#look-side','40');await page.click('#reset')
+  await open();assert.equal(await ask(()=>asgSkin().far),1500);assert.equal(await page.inputValue('#look-light'),'120');await page.click('#render summary');for(const [id,v] of [['depth','50'],['light','100'],['side','0']])await page.fill('#look-'+id,v);await page.click('#render summary')}
  await open();assert.equal(await page.getAttribute('[data-suit=clear]','aria-pressed'),'true');await page.click('[data-suit=off]');assert(await page.isHidden('#gap'));await page.click('[data-suit=on]')
  assert.equal(await gene(),'height');await drag(40,0)
  assert(await read('height')>178);assert(await ask(()=>asgStrand.height())>tall*1.03,'the body follows')

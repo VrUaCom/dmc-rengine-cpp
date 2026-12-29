@@ -1,7 +1,8 @@
 // What covers the muscles in «Анатомія»: fat, skin and clothes, each as clear as wished, in every pose.
 // The clothes press: how far they push the flesh in is found on the standing body, and what lies under them goes in with them.
 import * as T from 'three'
-import {dress,mannequin,recover,GRIP} from './wear.js'
+import {dress,plainly,mannequin,recover,GRIP} from './wear.js'
+import {outfit,weave as woven,FABRICS} from './cloth.js'
 
 /** Fat tells two things by its colour: how thick it is by how strong the colour is, and how springy it is by its tone, from the yellow
  *  of soft fat to the red orange of firm fat. mm of fat; firm: 1 as usual, .4 soft, 2.5 firm. */
@@ -15,7 +16,7 @@ export function fatColour(mm,firm,to=new T.Color()){
 /** cut: how the clothes are cut, {cloth,bare,around,cutTo} for the points of the scan, graph: their neighbours. */
 export function shell(cut,graph){
  const group=new T.Group(),n=graph.length,see={skin:0,fat:0,cloth:0}
- let weave=null,sides=null,parents=null,fat=null,all=0,push=null,lift=null,worth=null,plain=null,since=0,held=0,worn=false
+ let weave=null,sides=null,parents=null,fat=null,all=0,push=null,plain=null,since=0,held=0,worn=false
  // How hard the clothes hold the flesh now: 0..1, a little under 0 while it swings back.
  const grip=()=>{const t=(performance.now()-since)/1000;return worn?1-(1-held)*Math.exp(-t/.12):held*recover(t)}
  const sheet=(order,color,more={},near=4)=>{
@@ -23,15 +24,12 @@ export function shell(cut,graph){
   // inside out: solid ones all come first, and then the depth of the clothes would hide the fat and the skin under them.
   const g=new T.BufferGeometry(),deep=new T.Mesh(g,new T.MeshBasicMaterial({colorWrite:false,transparent:true,side:T.DoubleSide})),seen=new T.Mesh(g,new T.MeshStandardMaterial({color,transparent:true,depthWrite:false,roughness:.6,side:T.DoubleSide,...more}))
   // The flesh ends 1 mm under the fat, but between two points of either a flat triangle can reach over: a sheet is drawn some mm nearer than it lies, the outer ones more.
-  for(const m of [deep.material,seen.material]){m.polygonOffset=true;m.polygonOffsetFactor=0;m.polygonOffsetUnits=-Math.round(near/7000*2**24)}
+  for(const m of [deep.material,seen.material]){m.polygonOffset=true;m.polygonOffsetFactor=0;m.polygonOffsetUnits=-Math.round((near+(m===seen.material?.4:0))/7000*2**24)}  // the colour a hair nearer than its own depth, which another shader may round otherwise
   deep.renderOrder=order;seen.renderOrder=order+1;deep.frustumCulled=seen.frustumCulled=false;group.add(deep,seen)
-  return {g,seen,made:[deep.material,seen.material],show(k){deep.visible=seen.visible=k>0;seen.material.opacity=k;deep.renderOrder=k>.98?0:order}}
+  return {g,seen,both:[deep,seen],show(k){deep.visible=seen.visible=k>0;seen.material.opacity=k;deep.renderOrder=k>.98?0:order}}
  }
- const fatty=sheet(10,0xffffff,{vertexColors:true,roughness:.45}),skin=sheet(12,0x56b6ba,{},5),cloth=sheet(14,0x3b4a78,{roughness:.85},9)
- for(const m of cloth.made)m.onBeforeCompile=c=>{
-  c.vertexShader='attribute float edge;varying float vEdge;\n'+c.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvEdge=edge;')
-  c.fragmentShader='varying float vEdge;\n'+c.fragmentShader.replace('void main() {','void main() {\nif(vEdge<=0.)discard;')
- }
+ const fatty=sheet(10,0xffffff,{vertexColors:true,roughness:.45}),skin=sheet(12,0x56b6ba,{},5),cloth=sheet(14,0x2b4a70,{roughness:.88},9),wear=outfit(cut.tri)
+ for(const o of cloth.both)o.geometry=wear.geometry;woven(cloth.seen.material)
  const normals=(p,tri)=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(p,3));g.setIndex(tri);g.computeVertexNormals();return g.attributes.normal.array}
  // Which way a sheet leaves the skin. In a crease the neighbours look against each other, and each point going its own way would tear the sheet:
  // there they go the way they share, and where they share none they stay.
@@ -52,26 +50,28 @@ export function shell(cut,graph){
    ({tri:weave,parents}=threads);all=n+parents.length/2;sides=edges(weave,all);fat=depth.length===all?depth:spread(depth.subarray(0,n));const lies=this.measure(rest)
    const c=new T.Color(),hard=spread(firm),dye=new Float32Array(3*all)
    for(let i=0;i<all;i++)fatColour(fat[i],hard[i],c).toArray(dye,3*i)
-   for(const s of [fatty,skin,cloth]){s.g.deleteAttribute('position');s.g.setAttribute('position',new T.BufferAttribute(new Float32Array(3*all),3));s.g.setIndex(new T.BufferAttribute(weave,1))}
+   for(const s of [fatty,skin]){s.g.deleteAttribute('position');s.g.setAttribute('position',new T.BufferAttribute(new Float32Array(3*all),3));s.g.setIndex(new T.BufferAttribute(weave,1))}
    fatty.g.setAttribute('color',new T.BufferAttribute(dye,3))
-   this.tailor();return lies
+   return lies
   },
-  /** The cut has changed: triangles that reach over its edge are cut along it by the shader. */
-  tailor(){if(!weave)return;const e=worth=spread(cut.cloth),idx=[];for(let i=0;i<weave.length;i+=3)if(e[weave[i]]>0||e[weave[i+1]]>0||e[weave[i+2]]>0)idx.push(weave[i],weave[i+1],weave[i+2]);cloth.g.setAttribute('edge',new T.BufferAttribute(e,1));cloth.g.setIndex(new T.BufferAttribute(Uint32Array.from(idx),1))},
   /** How the clothes lie on the standing body: mm off the skin, below 0 where they press it in. */
   measure(rest){
    // The plain places of the mannequin are found here too, once and on the standing body. In a pose they go with their skin, so a fold stays a fold.
    const coarse=rest.slice(0,3*n),tri=Uint32Array.from(cut.tri),N=normals(coarse,new T.BufferAttribute(tri,1)),laid=coarse.slice()
    dress(laid,N.slice(),cut.cloth,cut.around,graph,45,20,cut.cutTo())
    const off=new Float32Array(n);for(let i=0;i<n;i++)if(cut.cloth[i]>0)for(let k=0;k<3;k++)off[i]+=(laid[3*i+k]-coarse[3*i+k])*N[3*i+k]
-   push=spread(off.map(x=>Math.max(-16,Math.min(0,x))));lift=spread(off.map(x=>Math.max(0,Math.min(60,x))))
+   const stuff=cut.fabric?.()??FABRICS.tight,in_=off.map(x=>stuff.press*Math.max(-16,Math.min(0,x))),calm=coarse.slice();plainly(calm,cut.cutTo())
+   for(let i=0;i<n;i++)for(let k=0;k<3;k++)in_[i]+=(calm[3*i+k]-coarse[3*i+k])*N[3*i+k]
+   push=spread(in_)
+   const held_=coarse.slice();for(let i=0;i<n;i++)for(let k=0;k<3;k++)held_[3*i+k]+=in_[i]*N[3*i+k]
+   wear.plan({skin:held_,form:laid,inside:cut.cloth.slice(),openings:cut.openings?.()??5,fabric:stuff})
    const even=coarse.slice();mannequin(even,N.slice(),cut.bare,graph);const flat=new Float32Array(n);for(let i=0;i<n;i++)for(let k=0;k<3;k++)flat[i]+=(even[3*i+k]-coarse[3*i+k])*N[3*i+k]
    plain=spread(flat.map(x=>Math.max(-14,Math.min(6,x))))
-   return {press:-push.reduce((a,b)=>Math.min(a,b),0),out:lift.reduce((a,b)=>Math.max(a,b),0)}
+   return {press:-push.reduce((a,b)=>Math.min(a,b),0),out:wear.fit().away}
   },
   dress(){const on=dressed();skin.show(see.skin);fatty.show(see.fat);cloth.show(see.cloth);return on},
   /** Whether the flesh still moves after the clothes went on or off. */
-  get settling(){dressed();return !!push&&performance.now()-since<(worn?500:GRIP)},
+  get settling(){const on=dressed();if(on&&!wear.calm)return true;return !!push&&performance.now()-since<(worn?500:GRIP)},
   get grip(){dressed();return grip()},
   get sides(){return sides},
   get ready(){return !!plain},
@@ -82,16 +82,10 @@ export function shell(cut,graph){
    let deep=new Float32Array(all);for(let i=0;i<all;i++)deep[i]=plain[i]+hold*push[i]
    const {first,next}=sides;for(let pass=0;pass<8;pass++){const was=deep.slice();for(let i=0;i<all;i++){const k=1-Math.hypot(W[3*i],W[3*i+1],W[3*i+2]);if(k<.02)continue;let m=0;for(let e=first[i];e<first[i+1];e++)m+=was[next[e]];deep[i]+=Math.min(1,3*k)*(m/(first[i+1]-first[i])-was[i])}}
    for(let i=0;i<all;i++){const d=deep[i];for(let k=0;k<3;k++)p[3*i+k]+=d*W[3*i+k]}
-   const put=(s,way,span)=>{const to=s.g.attributes.position,q=to.array;for(let i=0;i<all;i++){const d=way(i);for(let k=0;k<3;k++)q[3*i+k]=p[3*i+k]+d*W[3*i+k]}span?.(q);to.needsUpdate=true;s.g.computeVertexNormals()}
+   const put=(s,way)=>{const to=s.g.attributes.position,q=to.array;for(let i=0;i<all;i++){const d=way(i);for(let k=0;k<3;k++)q[3*i+k]=p[3*i+k]+d*W[3*i+k]}to.needsUpdate=true;s.g.computeVertexNormals()}
    if(see.skin>0)put(skin,()=>0)
    if(see.fat>0)put(fatty,i=>-under(i))
-   if(on)put(cloth,i=>1.8+lift[i],q=>{
-    // Cloth does not go down into a crease: there it is a sheet drawn tight between its two sides.
-    let over=new Uint8Array(all);for(let i=0;i<all;i++)over[i]=worth[i]>-5&&Math.hypot(W[3*i],W[3*i+1],W[3*i+2])<.9?1:0
-    for(let ring=0;ring<3;ring++){const was=over.slice();for(let i=0;i<all;i++)if(was[i])for(let e=first[i];e<first[i+1];e++)over[next[e]]=1}
-    const ids=[];over.forEach((o,i)=>{if(o&&worth[i]>-5)ids.push(i)})
-    for(let pass=0;pass<80;pass++){if(pass&1)ids.reverse();for(const i of ids){const c=first[i+1]-first[i];for(let k=0;k<3;k++){let m=0;for(let e=first[i];e<first[i+1];e++)m+=q[3*next[e]+k];q[3*i+k]=m/c}}}
-   })
+   if(on)wear.follow(p)
    return {skin:p,normal:N,from:points}
   },
   /** mm below the skin where fat begins, and what lies under both begins a little deeper. */

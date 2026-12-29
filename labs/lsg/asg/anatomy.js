@@ -19,12 +19,12 @@ const SINEW=new T.Color(KINDS[0][1]),HOT=new T.Color(0xffc04a)
 const sheet=name=>name.startsWith('intercostals')
 
 /** skin(points,weave): the skin of the present DNA, while worn; told(state,words): how far the engine is. scene: where the body goes. changed(): draw again. named(id): the scanned bone of that name, if any. */
-export function anatomy({scene,changed,named,skin,told,cut,graph,firm}){
+export function anatomy({scene,changed,named,skin,told,cut,graph,firm,fabric}){
  const group=new T.Group(),bones=new T.Group();group.add(bones);group.visible=false;scene.add(group)
  const plain=new T.MeshStandardMaterial({color:0xe4ddca,roughness:.5,metalness:.05,side:T.DoubleSide}),hot=new T.MeshStandardMaterial({color:0xffaf47,emissive:0x642608,roughness:.5,side:T.DoubleSide})
  const flesh=new T.Mesh(new T.BufferGeometry(),new T.MeshStandardMaterial({vertexColors:true,roughness:.55,metalness:.03,side:T.DoubleSide}));flesh.frustumCulled=false;group.add(flesh)
  const holds=roots(SINEW);group.add(holds.seen,holds.hidden,holds.webs,holds.rings)
- const over=shell(cut,graph);group.add(over.group);let clad='',pressed=new Map(),covers=null,heavy=null,weighed='',raf=0
+ const over=shell({...cut,fabric,openings:()=>D.sex==='male'?3:5},graph);group.add(over.group);let clad='',pressed=new Map(),covers=null,heavy=null,weighed='',raf=0
  let list=[],boneNames=[],frame=null,owner=null,state='',why='',since=0,muscle=-1,bone=-1,zone='all',only=false,shown=null,view=null,timer=0,playing=false,last=0,floor=0
  // A movement is worked out once, frame by frame, and then played from tape. Tapes: of this body, the last few.
  let reel=null,taking=null,rolling=0;const tapes=new Map(),shot={}
@@ -242,7 +242,9 @@ export function anatomy({scene,changed,named,skin,told,cut,graph,firm}){
   close(){drive=last3=null;tying=false;ties.clear();$('shellSay').textContent='';group.visible=false;playing=false;bar();clearTimeout(timer)},
   follow(){if(group.visible||worn)body.follow()},
   /** Other clothes: another person wears them. */
-  tailor(){clad='';over.tailor()},
+  tailor(){clad=''},
+  /** Of other stuff. */
+  retailor(){clad='';if(group.visible&&!drive)look()},
   /** Whether «Форма» is open, which wants the skin. */
   current:()=>state==='ready'&&body.fits(),
   wear(on){worn=on;if(!on)return;speak();body.open();if(body.made!==fitted)fit()},

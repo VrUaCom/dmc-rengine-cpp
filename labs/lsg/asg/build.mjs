@@ -7,8 +7,8 @@ import {fileURLToPath} from 'node:url'
 const here=dirname(fileURLToPath(import.meta.url))
 const read=p=>readFileSync(resolve(here,p),'utf8')
 const license=resolve(dirname(createRequire(import.meta.url).resolve('three')),'../LICENSE')
-const {outputFiles:[worker]}=await build({entryPoints:[resolve(here,'engine-worker.js')],bundle:true,minify:true,write:false})
-const {outputFiles:[js]}=await build({define:{'globalThis.ENGINE_WORKER':JSON.stringify(worker.text)},entryPoints:[resolve(here,'main.js')],bundle:true,loader:{'.wasm':'binary','.gz':'binary'},minify:true,write:false})
+const {outputFiles:[worker]}=await build({entryPoints:[resolve(here,'engine-worker.js')],bundle:true,minify:true,target:'es2022',write:false})
+const {outputFiles:[js]}=await build({define:{'globalThis.ENGINE_WORKER':JSON.stringify(worker.text)},entryPoints:[resolve(here,'main.js')],bundle:true,loader:{'.wasm':'binary','.gz':'binary'},target:'es2022',minify:true,write:false})
 const html=read('index.html')+'/*\n'+read(license)+'*/\n'+js.text+'</script></html>\n'
 const hash=createHash('sha256').update(html).digest('hex')
 console.log(hash,' dist/index.html')

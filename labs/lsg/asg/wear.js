@@ -1,4 +1,3 @@
-import {BufferAttribute,BufferGeometry,Mesh,MeshStandardMaterial} from 'three'
 // A plain training suit over the grown body: a taut film that lies on what stands out and spans what is hollow.
 const clip=x=>Math.max(0,Math.min(1,x))
 /** mm from p to the line a-b, both ends round. */
@@ -120,51 +119,25 @@ export function mannequin(position,normal,edge,graph){
  for(let pass=0;pass<150;pass++)for(const [i,k] of fine)for(let a=0;a<3;a++){let s=0;for(const j of graph[i])s+=position[3*j+a];position[3*i+a]+=k*(s/graph[i].length-position[3*i+a])}
  cover(position,normal,edge,null,graph,0,60)
 }
-/** Draws the suit in the pixel, so that its edge is a clean line and not a blur over a triangle. */
-export function sew(material,show){
+/** What the cloth holds in: from the skin as it grew to the cloth, as far as that lies deeper. hard: 0..1, how firmly the stuff holds. */
+export function pressed(position,normal,skin,laid,edge,hard){
+ for(let i=0;i<edge.length;i++)if(edge[i]>0){let d=0;for(let k=0;k<3;k++)d+=(laid[3*i+k]-skin[3*i+k])*normal[3*i+k];d=hard*Math.max(-14,Math.min(0,d));for(let k=0;k<3;k++)position[3*i+k]+=d*normal[3*i+k]}
+}
+/** Under cloth a breast is a plain form: what is smaller than some 15 mm is evened out there. shape: where, 0..1; k: the size of the body. */
+export function plainly(position,shape,k=1){
+ const ids=[];shape.forEach((s,i)=>{if(s>.02)ids.push(i)});const next=new Float32Array(3*ids.length),reach=(38*k)**2,wide=2*(15*k)**2,crowd=new Float32Array(position.length/3)
+ // Points stand close together where the scan has detail; each counts by the skin it stands for.
+ for(const i of ids)for(const j of ids)if((position[3*j]-position[3*i])**2+(position[3*j+1]-position[3*i+1])**2+(position[3*j+2]-position[3*i+2])**2<(9*k)**2)crowd[i]++
+ ids.forEach((i,n)=>{let x=0,y=0,z=0,w=0;for(const j of ids){const a=position[3*j]-position[3*i],b=position[3*j+1]-position[3*i+1],c=position[3*j+2]-position[3*i+2],d=a*a+b*b+c*c;if(d>reach)continue;const q=Math.exp(-d/wide)/crowd[j];x+=q*a;y+=q*b;z+=q*c;w+=q}const m=Math.min(1,3*shape[i])/w;next[3*n]=m*x;next[3*n+1]=m*y;next[3*n+2]=m*z})
+ ids.forEach((i,n)=>{for(let a=0;a<3;a++)position[3*i+a]+=next[3*n+a]})
+}
+/** Skin well under the cloth is not drawn, and at its edge it is drawn a little deeper: so it never looks through. */
+export function hide(material,show){
  material.onBeforeCompile=s=>{
   s.uniforms.suitShown=show
-  s.vertexShader='attribute float suit;varying float vSuit;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvSuit=suit;')
-  s.fragmentShader='varying float vSuit;uniform float suitShown;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-   float w=max(fwidth(vSuit),.001),cloth=suitShown*smoothstep(-w,w,vSuit),hem=cloth*(1.-smoothstep(5.-w,5.+w,vSuit));
-   diffuseColor.rgb=mix(mix(diffuseColor.rgb,vec3(.085,.16,.27),cloth),vec3(.3,.5,.56),hem);`)
+  s.vertexShader='attribute float suit;uniform float suitShown;varying float vSuit;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvSuit=suit;transformed-=objectNormal*suitShown*4.*smoothstep(-2.,10.,suit);')
+  s.fragmentShader='varying float vSuit;uniform float suitShown;\n'+s.fragmentShader.replace('#include <color_fragment>','if(suitShown>.5&&vSuit>24.)discard;\n#include <color_fragment>')
  }
-}
-/** The cloth as a clear sheet of its own over the bare body. take() learns how it lies, follow() keeps it so on the moving body. */
-export function overlay(body,edge,graph){
- let ids=[];const n=edge.length,lies=new Float32Array(3*n),on=new Int32Array(n),cut=()=>{ids=[];edge.forEach((d,i)=>{if(d>-59)ids.push(i)})};cut()
- const geometry=new BufferGeometry(),place=new BufferAttribute(new Float32Array(3*n),3),normal=new BufferAttribute(new Float32Array(3*n),3)
- geometry.setAttribute('position',place);geometry.setAttribute('normal',normal);geometry.setAttribute('suit',new BufferAttribute(edge,1));geometry.setIndex(body.index)
- const material=new MeshStandardMaterial({color:0xffffff,transparent:true,opacity:.38,depthWrite:false,roughness:.55,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-600});sew(material,{value:1})
- const paint=material.onBeforeCompile;material.onBeforeCompile=s=>{paint(s);s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>','if(vSuit<0.)discard;\n#include <color_fragment>').replace('vec3(.085,.16,.27)','vec3(1.,.55,.16)').replace('vec3(.3,.5,.56)','vec3(1.,.9,.7)')}
- const mesh=new Mesh(geometry,material);mesh.frustumCulled=false;mesh.renderOrder=4;mesh.visible=false
- // At a point of the body: out of the skin, along it to a neighbour, and across.
- const F=new Float32Array(9)
- function frame(i){
-  const p=body.attributes.position.array,N=body.attributes.normal.array,j=3*graph[i][0],q=3*i
-  let x=N[q],y=N[q+1],z=N[q+2],a=p[j]-p[q],b=p[j+1]-p[q+1],c=p[j+2]-p[q+2];const d=a*x+b*y+c*z;a-=d*x;b-=d*y;c-=d*z;const l=Math.hypot(a,b,c)||1;a/=l;b/=l;c/=l
-  F[0]=x;F[1]=y;F[2]=z;F[3]=a;F[4]=b;F[5]=c;F[6]=y*c-z*b;F[7]=z*a-x*c;F[8]=x*b-y*a
- }
- return {mesh,cut(){cut();geometry.attributes.suit.needsUpdate=true},
-  // Each point of the cloth goes with the point of the body nearest to it, so the gap is the true one.
-  take(cloth){
-   const p=body.attributes.position.array;let out=0,press=0
-   for(const i of ids){
-    const x=cloth[3*i],y=cloth[3*i+1],z=cloth[3*i+2];let best=Infinity
-    for(const j of ids){const a=p[3*j]-x,b=p[3*j+1]-y,c=p[3*j+2]-z,d=a*a+b*b+c*c;if(d<best){best=d;on[i]=j}}
-    const q=3*on[i],a=x-p[q],b=y-p[q+1],c=z-p[q+2];frame(on[i])
-    for(let k=0;k<3;k++)lies[3*i+k]=a*F[3*k]+b*F[3*k+1]+c*F[3*k+2]
-    if(edge[i]>0){out=Math.max(out,lies[3*i]);press=Math.max(press,-lies[3*i])}
-   }
-   return {out,press}
-  },
-  follow(){
-   if(!mesh.visible)return
-   const p=body.attributes.position.array,x=place.array
-   // Where the cloth presses the body in it is drawn right on the skin, or the skin would hide it.
-   for(const i of ids){const q=3*on[i],h=Math.max(2.5,lies[3*i]);frame(on[i]);for(let a=0;a<3;a++)x[3*i+a]=p[q+a]+h*F[a]+lies[3*i+1]*F[3+a]+lies[3*i+2]*F[6+a]}
-   place.needsUpdate=true;geometry.computeVertexNormals()
-  }}
 }
 /** How far the cloth is cut to the chest: a little more than half over the breasts, nothing elsewhere. */
 export const suitCut=(v,female)=>Float32Array.from({length:v.length/3},(_,i)=>{const x=Math.abs(v[3*i]),y=v[3*i+1];return female&&v[3*i+2]>-60?.6*clip((y-1140)/90)*clip((1420-y)/70)*clip((215-x)/40):0})
