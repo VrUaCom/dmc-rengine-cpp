@@ -10,6 +10,9 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {topology,travel,pathTo,lod,levels,response} from './surface.js'
 import {atlas,muscleGroups} from './atlas.js'
 import {Tissue} from './tissue.js'
+import {known,unknown} from './engine-genes.js'
+import {away} from './stance.js'
+import {people} from './people.js'
 import {faceMap,faceGenes,faces} from './face.js'
 import {types,formGenes,bustVolume} from './form.js'
 import {busts} from './busts.js'
@@ -79,11 +82,36 @@ initSkin()
 let xray=false,suitMode='on'
 try{if(['clear','off'].includes(localStorage.asgSuit))suitMode=localStorage.asgSuit}catch{}
 const suited=()=>solid&&layer!==0
-const cloth=suitEdge(data.v,data.J),around=suitTrunk(data.v,data.J),cutTo=suitCut(data.v,D.sex!=='male'),clothShown={value:0}
+let cutTo=suitCut(data.v,D.sex!=='male'),dressed=D.sex
+const cloth=suitEdge(data.v,data.J,D.sex==='male'),around=suitTrunk(data.v,data.J),clothShown={value:0}
 skinGeometry.setAttribute('suit',new T.BufferAttribute(cloth,1));sew(suit,clothShown)
 const film=overlay(skinGeometry,cloth,graph);scene.add(film.mesh)
+/** The woman wears a suit, the man shorts. */
+function tailor(){
+ if(dressed===D.sex)return
+ dressed=D.sex;cloth.set(suitEdge(data.v,data.J,dressed==='male'));cutTo=suitCut(data.v,dressed!=='male');skinGeometry.attributes.suit.needsUpdate=true;film.cut();fine?.cut()
+}
+// The skin of the engine has more points where forms are small. Each new one lies between two others, and `rise` apart from their middle.
+let fine=null,fitted=null,quick=null
+function finer({tri,parents}){
+ const n=graph.length,m=n+parents.length/2,g=new T.BufferGeometry(),edge=new Float32Array(m),place=new T.BufferAttribute(new Float32Array(3*m),3)
+ g.setAttribute('position',place);g.setAttribute('normal',new T.BufferAttribute(new Float32Array(3*m),3));g.setAttribute('suit',new T.BufferAttribute(edge,1));g.setIndex(new T.BufferAttribute(tri,1))
+ {const c=new T.Color(0x56b6ba),dye=new Float32Array(3*m);for(let i=0;i<m;i++)c.toArray(dye,3*i);g.setAttribute('color',new T.BufferAttribute(dye,3))}
+ const mesh=put(scene,g,suit),rise=new Float32Array(3*(m-n));mesh.frustumCulled=false;mesh.visible=false;let seen=-1
+ const each=f=>{for(let i=n;i<m;i++)f(i,parents[2*(i-n)],parents[2*(i-n)+1])}
+ const cut=()=>{edge.set(cloth);each((i,a,b)=>edge[i]=(edge[a]+edge[b])/2);g.attributes.suit.needsUpdate=true};cut()
+ return {mesh,cut,
+  learn(skin){each((i,a,b)=>{for(let k=0;k<3;k++)rise[3*(i-n)+k]=skin[3*i+k]-(skin[3*a+k]+skin[3*b+k])/2});seen=-1},
+  follow(){
+   const from=skinGeometry.attributes.position;if(!mesh.visible||seen===from.version)return
+   seen=from.version;const p=place.array,k=scale();p.set(from.array)
+   // Cloth, or the plain skin of the mannequin, takes no small forms.
+   each((i,a,b)=>{const free=k*(1-Math.min(1,Math.max(0,edge[i]/25)));for(let c=0;c<3;c++)p[3*i+c]=(p[3*a+c]+p[3*b+c])/2+free*rise[3*(i-n)+c]})
+   place.needsUpdate=true;g.computeVertexNormals()
+  }}
+}
 function skin(){
- look();if(!solid)return
+ tailor();look();if(!solid)return
  const g=skinGeometry.attributes;g.position.array.set(bind)
  skinGeometry.computeVertexNormals()
  const laid=suitMode==='on'?g.position.array:g.position.array.slice();if(suitMode!=='off')dress(laid,g.normal.array,cloth,around,graph,45,20,cutTo)
@@ -103,6 +131,7 @@ function look(){
  clothShown.value=suited()&&suitMode==='on'?1:0;film.mesh.visible=suited()&&suitMode==='clear';$('suits').hidden=!suited();$('gap').hidden=suitMode!=='clear'
  for(const b of $('suits').querySelectorAll('button')){const on=b.dataset.suit===suitMode;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)}
  skeleton.visible=seeThrough();body.visible=solid&&layer!==0;body.material=seeThrough()?ghost:suit
+ if(fine){fine.mesh.visible=body.visible&&!seeThrough()&&!$('dna').hidden&&fitted?.sex===D.sex;if(fine.mesh.visible)body.visible=false}
 }
 let moved=false
 function moveBones(){
@@ -120,13 +149,13 @@ function update(){
  render()
 }
 function render(){
- showLOD();film.follow();if(marker.visible)marker.quaternion.copy(camera.quaternion);r.render(scene,camera)
+ showLOD();fine?.follow();film.follow();if(marker.visible)marker.quaternion.copy(camera.quaternion);r.render(scene,camera)
  const mark=solid?null:inside.mark(),l=$('label');l.hidden=!mark;if(!mark)return
  l.textContent=mark.text;const p=mark.at.project(camera),x=(p.x+1)*host.clientWidth/2,y=(1-p.y)*host.clientHeight/2
  l.hidden=x<0||y<0||x>host.clientWidth||y>host.clientHeight
  l.style.left=Math.max(6,Math.min(host.clientWidth-l.offsetWidth-7,x+23))+'px';l.style.top=Math.max(5,Math.min(host.clientHeight-70,y-16))+'px'
 }
-const inside=anatomy({scene,changed:()=>render(),named:id=>bones[id]})
+const inside=anatomy({scene,changed:()=>render(),named:id=>bones[id],skin:clothe,told(state,words){$('skinSay').textContent=solid?words:''}})
 function resize(){
  let w=host.clientWidth,h=host.clientHeight;r.setSize(w,h,false)
  let aspect=w/h,range=Math.max(span,span*(whole()?.71:1.04)/aspect)/2
@@ -153,7 +182,7 @@ function view(k){
  $('title').textContent=title;$('sub').textContent=sub;for(let v in navs)navs[v].classList.toggle('on',v===k)
  if(solid)inside.close()
  camera.zoom=1;camera.position.copy(ctl.target).add(P(dir).normalize().multiplyScalar(2600));recenter();update();panel(solid)
- if(!solid)inside.open(parts[k])
+ inside.wear(solid);if(!solid)inside.open(parts[k])
 }
 for(let k in views)navs[k]=button('nav',views[k][0],()=>view(k))
 $('reset').onclick=()=>view(focus)
@@ -192,7 +221,24 @@ function recenter(){
  camera.position.add(ctl.target.clone().sub(prev));ctl.update();resize()
 }
 let clinging=null,low=0,high=0,touchBody=()=>{}
+/** The skin of the engine has come. Until the next one, what the genes change is shown by the quick form of the page, laid over it. */
+function clothe(points,threads){
+ clearTimeout(clothe.next)
+ if(!$('lab').hidden||raf){clothe.next=setTimeout(()=>{if(inside.current())clothe(points,threads)},400);return}
+ if(unknown().length)known(grow);else grow()
+ const low=v=>{let y=Infinity;for(let i=1;i<bind.length;i+=3)y=Math.min(y,v[i]);return y},k=scale(),shift=[0,low(quick)/k-low(points),-away()]
+ fitted={sex:D.sex,ahead:quick.map((x,i)=>points[i]+shift[i%3]-x/k)}
+ fine??=finer(threads);fine.learn(points);rebuild(true)
+}
 function rebuild(rough=false){
+ grow()
+ if(fitted?.sex===D.sex){const k=scale();for(let i=0;i<bind.length;i++)bind[i]=quick[i]+k*fitted.ahead[i]}
+ low=Infinity;high=-Infinity;for(let i=1;i<bind.length;i+=3){low=Math.min(low,bind[i]);high=Math.max(high,bind[i])}
+ clearShot();recenter();update();if(solid&&layer!==2)run();if(!rough)inside.follow()
+ try{localStorage.asgDNA02=JSON.stringify(D);localStorage.asgBones01=JSON.stringify(genes.B)}catch{}
+}
+/** The quick form of the page: bones, joints and skin of the present DNA. */
+function grow(){
  runner=null;phase=0;
  J=model().J
  clear(skeleton);boneList=[];bones={};build()
@@ -207,9 +253,7 @@ function rebuild(rough=false){
   if(clinging?.profile!==profile)clinging={profile,...genes.cling(bind,list,form.before,graph)}
   genes.follow(bind,list,form,clinging,graph,data.tri)
  }
- low=Infinity;high=-Infinity;for(let i=1;i<bind.length;i+=3){low=Math.min(low,bind[i]);high=Math.max(high,bind[i])}
- clearShot();recenter();update();if(solid&&layer!==2)run();if(!rough&&(!solid||layer===0))inside.follow()
- try{localStorage.asgDNA02=JSON.stringify(D);localStorage.asgBones01=JSON.stringify(genes.B)}catch{}
+ quick=bind.slice()
 }
 function initDNA(){
  let pending=0,timer=0,rested=0
@@ -262,6 +306,7 @@ function initDNA(){
   $('push').hidden=!['muscles','fat','skin','breast','glutes','physics'].includes(g.group);$('formSay').textContent=female?g.group==='breast'?'Одна грудь: '+bustVolume(D)+' см³':'':'Ці гени діють лише на жіночій основі тіла'
   for(const b of $('chapters').children){const on=b.dataset.id===g.group;if(on&&!b.classList.contains('on'))$('chapters').scrollTo({left:b.offsetLeft-$('chapters').offsetLeft-60,behavior:'smooth'});b.classList.toggle('on',on)}
   if(document.activeElement!==$('code'))$('code').value=code().replace(/(.{4})/g,'$1 ').trim()
+  $('people').value=genes.plain()?people.findIndex(p=>p.sex===D.sex&&ranges.every(([id])=>D[id]===(p.genes[id]??defaults[id]))):-1
   $('undo').disabled=past.length<2;strand.draw()
  }
  function keep(){const c=code();if(past.at(-1)!==c){past.push(c);if(past.length>200)past.shift()}show()}
@@ -275,6 +320,9 @@ function initDNA(){
   show();if(xray)render()
  }})
  for(const [id,name] of chapters){const b=button('chapters',name,()=>strand.go(chain.find(g=>g.group===id)));b.dataset.id=id;b.style.setProperty('--hue',colour({group:id},62))}
+ // Ready people. The list says who it is now, if anybody.
+ $('people').append(new Option('Готові персонажі…',-1),...people.map((p,i)=>new Option(p.name,i)))
+ $('people').onchange=()=>{const p=people[+$('people').value];if(!p)return show();Object.assign(D,defaults,{sex:p.sex},p.genes);genes.reset();if(suitMode==='off'){suitMode='on';try{localStorage.asgSuit='on'}catch{}}sync();size();keep();say('«'+p.name+'». «Назад» поверне попередню ДНК.')}
  // Ready ones, always shown in the suit.
  const listed=()=>$('bust').replaceChildren(new Option('Своя форма',-1),...ready.map((b,i)=>new Option(i+1+'. '+b.name,i)))
  const bust=i=>{const b=ready[(i+ready.length)%ready.length];Object.assign(D,b.genes);if(suitMode!=='on'){suitMode='on';try{localStorage.asgSuit='on'}catch{}}sync();keep()}
@@ -299,7 +347,7 @@ function initDNA(){
  }
  for(const box of ['morph','sizes'])$(box).addEventListener('change',keep)
  $('sizeOne').addEventListener('click',keep);$('sizeAll').addEventListener('click',keep)
- window.asgLayers=()=>({breast:Array.from(pads.breast),fat:runner?Array.from(runner.fat):null,shown:body.visible});window.asgAnatomy=inside.report;window.asgStrand={bustCodes,chain,code,use,go:id=>strand.go(chain.find(g=>g.id===id),true),gene:()=>strand.gene().id,read:id=>read(chain.find(g=>g.id===id)),height:()=>high-low}
+ window.asgLayers=()=>({breast:Array.from(pads.breast),fat:runner?Array.from(runner.fat):null,shown:body.visible});window.asgAnatomy=inside.report;window.asgSkin=()=>({fine:!!fine?.mesh.visible,points:fine?.mesh.geometry.attributes.position.count??0,fits:!!fitted&&inside.current(),low,high});window.asgStrand={bustCodes,chain,code,use,go:id=>strand.go(chain.find(g=>g.id===id),true),gene:()=>strand.gene().id,read:id=>read(chain.find(g=>g.id===id)),height:()=>high-low}
  size();keep()
  $('genes').onclick=()=>view('dna');$('inspect').onclick=()=>{if(solid)view('map')}
  $('test').onclick=()=>{view('dna');panel('lab');paint();angleView(.86);exercise('walk')}

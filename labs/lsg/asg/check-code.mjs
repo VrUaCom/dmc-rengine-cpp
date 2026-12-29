@@ -1,7 +1,7 @@
 // The strand: one string of bases holds the whole person, and a damaged one is refused without touching anything.
 import assert from 'node:assert/strict'
 import {load} from './check-load.mjs'
-const {chain,encode,decode,apply,mutate,read,write,opposite,bases,D,B,set,skeleton,gene,limits,restore,load:accepts}=await load("export * from './code.js';export * from './dna.js';export {B,set,gene,limits,restore} from './shape.js';export * from './bones.js'")
+const {chain,encode,decode,apply,mutate,read,write,opposite,bases,D,B,set,skeleton,gene,limits,restore,load:accepts,people,defaults}=await load("export * from './people.js';export * from './code.js';export * from './dna.js';export {B,set,gene,limits,restore} from './shape.js';export * from './bones.js'")
 const names=[...new Set(skeleton({sex:'ada',warp:p=>p,scale:1,thick:1}).map(gene))]
 assert(names.length<256&&chain.length===131&&chain.every(g=>g.max-g.min<256&&Number.isInteger(g.min)))
 let seed=7;const random=()=>(seed=(seed*16807)%2147483647)/2147483647
@@ -22,4 +22,6 @@ for(let turn=0;turn<300;turn++){
 for(const bad of ['','ACGT','hello','ACGU'.repeat(60),plain+'ACGT'])assert(decode(bad,names).error)
 assert.equal(opposite('ACGT'),'TGCA');assert(chain.every(g=>bases(g).length===4))
 apply(decode(plain,names));const moved=mutate(random);assert(moved.length>5&&moved.length<60&&moved.every(g=>read(g)>=g.min&&read(g)<=g.max&&Number.isInteger(read(g))))
+// Everybody on the list is a whole DNA of its own.
+assert.equal(new Set(people.map(p=>p.name)).size,people.length);const lines=people.map(p=>{assert(Object.keys(p.genes).every(k=>k in defaults),p.name);assert(accepts({...defaults,...p.genes,sex:p.sex}),p.name);return encode(names)});assert.equal(new Set(lines).size,people.length)
 console.log('strand:',chain.length,'genes,',plain.length,'bases,',names.length,'single bones; 300 people there and back')

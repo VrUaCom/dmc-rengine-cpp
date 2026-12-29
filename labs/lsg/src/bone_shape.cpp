@@ -416,15 +416,16 @@ void Figure::other_face(std::vector<Packed>& packed, const Limbs& was) const {
 // Between pelvis and ribs, most in front, none where the skin or a muscle lies on bone.
 Vec Figure::bulge(Vec p) const {
   if (inner_ <= 0) return {};
-  constexpr float most = 75, axis = -80;
-  const float low = need_bone(usual_->bones, left(Part::ilium)).middle.y - 25, top = need_bone(usual_->bones, left(Part::cartilage, kHumanPlan.cartilages - 1)).middle.y + 40;
-  const float wide = std::hypot(p.x, p.z - axis), angle = std::atan2(p.x, p.z - axis);
-  float way = inner_ * most * fade(low, low + .45f * (top - low), p.y) * (1 - fade(top - .5f * (top - low), top, p.y)) * (1 - fade(.7f, 2.2f, std::abs(angle))) * fade(20, 75, wide);
+  constexpr float most = 85, axis = -80;
+  const float low = need_bone(usual_->bones, left(Part::ilium)).middle.y - 45, top = need_bone(usual_->bones, left(Part::cartilage, kHumanPlan.cartilages - 1)).middle.y + 130;
+  const float wide = std::hypot(p.x, p.z - axis), angle = std::atan2(p.x, p.z - axis), peak = low + .42f * (top - low);
+  // A round belly: from all sides it rises slowly to its peak a little above the navel, and it goes forward more than aside.
+  float way = inner_ * most * fade(low, peak, p.y) * (1 - fade(peak, top, p.y)) * (1 - fade(.2f, 1.9f, std::abs(angle))) * fade(20, 75, wide);
   if (way < .01f) return {};
   float bare = 40;
   for (const auto& b : usual_->bones) if (b.role.part != Part::chest_wall && std::abs(b.middle.y - p.y) < 220) bare = std::min(bare, b.distance(p));
   way *= fade(2, 40, bare);
-  return Vec{p.x, 0, p.z - axis} * (way / std::max(1.f, wide));
+  return Vec{.7f * p.x, 0, p.z - axis} * (way / std::max(1.f, wide));
 }
 
 std::vector<float> Figure::skin(std::span<const float> rest, std::span<const std::uint8_t> index, std::span<const float> weight) const {

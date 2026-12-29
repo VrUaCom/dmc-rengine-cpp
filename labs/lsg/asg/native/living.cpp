@@ -114,6 +114,11 @@ ENTRY(bone_count) int bone_count() { return static_cast<int>(frame.bones.size())
 ENTRY(skin_points) const float* skin_points() { return frame.skin.data(); }
 ENTRY(skin_numbers) int skin_numbers() { return static_cast<int>(frame.skin.size()); }
 ENTRY(rest_skin) const float* rest_skin() { return body->skin().data(); }       // the points of the scan come first
+// The skin: points of the scan, then those between two earlier ones.
+ENTRY(all_points) int all_points() { return static_cast<int>(stock->scan().skin.size() / 3); }
+ENTRY(all_faces) const int* all_faces() { return stock->scan().triangles.data(); }
+ENTRY(face_numbers) int face_numbers() { return static_cast<int>(stock->scan().triangles.size()); }
+ENTRY(parents) const int* parents() { return stock->finer().parents.front().data(); }
 ENTRY(meat) const float* meat() { return body->link().meat.data(); }           // mm of muscle under each vertex of the skin
 ENTRY(muscle_length) float muscle_length(int m) { return frame.muscles[static_cast<std::size_t>(m)].length; }
 ENTRY(muscle_volume) float muscle_volume(int m) { return frame.muscles[static_cast<std::size_t>(m)].volume; }

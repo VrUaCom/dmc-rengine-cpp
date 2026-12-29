@@ -20,6 +20,11 @@ export function wanted(names){
  return Object.entries(out).map(([name,v])=>{const g=names[name];if(!g)throw Error('no gene '+name);return [g.id,Math.min(g.high,Math.max(g.low,v))]})
 }
 const LONG=['thigh','shank','upper','fore']
+/** Does f as if the DNA had only what the engine knows. */
+export function known(f){
+ const was=[B.groups,B.bones,D.b_diff];B.groups=Object.fromEntries(LONG.filter(k=>B.groups[k]).map(k=>[k,[B.groups[k][0],100,100]]));B.bones={};D.b_diff=0
+ try{return f()}finally{[B.groups,B.bones,D.b_diff]=was}
+}
 /** What of the present DNA the engine has no gene for. */
 export function unknown(){
  const out=[],other=Object.entries(B.groups).some(([id,v])=>v.some((x,k)=>x!==100&&!(k===0&&LONG.includes(id))))

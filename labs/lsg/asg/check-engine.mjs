@@ -24,6 +24,15 @@ const full=e.show({level:1,depth:1,effort:1});assert(full.points.some((x,i)=>Mat
 // Size follows at once, length asks for packing.
 D.muscle=150;assert.equal(e.genes(wanted(table)),false);assert(size(e.show({level:1}).volumes)>1.3*size(still.volumes));D.muscle=100
 D.legs=108;assert.equal(e.genes(wanted(table)),true);D.legs=100;assert.equal(e.genes(wanted(table)),false)
+// The skin: the points of the scan first, each other one between two that came before it; at rest it is the scan, as near as fat and muscle leave it.
+const {tri:faces,parents}=e.weave(),points=scan.v.length/3,worn=e.show({level:1,skin:true}).skin
+assert(parents.length>8000&&worn.length===3*(points+parents.length/2)&&faces.every(i=>i<worn.length/3)&&parents.every((p,k)=>p<points+(k>>1)))
+let apart=0;for(let i=0;i<scan.v.length;i+=3)if(Math.hypot(...[0,1,2].map(k=>worn[i+k]-scan.v[i+k]))>8)apart++
+assert(apart<.015*points,'the usual skin is the scan but for its folds, '+apart+' points apart')
+// Much fat lies as a broad sheet: along the belly the skin has no lobes.
+D.fat=80;e.genes(wanted(table));const thick=e.show({level:1,skin:true}).skin;D.fat=20;e.genes(wanted(table))
+let least=Infinity,most=0;for(let i=0;i<scan.v.length;i+=3)if(Math.abs(scan.v[i])<110&&scan.v[i+1]>1000&&scan.v[i+1]<1130&&scan.v[i+2]>-20){const gain=Math.hypot(...[0,1,2].map(k=>thick[i+k]-worn[i+k]));least=Math.min(least,gain);most=Math.max(most,gain)}
+assert(least>5&&most<4*least,'fat from '+least+' to '+most)
 const surfaces=e.bones(bones.length,5);let open=0
 for(const {pos,tri} of surfaces){assert(tri.length&&pos.every(Number.isFinite));const edge=new Map();for(let t=0;t<tri.length;t+=3)for(let k=0;k<3;k++){const a=tri[t+k],b=tri[t+(k+1)%3],key=a<b?a+','+b:b+','+a;edge.set(key,(edge.get(key)??0)+(a<b?1:-1))}for(const n of edge.values())if(n)open++}
 assert.equal(open,0,'bones are closed')

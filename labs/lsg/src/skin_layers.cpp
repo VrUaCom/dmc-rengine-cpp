@@ -84,8 +84,11 @@ constexpr float kDermis = 1.6f;                                     // skin itse
 }  // namespace
 
 float fat_layer(const Skin& skin, int v, float rest, float fat) noexcept {
-  if (rest <= kDermis) return rest;
-  return kDermis + (rest - kDermis) * std::pow(std::max(fat, .02f), skin.depot[z(v)]);
+  const float share = std::pow(std::max(fat, .02f), skin.depot[z(v)]), own = rest <= kDermis ? rest : kDermis + (rest - kDermis) * share;
+  if (share <= 1) return own;
+  // What is lost goes from every place by its own thickness; what is gained comes as a broad sheet. Breasts keep their form.
+  const float sheet = std::min(skin.broad[z(v)], 2.5f * std::max(rest, kDermis) + 2) - kDermis;
+  return std::lerp(rest + std::max(0.f, sheet) * (share - 1), own, std::clamp((skin.fat[z(v)] - 25) / 15, 0.f, 1.f));
 }
 
 std::vector<float> skin_strain(const Skin& skin, std::span<const float> x) {

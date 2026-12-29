@@ -6,12 +6,13 @@ function line(p,a,b){
  const d=b.map((x,i)=>x-a[i]),v=p.map((x,i)=>x-a[i]),t=clip((v[0]*d[0]+v[1]*d[1]+v[2]*d[2])/(d[0]**2+d[1]**2+d[2]**2))
  return Math.hypot(...v.map((x,i)=>x-t*d[i]))
 }
-/** For every vertex, by its place at rest among the joints: mm inside the edge of the suit, below 0 outside it. */
-export function suitEdge(v,joint){
+/** For every vertex, by its place at rest among the joints: mm inside the edge of the suit, below 0 outside it. The man wears shorts. */
+export function suitEdge(v,joint,shorts=false){
  const shoulder=joint['l-shoulder'],elbow=joint['l-elbow'],hand=joint['l-finger-3-4'],neck=joint.neck,knee=joint['l-knee']
  return Float32Array.from({length:v.length/3},(_,i)=>{
   const p=[Math.abs(v[3*i]),v[3*i+1],v[3*i+2]]
   const arm=Math.min(line(p,shoulder,elbow)-72,line(p,elbow,hand)-130),throat=line(p,neck,[0,neck[1]+300,neck[2]])-105
+  if(shorts)return Math.max(-60,Math.min(60,p[1]-knee[1]-150,joint['l-upper-leg'][1]+88-p[1],arm))
   return Math.max(-60,Math.min(60,p[1]-knee[1]-170,neck[1]-p[1],arm,throat))
  })
 }
@@ -118,7 +119,7 @@ export function sew(material,show){
 }
 /** The cloth as a clear sheet of its own over the bare body. take() learns how it lies, follow() keeps it so on the moving body. */
 export function overlay(body,edge,graph){
- const ids=[],n=edge.length,lies=new Float32Array(3*n),on=new Int32Array(n);edge.forEach((d,i)=>{if(d>-59)ids.push(i)})
+ let ids=[];const n=edge.length,lies=new Float32Array(3*n),on=new Int32Array(n),cut=()=>{ids=[];edge.forEach((d,i)=>{if(d>-59)ids.push(i)})};cut()
  const geometry=new BufferGeometry(),place=new BufferAttribute(new Float32Array(3*n),3),normal=new BufferAttribute(new Float32Array(3*n),3)
  geometry.setAttribute('position',place);geometry.setAttribute('normal',normal);geometry.setAttribute('suit',new BufferAttribute(edge,1));geometry.setIndex(body.index)
  const material=new MeshStandardMaterial({color:0xffffff,transparent:true,opacity:.38,depthWrite:false,roughness:.55,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-600});sew(material,{value:1})
@@ -131,7 +132,7 @@ export function overlay(body,edge,graph){
   let x=N[q],y=N[q+1],z=N[q+2],a=p[j]-p[q],b=p[j+1]-p[q+1],c=p[j+2]-p[q+2];const d=a*x+b*y+c*z;a-=d*x;b-=d*y;c-=d*z;const l=Math.hypot(a,b,c)||1;a/=l;b/=l;c/=l
   F[0]=x;F[1]=y;F[2]=z;F[3]=a;F[4]=b;F[5]=c;F[6]=y*c-z*b;F[7]=z*a-x*c;F[8]=x*b-y*a
  }
- return {mesh,
+ return {mesh,cut(){cut();geometry.attributes.suit.needsUpdate=true},
   // Each point of the cloth goes with the point of the body nearest to it, so the gap is the true one.
   take(cloth){
    const p=body.attributes.position.array;let out=0,press=0

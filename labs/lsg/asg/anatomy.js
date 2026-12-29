@@ -15,8 +15,8 @@ const SINEW=new T.Color(0xe6dcc4),HOT=new T.Color(0xffc04a)
 // The sheets between the ribs, for the skin to lie on: the muscles there are shown themselves.
 const sheet=name=>name.startsWith('intercostals')
 
-/** scene: where the body goes. changed(): draw again. named(id): the scanned bone of that name, if any. */
-export function anatomy({scene,changed,named}){
+/** skin(points,weave): the skin of the present DNA, while worn; told(state,words): how far the engine is. scene: where the body goes. changed(): draw again. named(id): the scanned bone of that name, if any. */
+export function anatomy({scene,changed,named,skin,told}){
  const group=new T.Group(),bones=new T.Group();group.add(bones);group.visible=false;scene.add(group)
  const plain=new T.MeshStandardMaterial({color:0xe4ddca,roughness:.5,metalness:.05,side:T.DoubleSide}),hot=new T.MeshStandardMaterial({color:0xffaf47,emissive:0x642608,roughness:.5,side:T.DoubleSide})
  const flesh=new T.Mesh(new T.BufferGeometry(),new T.MeshStandardMaterial({vertexColors:true,roughness:.55,metalness:.03,side:T.DoubleSide}));flesh.frustumCulled=false;group.add(flesh)
@@ -25,15 +25,20 @@ export function anatomy({scene,changed,named}){
  // For «Фізика»: the exercise, and which point of the skin lies over every point of the muscles, for each level of detail.
  let drive=null,tying=false,tie=null,plainColor=null,lit=false,last3=null;const ties=new Map()
  const pose={mode:'idle',moment:0,arm:0,bend:0,breath:0,tension:50}
- const body=living(scan,man,{say(s,words=''){if(s!==state)since=Date.now();state=s;why=words;speak();if(s==='ready'||s==='pack')look()},body:born,show:draw})
+ const body=living(scan,man,{say(s,words=''){if(s!==state)since=Date.now();state=s;why=words;speak();if(s==='ready'||s==='pack')look();if(s==='ready')fit()},body:born,show:draw})
 
  function speak(){
   const missing=unknown(),gone=Math.round((Date.now()-since)/1000)
   $('engineSay').textContent=(state==='load'?'Завантажую кістки й м’язи…':state==='pack'?'Перераховую м’язи під вашу ДНК, '+gone+' с. Поки видно попереднє тіло.':state==='fail'?'Рушій зупинився: '+why:state==='ready'?list.length+' м’язів, їхніх пучків і зв’язок, '+boneNames.filter(n=>!sheet(n)).length+' кісток, хрящів і зубів. Усе з формул, за вашою ДНК.':'')+(missing.length&&state!=='load'?' Рушій ще не вміє: '+missing.join(', ')+'.':'')
+  told(state,state==='load'?'Завантажую рушій…':state==='pack'?'Рушій рахує тіло, '+gone+' с':state==='fail'?'Рушій зупинився, форма наближена':'')
   $('shellSay').textContent=drive?$('engineSay').textContent:''
-  clearTimeout(speak.next);if(state==='pack'&&group.visible)speak.next=setTimeout(speak,1000)
+  clearTimeout(speak.next);if(state==='pack'&&(group.visible||worn))speak.next=setTimeout(speak,1000)
  }
- function born(names,meshes){
+ // The skin for «Форма»: soon the middle level, then the full one.
+ let worn=false,weaving=null,fitted=''
+ function fit(level=1){if(worn&&!group.visible&&state==='ready')body.ask({level,skin:true,made:body.made})}
+ function born(names,meshes,threads){
+  weaving=threads
   ties.clear();tie=null;tying=false
   const keptMuscle=list[muscle]?.name,keptBone=boneNames[bone]
   list=names.muscles;boneNames=names.bones;frame=null
@@ -105,6 +110,7 @@ export function anatomy({scene,changed,named}){
   color.needsUpdate=true
  }
  function draw(f,asked){
+  if(asked.skin){if(asked.made===body.made&&state==='ready'&&body.fits()){skin(f.skin,weaving);if(asked.level)fit(0);else fitted=asked.made}return}
   if(asked.tie){tying=false;if(drive){dress();ties.set(asked.level,fasten(f));ask(asked.level)}else ask(1);return}
   const fresh=!frame||frame.sections!==f.sections||frame.rays!==f.rays||frame.points.length!==f.points.length;frame=f
   if(fresh){flesh.geometry.dispose();flesh.geometry=new T.BufferGeometry()}
@@ -123,7 +129,7 @@ export function anatomy({scene,changed,named}){
    if(!ties.has(level)){tying=true;body.ask({tie:true,level});return}
    body.ask({pose:stance(drive),tension:drive.tension/100,level});return
   }
-  body.ask({pose:stance(pose),depth:pose.breath/100,effort:pose.breath/100,tension:pose.tension/100,level,skin:false})
+  body.ask({pose:stance(pose),depth:pose.breath/100,effort:pose.breath/100,tension:pose.tension/100,level})
  }
  const look=()=>ask(playing&&!drive?2:1),drag=()=>ask(2)
  function dress(){
@@ -170,8 +176,11 @@ export function anatomy({scene,changed,named}){
    shown=groups;zone='all';only=false;muscle=bone=-1;layers.muscles=muscles;layers.bones=true;group.visible=true
    view=groups;$('zone').value=groups?'view':'all';if(list.length)fill();if(frame){weave();dye()}tell();dress();speak();body.open();look()
   },
-  close(){drive=last3=null;tying=false;ties.clear();$('shellSay').textContent='';group.visible=false;playing=false;bar();clearTimeout(timer);body.pause()},
-  follow(){if(group.visible)body.follow()},
+  close(){drive=last3=null;tying=false;ties.clear();$('shellSay').textContent='';group.visible=false;playing=false;bar();clearTimeout(timer)},
+  follow(){if(group.visible||worn)body.follow()},
+  /** Whether «Форма» is open, which wants the skin. */
+  current:()=>state==='ready'&&body.fits(),
+  wear(on){worn=on;if(!on)return;speak();body.open();if(body.made!==fitted)fit()},
   /** «Фізика»: all muscles in the pose of an exercise. skin: the skin at rest. */
   act(o){
    const first=!drive,other=first||drive.skin!==o.skin;drive=o;if(other&&!first){ties.clear();tie=null}

@@ -24,7 +24,7 @@ export function hire(scan,other=null,code=globalThis.ENGINE_WORKER){
 export function living(scan,man,{say,body,show}){
  let engine=null,packer=null,genes=null,sex='',made='',busy=false,want=null,ready=false
  const words=e=>{if(e.message!=='stopped')say('fail',e.message)}
- async function anew(){const names=await engine.call('names');body(names,await engine.call('bones',names.bones.length,5))}
+ async function anew(){const names=await engine.call('names');body(names,await engine.call('bones',names.bones.length,5),await engine.call('weave'))}
  const one=()=>hire(scan,sex==='male'?man.v:null)
  async function pump(){
   if(busy||!want||!ready)return
@@ -55,5 +55,6 @@ export function living(scan,man,{say,body,show}){
    packer=null;await engine.call('wake',saved);await engine.call('genes',list);await anew();say('ready')
   }catch(e){if(made===key)words(e)}
  }
- return {open,follow,ask(o){want=o;pump()},pause(){packer?.end();if(packer){packer=null;made=''}},get busy(){return busy||!!want}}
+ /** made: the genes of the body that ask() will show. fits(): whether they are those of the page. */
+ return {open,follow,ask(o){want=o;pump()},get made(){return made},fits:()=>!!genes&&sex===D.sex&&JSON.stringify(wanted(genes))===made,get busy(){return busy||!!want}}
 }

@@ -1479,6 +1479,24 @@ Skin Solver::bind(std::span<const float> skin, std::span<const int> tri, float r
     }
     out.even.swap(next);
   }
+  // The fat that is gained lies as one broad sheet: it does not repeat every hollow between the muscles.
+  constexpr float broad = 45;                                        // mm over which it evens out
+  out.broad = out.fat;
+  for (int pass = 0; pass < 160; ++pass) {
+    for (int v = 0; v < n; ++v) {
+      if (out.hold[v] <= 0) continue;
+      float sum = out.fat[v], weight = 1; const int from = out.first[v], to = out.first[v + 1];
+      for (int e = from; e < to; ++e) {
+        const int o = out.edges[e];
+        if (out.hold[o] <= 0) continue;
+        const float x = skin[3 * o] - skin[3 * v], y = skin[3 * o + 1] - skin[3 * v + 1], z = skin[3 * o + 2] - skin[3 * v + 2];
+        const float w = broad * broad / std::max(4.f, x * x + y * y + z * z) / f(to - from);
+        sum += w * out.broad[o]; weight += w;
+      }
+      next[v] = sum / weight;
+    }
+    out.broad.swap(next);
+  }
   attach(out);
   // The way from every vertex to its bone, and the muscles on it.
   constexpr float step = 5, deepest = 80;
@@ -1574,7 +1592,7 @@ void Solver::cover(const Skin& skin, std::span<float> x, std::span<const float> 
   const auto at = [](std::span<const float> a, int v) { return Vec{a[3 * v], a[3 * v + 1], a[3 * v + 2]}; };
   // How thick the fat should be over every vertex.
   std::vector<int> held;
-  std::vector<float> layer(n), fill(n), move(n), next(n), relief(n);
+  std::vector<float> layer(n), fill(n), move(n), next(n), relief(n), even_out(n, 24);
   for (int v = 0; v < n; ++v) {
     if (skin.hold[v] <= 0 || skin.near[v * Skin::kNear] < 0) continue;
     held.push_back(v);
@@ -1590,7 +1608,9 @@ void Solver::cover(const Skin& skin, std::span<float> x, std::span<const float> 
     // Tension draws the relief out, a loose muscle gives way to the fat over it.
     const float tight = 2 * tension_at(skin, v) - 1;
     const float shown = (1 - skin.calm[v]) * (tight > 0 ? std::lerp(genes.definition, std::max(genes.definition, .85f), tight) : genes.definition * (1 + tight));
-    const float show = relief[v] = shown * skin.hold[v] * skin.hold[v];   // no ridge where the region ends
+    const float lost = 1 / std::max(1.f, fat);                       // under much fat no muscle is seen
+    even_out[v] = 24 * std::clamp(fat, 1.f, 2.f);
+    const float show = relief[v] = lost * shown * skin.hold[v] * skin.hold[v];   // no ridge where the region ends
     const float loose = 1 + std::max(.5f * std::max(0.f, -tight), 1.2f * skin.calm[v]);
     layer[v] = fat_layer(skin, v, std::lerp(skin.fat[v], skin.even[v], show), fat);
     fill[v] = skin.fill[v] * loose * std::lerp(1.f, .5f, show);
@@ -1605,7 +1625,7 @@ void Solver::cover(const Skin& skin, std::span<float> x, std::span<const float> 
       sum = sum + at(normals, skin.edges[e]);
       const float length = norm(at(x, skin.edges[e]) - base[v]);
       room[e] = .6f * length;
-      const float spread = 5 + 12 * skin.wide[v] + 1.2f * std::min(layer[v], 24.f) * (1 - .7f * relief[v]);
+      const float spread = 5 + 12 * skin.wide[v] + 1.2f * std::min(layer[v], even_out[v]) * (1 - .7f * relief[v]);
       pull[e] = std::min(30.f, spread * spread / std::max(length * length, 4.f)) / f(skin.first[v + 1] - skin.first[v]);
     }
     way[v] = sum * (1 / std::max(norm(sum), 1e-6f));

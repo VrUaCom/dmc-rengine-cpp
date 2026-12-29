@@ -11,6 +11,8 @@ async function visit(width,height){
  await open()
  const ask=(f,a)=>page.evaluate(f,a),gene=()=>ask(()=>asgStrand.gene()),read=id=>ask(id=>asgStrand.read(id),id),code=()=>ask(()=>asgStrand.code()),box=()=>page.locator('#helix').boundingBox()
  const drag=async(dx,dy)=>{const b=await box(),x=b.x+b.width/2,y=b.y+b.height/2;await page.mouse.move(x,y);await page.mouse.down();for(let i=1;i<=6;i++)await page.mouse.move(x+dx*i/6,y+dy*i/6);await page.mouse.up();await page.waitForTimeout(500)}
+ // «Форма» shows the skin of the engine, with more points than the scan has.
+ const dressed=()=>page.waitForFunction(()=>asgSkin().fine&&asgSkin().fits,null,{timeout:60000});await dressed();assert(await ask(()=>asgSkin().points)>20000)
  const usual=await code(),tall=await ask(()=>asgStrand.height())
  // The suit on the usual body: worn, clear over the mannequin, off; the choice is kept.
  assert.equal(await page.getAttribute('[data-suit=on]','aria-pressed'),'true');assert(await page.isHidden('#gap'))
@@ -24,6 +26,9 @@ async function visit(width,height){
  const b=await box();await page.mouse.click(b.x+b.width/2,b.y+b.height/2+25);await page.waitForTimeout(500);assert.equal(await gene(),'thigh1')
  await page.focus('#helix');await page.keyboard.press('ArrowUp');await page.waitForTimeout(500);await page.keyboard.press('ArrowRight');assert.equal(await read('thigh0'),101)
  await page.click('#plainGene');assert.equal(await read('thigh0'),100)
+ // A ready person comes whole and goes at a step back.
+ await page.selectOption('#people',{label:'Атлет'});await page.waitForTimeout(500);assert.equal(await read('m_chest'),180);assert.equal(await page.inputValue('#sex'),'male');assert(await ask(()=>!asgSkin().fine),'no skin of the woman on the man')
+ await page.click('#undo');await page.waitForTimeout(500);assert.equal(await code(),usual);assert.equal(await page.inputValue('#sex'),'ada');await dressed()
  // A touch on the shin finds its genes.
  const v=await page.locator('#view canvas').first().boundingBox();let found=false
  for(let y=.72;y<.86&&!found;y+=.03)for(let x=.4;x<.5&&!found;x+=.02){await page.mouse.click(v.x+v.width*x,v.y+v.height*y);await page.waitForTimeout(60);found=await ask(()=>new Promise(r=>setTimeout(()=>r(/^shank/.test(asgStrand.gene())),350)))}

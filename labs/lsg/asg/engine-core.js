@@ -39,6 +39,8 @@ export async function start({wasm,bones,weights,scan,mould,other}){
   rest(){return floats('rest_skin',scan.v.length)},
   /** genes: [number, value] each. Returns whether the body still has to be packed for the rest of them. */
   genes(list){call('usual');for(const [id,value] of list)if(!call('gene',id,value))throw Error('no gene '+id);call('change',1);return !!call('differs')},
+  /** The skin that show({skin:true}) moves: triangles, and for each point after those of the scan the two it lies between. */
+  weave(){return {tri:ints('all_faces',call('face_numbers')),parents:ints('parents',2*(call('all_points')-scan.v.length/3))}},
   swift(){return !!call('swift')},
   pack(){return call('change',0)},
   names(){

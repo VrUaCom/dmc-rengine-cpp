@@ -173,6 +173,7 @@ struct Skin {                                   // links of skin vertices to wha
   std::vector<int> flesh_first; std::vector<Flesh> flesh;
   std::vector<float> round;                     // radius of the body here, as flesh around its bone: great on the trunk
   std::vector<float> depth, speed;              // of the soft tissue without a muscle
+  std::vector<float> broad;                     // the fat over a vertex, evened out over a hand: how what is gained is spread
   std::vector<float> depot;                     // how strongly the fat here follows the fat of the whole body
   std::vector<float> length;                    // of each edge at rest
   struct Stud { int bone, vertex; Vec rest; float deep; };   // a point of a bone close under the skin, and the skin over it (-1: deep inside)
