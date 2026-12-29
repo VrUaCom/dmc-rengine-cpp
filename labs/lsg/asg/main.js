@@ -105,7 +105,7 @@ function finer({tri,parents}){
  const n=graph.length,m=n+parents.length/2,g=new T.BufferGeometry(),edge=new Float32Array(m),plain=new Float32Array(m),place=new T.BufferAttribute(new Float32Array(3*m),3)
  g.setAttribute('position',place);g.setAttribute('normal',new T.BufferAttribute(new Float32Array(3*m),3));g.setAttribute('suit',new T.BufferAttribute(edge,1));g.setIndex(new T.BufferAttribute(tri,1))
  {const c=new T.Color(0x56b6ba),dye=new Float32Array(3*m);for(let i=0;i<m;i++)c.toArray(dye,3*i);g.setAttribute('color',new T.BufferAttribute(dye,3))}
- const mesh=put(scene,g,suit),rise=new Float32Array(3*(m-n));mesh.frustumCulled=false;mesh.visible=false;let seen=-1,before=null,freed=0
+ const mesh=put(scene,g,suit),rise=new Float32Array(3*(m-n));mesh.frustumCulled=false;mesh.visible=false;let seen=-1,before=null,freed=0,dyed=false
  const each=f=>{for(let i=n;i<m;i++)f(i,parents[2*(i-n)],parents[2*(i-n)+1])}
  const cut=()=>{edge.set(cloth);plain.set(bare);each((i,a,b)=>{edge[i]=(edge[a]+edge[b])/2;plain[i]=(plain[a]+plain[b])/2});g.attributes.suit.needsUpdate=true};cut()
  return {mesh,cut,
@@ -117,6 +117,11 @@ function finer({tri,parents}){
    each((i,a,b)=>{const free=k*(1-Math.min(1,Math.max(0,still[i]/25)));for(let c=0;c<3;c++)p[3*i+c]=(p[3*a+c]+p[3*b+c])/2+free*rise[3*(i-n)+c]})
    if(before){const t=performance.now()-freed,q=t<GRIP?recover(t/1000):0;if(q&&before.length===p.length)for(let i=0;i<p.length;i++)p[i]+=(before[i]-p[i])*q;else before=null}
    place.needsUpdate=true;g.computeVertexNormals()
+  },
+  /** Colours of the points of the scan, for all: while a wave lights them, and once more to put it out. */
+  dye(from,on){
+   if(!on&&!dyed)return
+   dyed=on;const c=g.attributes.color;c.array.set(from);each((i,a,b)=>{for(let k=0;k<3;k++)c.array[3*i+k]=(c.array[3*a+k]+c.array[3*b+k])/2});c.needsUpdate=true
   },
   /** The clothes come off: what they held springs back and the print fades. */
   free(){
@@ -138,17 +143,24 @@ function skin(){
  look()
  for(let i=0;i<thick.length;i++)thick[i]=depths[i]+pads.breast[i]          // all that is soft over the muscle
  core.configure(thick,1.15*scale());skinGeometry.computeVertexNormals();rest=g.position.array.slice();N=g.normal.array.slice();inner=bind.map((x,i)=>x-pads.lift[i]-N[i]*depths[Math.floor(i/3)]);skinGeometry.computeBoundingSphere();suit.roughness=.86-.45*D.tone/100
+ for(let i=0;i<off.length;i++){off[i]=0;for(let k=0;k<3;k++)off[i]+=(rest[3*i+k]-bind[3*i+k])*N[3*i+k]}
 }
 function poseBones(of){
  for(let b of boneList){const m=of(b.scan);if(m)b.obj.matrix.copy(m);else b.obj.matrix.identity();b.obj.matrixWorldNeedsUpdate=true}
 }
 // Body in motion with the skeleton inside: the same bones, moved by the segment matrices of the exercise.
+let real=null,came=0,off=new Float32Array(graph.length)         // the frame of the engine that is shown, when the first came, and what mannequin and clothes change, along the skin
+/** Back from a movement: the small forms are those of the resting body again. */
+function atRest(){if(real){real=null;fine?.learn(fitted.points)}}
+const lit=name=>!!bones[name]&&chosen(bones[name])
+/** The skeleton of formulas, where the engine has the body of this DNA; else the quick one of the page. */
+const formula=()=>inside.skeleton(seeThrough()&&!!fitted&&inside.current()&&!unknown().length&&(!walk||!!real),fitted?.shift,walk?real:null,lit)
 const seeThrough=()=>solid&&layer!==0&&xray&&!($('lab').hidden&&$('dna').hidden)
 function look(){
  film.visible=suited()&&layer===2&&suitMode!=='off'&&wear.worn&&!torn;film.material=stuff[suitMode==='clear'||seeThrough()?'clear':'on'];clothShown.value=film.visible&&film.material===stuff.on?1:0;$('suits').hidden=!suited();$('gap').hidden=suitMode!=='clear'
  for(const b of $('suits').querySelectorAll('button')){const on=b.dataset.suit===suitMode;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)}
- skeleton.visible=seeThrough();body.visible=solid&&layer!==0;body.material=seeThrough()?ghost:suit
- if(fine){fine.mesh.visible=body.visible&&!seeThrough()&&!$('dna').hidden&&fitted?.sex===D.sex;if(fine.mesh.visible)body.visible=false}
+ skeleton.visible=!formula()&&seeThrough();body.visible=solid&&layer!==0;body.material=seeThrough()?ghost:suit
+ if(fine){fine.mesh.visible=body.visible&&!seeThrough()&&(!$('dna').hidden||!$('lab').hidden&&layer===2&&(!walk||!!real))&&fitted?.sex===D.sex;if(fine.mesh.visible)body.visible=false}
 }
 // The cloth goes with the skin, and swings on for a moment when that has come to rest.
 function drape(){
@@ -158,7 +170,7 @@ function drape(){
 }
 let moved=false
 function moveBones(){
- if(!seeThrough())return
+ const own=formula();skeleton.visible=!own&&seeThrough();if(own||!seeThrough())return
  if(walk&&runner){poseBones(drive(runner.rig,pose(runner.rig,mode,phase,tempo).mats));moved=true}
  else if(moved){poseBones(()=>null);moved=false}
 }
@@ -199,6 +211,7 @@ const views={
  back:['Спина','Спина',[0,1265,-76],[-.26,.1,-1],762,'М’ЯЗИ СПИНИ Й ПЛЕЧОВОГО ПОЯСА']}
 const parts={map:{},all:{muscles:false},rib:{groups:['chest','breath']},arm:{groups:['shoulders','arms','forearms','chest']},back:{groups:['back','shoulders','neck']}}
 function view(k){
+ atRest()
  walk=false;runner=null;mode="idle";seat.visible=false;$('exercise').value=mode
  suit.vertexColors=false;suit.needsUpdate=true;baseColors=null
  layer=2;$('shell').value=2;suit.color.set(0x56b6ba);clearShot();walk=paused=false;$('pause').classList.remove('on');$('walk').classList.remove('on');solid=k==='dna';focus=k;let [,title,,dir,h,sub]=views[k];span=h
@@ -247,11 +260,14 @@ let clinging=null,low=0,high=0,touchBody=()=>{}
 /** The skin of the engine has come. Until the next one, what the genes change is shown by the quick form of the page, laid over it. */
 function clothe(points,threads){
  clearTimeout(clothe.next)
- if(!$('lab').hidden||raf){clothe.next=setTimeout(()=>{if(inside.current())clothe(points,threads)},400);return}
+ const lab=!$('lab').hidden
+ if(lab?hit||target||shake:raf){clothe.next=setTimeout(()=>{if(inside.current())clothe(points,threads)},400);return}
  if(unknown().length)known(grow);else grow()
  const low=v=>{let y=Infinity;for(let i=1;i<bind.length;i+=3)y=Math.min(y,v[i]);return y},k=scale(),shift=[0,low(quick)/k-low(points),-away()]
- fitted={sex:D.sex,ahead:quick.map((x,i)=>points[i]+shift[i%3]-x/k)}
- fine??=finer(threads);fine.learn(points);rebuild(true)
+ fitted={sex:D.sex,shift,points,ahead:quick.map((x,i)=>points[i]+shift[i%3]-x/k)}
+ fine??=finer(threads);fine.learn(points)
+ // A movement that is under way goes on with the new body.
+ const now=phase,wide=span;rebuild(true);if(lab){phase=now;span=wide;resize();run()}
 }
 function rebuild(rough=false){
  grow()
@@ -370,7 +386,7 @@ function initDNA(){
  }
  for(const box of ['morph','sizes'])$(box).addEventListener('change',keep)
  $('sizeOne').addEventListener('click',keep);$('sizeAll').addEventListener('click',keep)
- window.asgLayers=()=>({breast:Array.from(pads.breast),fat:runner?Array.from(runner.fat):null,shown:body.visible});window.asgAnatomy=inside.report;window.asgSkin=()=>({cloth:film.visible?{...wear.fit(),points:wear.geometry.attributes.position.count,calm:wear.calm}:null,far:camera.far_,fine:!!fine?.mesh.visible,points:fine?.mesh.geometry.attributes.position.count??0,fits:!!fitted&&inside.current(),low,high});window.asgStrand={bustCodes,chain,code,use,go:id=>strand.go(chain.find(g=>g.id===id),true),gene:()=>strand.gene().id,read:id=>read(chain.find(g=>g.id===id)),height:()=>high-low}
+ window.asgLayers=()=>({breast:Array.from(pads.breast),fat:runner?Array.from(runner.fat):null,shown:body.visible});window.asgAnatomy=inside.report;window.asgSkin=()=>({cloth:film.visible?{...wear.fit(),points:wear.geometry.attributes.position.count,calm:wear.calm}:null,far:camera.far_,fine:!!fine?.mesh.visible,real:!!real,points:fine?.mesh.geometry.attributes.position.count??0,fits:!!fitted&&inside.current(),low,high});window.asgStrand={bustCodes,chain,code,use,go:id=>strand.go(chain.find(g=>g.id===id),true),gene:()=>strand.gene().id,read:id=>read(chain.find(g=>g.id===id)),height:()=>high-low}
  size();keep()
  $('genes').onclick=()=>view('dna');$('inspect').onclick=()=>{if(solid)view('map')}
  $('test').onclick=()=>{view('dna');panel('lab');paint();angleView(.86);exercise('walk')}
@@ -434,7 +450,7 @@ function angleView(a){
  camera.position.copy(ctl.target).add(V(sin(a),.065,cos(a)).normalize().multiplyScalar(camera.stand));ctl.update();render()
 }
 function exercise(m){
- mode=m;walk=m!=='idle';runner=null;paused=false;phase=peak=0;hit=null;projectile.visible=false;samples=[]
+ atRest(); mode=m;walk=m!=='idle';runner=null;paused=false;phase=peak=0;hit=null;projectile.visible=false;samples=[]
  $('pause').classList.remove('on');$('exercise').value=m;$('title').textContent=modes[m][0];cadence()
  let rig=ensureRig().rig
  seat.visible=['sit','chair'].includes(m)
@@ -493,7 +509,16 @@ function step(now){
  let dt=Math.min(.12,(now-last)/1000)*(slow?.25:1);last=now;clock+=dt
  const prev=phase
  if(walk)phase+=dt*tempo*rate(mode)
- const state=walk?ensureRig().animate(mode,prev,phase,dt,tempo,tension,clock):null
+ // The body itself moves as the engine says, in every mode of the page the same. Until its tape is ready the quick skeleton of the page moves it.
+ const f=walk&&fitted?.sex===D.sex&&!unknown().length?inside.film({mode,moment:((phase%1)+1)%1,tempo,tension:Math.round(50+45*tension)}):null
+ if(f&&!real){real=f;came=clock;look()}else if(!f&&real){atRest();look()}
+ const mix=f?Math.min(1,(clock-came)/.35):0
+ const state=walk?ensureRig().animate(mode,prev,phase,dt,tempo,tension,clock,mix===1):null
+ if(f){
+  const k=scale(),{out,nor}=runner,own=new Float32Array(out.length);for(let i=0;i<own.length;i++)own[i]=k*(f.skin[i]+fitted.shift[i%3])
+  const n=shade(own,data.tri);for(let i=0;i<own.length;i++){out[i]+=mix*(own[i]+off[Math.floor(i/3)]*n[i]-out[i]);nor[i]+=mix*(n[i]-nor[i])}
+  if(fine?.mesh.visible)fine.learn(f.skin)
+ }
  const base=walk?runner.out:rest,dirs=walk?runner.nor:N,active=state?.active??[tension,tension]
  if(anchor5){target.set(0,0,0);anchor5.ids.forEach((j,h)=>target.addScaledVector(V().fromArray(base,j*3),anchor5.w.getComponent(h)));if(hit&&clock-dt<hit.time)hit.p.copy(target)}
  const inertia=$('inertia').checked
@@ -567,7 +592,7 @@ function step(now){
   const o=wobble,n=o?o[i]*dirs[i]+o[i+1]*dirs[i+1]+o[i+2]*dirs[i+2]:0,part=layer===1?.9:1
   for(let h=0;h<3;h++)pos.array[i+h]=base[i+h]+seen*dirs[i+h]+(o?part*(o[i+h]-n*dirs[i+h]):0)
  }
- colors.needsUpdate=true;steps=waves?waves[0].count()+waves[1].count():0;peak=Math.max(peak,max)
+ colors.needsUpdate=true;if(fine?.mesh.visible)fine.dye(colors.array,!!waves||walk);steps=waves?waves[0].count()+waves[1].count():0;peak=Math.max(peak,max)
  pos.needsUpdate=true;skinGeometry.computeVertexNormals();skinGeometry.computeBoundingSphere()
  if(anchor5){marker.position.set(0,0,0);anchor5.ids.forEach((j,h)=>marker.position.addScaledVector(V().fromBufferAttribute(pos,j),anchor5.w.getComponent(h)))}
  if(route5){let {seq,line,tip}=route5;tip.position.fromBufferAttribute(pos,probe)
@@ -618,7 +643,7 @@ function showLOD(){
  $('lod').hidden=!solid;$('lod').innerHTML='LOD '+frameLOD+' · '+['детально','огляд','далеко'][frameLOD]+(solid&&!$('lab').hidden?'<br>до '+levels[frameLOD].hz+' Гц'+(steps?' · '+steps+' обч.':''):'')
 }
 // The muscles of the engine in the pose of the exercise.
-function flex(active=[tension,tension]){inside.act({mode:walk?mode:'idle',moment:phase,tempo,tension:50+45*Math.max(...active),skin:bind})}
+function flex(active=[tension,tension]){inside.act({mode:walk?mode:'idle',moment:phase,tempo,tension:50+45*Math.max(...active),skin:bind,film:walk?real:null})}
 function drawLayer(){
  if(!solid||!rest)return
  if(layer===0)flex()

@@ -1,3 +1,4 @@
+#include "rengine/lsg/body_form.hpp"
 #include "rengine/lsg/living_genome.hpp"
 
 #include <algorithm>
@@ -128,10 +129,16 @@ int main(int argc, char** argv) {
   const auto round = express(soft, body);
   assert(near(round.limbs.inner, .8f) && near(round.genes().tight, 1.5f) && usual.genes().tight == 1 && usual.limbs.inner == 0);
   Genome formed(human());
-  formed.set(GeneId::breast_size, 1.5f); formed.set(GeneId::buttock_hold, 12); formed.set(GeneId::pec_gap, 20); formed.set(GeneId::breast_out, -7.5f); formed.set(GeneId::firm_buttock, 2); formed.set(GeneId::give_side, 1.8f);
+  formed.set(GeneId::breast_size, 1.5f); formed.set(GeneId::buttock_hold, 12); formed.set(GeneId::pec_gap, 20); formed.set(GeneId::breast_apart, .4f); formed.set(GeneId::breast_out, -7.5f); formed.set(GeneId::firm_buttock, 2); formed.set(GeneId::give_side, 1.8f);
   const auto shape = express(*Genome::read(formed.strand()).genome, body);
   assert(near(shape.limbs.form.breast.size, 1.5f) && near(shape.limbs.form.buttock.hold, 12) && near(shape.limbs.form.chest.gap, 20) && near(shape.limbs.form.breast.out, -7.5f));
+  assert(near(shape.limbs.form.breast_of(true).size, 1.8f) && near(shape.limbs.form.breast_of(false).size, 1.2f));
   assert(near(shape.genes().tissue.buttock, 2) && near(shape.genes().tissue.side, 1.8f) && usual.limbs.form == living::Form{});
+  {  // One breast greater than the other: on the body it is the right one, x below 0.
+    const living::Form apart{.apart = .4f};
+    const auto out = [&](float x) { return living::form_way(apart, {x, 1236, 80}).z; };
+    assert(out(-108) > 1 && out(108) < -1);
+  }
   auto strange = body;
   strange.muscles[0].name = "flight muscle";
   bool refused = false;

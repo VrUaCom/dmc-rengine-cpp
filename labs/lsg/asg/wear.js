@@ -135,7 +135,7 @@ export function plainly(position,shape,k=1){
 export function hide(material,show){
  material.onBeforeCompile=s=>{
   s.uniforms.suitShown=show
-  s.vertexShader='attribute float suit;uniform float suitShown;varying float vSuit;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvSuit=suit;transformed-=objectNormal*suitShown*4.*smoothstep(-2.,10.,suit);')
+  s.vertexShader='attribute float suit;uniform float suitShown;varying float vSuit;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvSuit=suit;transformed-=objectNormal*suitShown*(6.*smoothstep(-2.,10.,suit)+9.*smoothstep(7.,20.,suit));')
   s.fragmentShader='varying float vSuit;uniform float suitShown;\n'+s.fragmentShader.replace('#include <color_fragment>','if(suitShown>.5&&vSuit>24.)discard;\n#include <color_fragment>')
  }
 }

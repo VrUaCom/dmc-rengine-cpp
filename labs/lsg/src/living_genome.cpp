@@ -63,6 +63,7 @@ std::vector<Row> make_rows() {
     {{GeneId::breast_tilt, "breast.tilt", fat, Region::chest, Trait::aim, degree, pack, false}, {-30, 30, 0}},
     {{GeneId::breast_top, "breast.top", fat, Region::chest, Trait::shape, share, pack, false}, {-1, 1, 0}},
     {{GeneId::breast_sag, "breast.sag", fat, Region::chest, Trait::sag, share, pack, false}, {0, 1, 0}},
+    {{GeneId::breast_apart, "breast.difference", fat, Region::chest, Trait::size, share, pack, false}, {-.6f, .6f, 0}},   // the right one so much greater than the left
     {{GeneId::buttock_depth, "buttock.depth", fat, Region::pelvis, Trait::depth, ratio, pack, false}, {.7f, 1.6f, 1}},
     {{GeneId::buttock_width, "buttock.width", fat, Region::pelvis, Trait::width, ratio, pack, false}, {.8f, 1.25f, 1}},
     {{GeneId::buttock_gap, "buttock.gap", fat, Region::pelvis, Trait::place, millimetre, pack, false}, {-15, 25, 0}},
@@ -240,7 +241,7 @@ Expressed express(const Genome& genome, const living::Body& body) {
                {get(forearm_length), get(forearm_shaft), 1}, {get(loin_length), get(chest_length), get(neck_length), get(chest_width), get(chest_depth), get(pelvis_width)}, get(fat_inner),
                {{get(breast_size), get(breast_depth), get(breast_width), get(breast_gap), get(breast_lift), get(breast_out), get(breast_tilt), get(breast_top), get(breast_sag), 0},
                 {1, get(buttock_depth), get(buttock_width), get(buttock_gap), get(buttock_lift), get(buttock_out), 0, get(buttock_top), get(buttock_sag), get(buttock_hold)},
-                {get(pec_gap), get(pec_low), get(pec_high), get(pec_arm)}},
+                {get(pec_gap), get(pec_low), get(pec_high), get(pec_arm)}, get(breast_apart)},
                {.skull_wide = get(skull_width), .skull_high = get(skull_height), .skull_deep = get(skull_depth), .length = get(face_length), .forehead = get(forehead_depth), .brow = get(brow_depth),
                 .eye_gap = get(eye_gap), .cheekbone = get(cheekbone_width), .jaw = get(jaw_width), .chin_wide = get(chin_width), .chin_deep = get(chin_depth), .bridge = get(nose_bridge),
                 .eye_size = get(eye_size), .eye_tilt = get(eye_tilt), .nose_length = get(nose_length), .nose_wide = get(nose_width), .nose_deep = get(nose_depth), .cheek = get(cheek_fullness),

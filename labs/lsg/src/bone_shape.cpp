@@ -319,8 +319,8 @@ Body Figure::body() const {
   Body body = *usual_;
   hold_chest(body, form_.chest);
   for (auto& s : body.soft) {                                        // the breast itself
-    const auto& g = form_.breast;
-    if (g == MoundGene{}) break;
+    const auto g = form_.breast_of(s.centre.x < 0);
+    if (g == MoundGene{}) continue;
     const Vec way = form_way(form_, s.centre); const float grow = std::sqrt(std::sqrt(g.size));
     s.centre = s.centre + Vec{(s.centre.x < 0 ? -g.gap : g.gap), g.lift, 0} + Vec{0, 0, .5f * way.z};
     s.radius *= grow * std::max(1.f, g.width); s.depth *= std::sqrt(g.size) * g.depth;

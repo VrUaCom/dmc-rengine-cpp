@@ -28,7 +28,16 @@ export function anatomy({scene,changed,named,skin,told,cut,graph,firm,fabric}){
  let list=[],boneNames=[],frame=null,owner=null,state='',why='',since=0,muscle=-1,bone=-1,zone='all',only=false,shown=null,view=null,timer=0,playing=false,last=0,floor=0
  // A movement is worked out once, frame by frame, and then played from tape. Tapes: of this body, the last few.
  let reel=null,taking=null,rolling=0;const tapes=new Map(),shot={}
- const take=()=>[body.made,D.sex,pose.mode,pose.tension,pose.breath].join('|')
+ const named_=(o,breath,tempo)=>[body.made,D.sex,o.mode,o.tension,breath,tempo].join('|')+(o.mode==='stand'&&weighed!==body.made?'|even':''),take=()=>named_(pose,pose.breath,1)
+ // The movement of «Фізика», for the whole body: taken while there is nothing more urgent.
+ let film={of:''};const inner=new T.Group();inner.visible=false;scene.add(inner);let resting=null
+ function onward(){const k=film.frames.length,{mode,tempo}=film;told('tape','Записую рух: '+k+' з '+film.count);body.later('film',{film:k,of:film.of,skin:true,pose:stance({mode,moment:k/film.count,tempo,weights:weighed===body.made?heavy:null}),tension:film.tension/100,level:2})}
+ function filmed(f,{film:k,of}){
+  if(film.of!==of||film.frames?.length!==k)return
+  film.frames.push(note(f));if(k+1<film.count)return onward()
+  const {sections,rays,volumes,lengths}=f;film.reel={frames:film.frames,plain:{sections,rays,volumes:[...volumes],lengths:[...lengths]}};film.frames=null;told(state,'');keepTape(of,film.reel);changed()
+ }
+ const keepTape=(of,made)=>pack(made).then(b=>{tapes.set(of,b);if(tapes.size>8)tapes.delete(tapes.keys().next().value)}).catch(()=>{})   // without it the movement is only taken again
  const layers={muscles:true,bones:true,holds:true,webs:true,hidden:false}
  // For «Фізика»: the exercise, and which point of the skin lies over every point of the muscles, for each level of detail.
  let drive=null,tying=false,tie=null,plainColor=null,lit=false,last3=null;const ties=new Map()
@@ -44,16 +53,17 @@ export function anatomy({scene,changed,named,skin,told,cut,graph,firm,fabric}){
  }
  // The skin for «Форма»: soon the middle level, then the full one.
  let worn=false,weaving=null,fitted=''
- function fit(level=1){if(worn&&!group.visible&&state==='ready')body.ask({level,skin:true,made:body.made})}
+ function fit(level=1){if(worn&&(!group.visible||drive)&&state==='ready')body.later('fit',{level,skin:true,made:body.made})}
  function born(names,meshes,threads){
   weaving=threads;heavy=null;weighed='';clad='';covers=null;pressed.clear();holds.know([])
   ties.clear();tie=null;tying=false
   const keptMuscle=list[muscle]?.name,keptBone=boneNames[bone]
   list=names.muscles;boneNames=names.bones;frame=null
-  for(const m of bones.children)m.geometry.dispose();bones.clear();floor=Infinity
+  for(const m of bones.children)m.geometry.dispose();bones.clear();inner.clear();floor=Infinity
   meshes.forEach(({pos,tri},i)=>{
    const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setIndex(new T.BufferAttribute(tri,1));g.computeVertexNormals()
-   const m=new T.Mesh(g,plain);m.matrixAutoUpdate=false;m.userData.bone=i;m.visible=!sheet(boneNames[i]);bones.add(m);for(let k=1;k<pos.length;k+=3)floor=Math.min(floor,pos[k])
+   const m=new T.Mesh(g,plain);m.matrixAutoUpdate=false;m.userData.bone=i;m.visible=!sheet(boneNames[i]);bones.add(m);
+   const own=new T.Mesh(g,plain);own.matrixAutoUpdate=false;own.visible=m.visible;inner.add(own);for(let k=1;k<pos.length;k+=3)floor=Math.min(floor,pos[k])
   })
   muscle=list.findIndex(m=>m.name===keptMuscle);bone=boneNames.indexOf(keptBone)
   $('zone').replaceChildren(new Option('Усі м’язи','all'),new Option('Ділянка цього виду','view'),...Object.keys(zones).filter(z=>list.some(m=>m.group===z)).map(z=>new Option(zones[z],z)));$('zone').value=shown?'view':zone
@@ -106,7 +116,8 @@ export function anatomy({scene,changed,named,skin,told,cut,graph,firm,fabric}){
   color.needsUpdate=true
  }
  function draw(f,asked){
-  if('made' in asked){if(asked.made===body.made&&state==='ready'&&body.fits()){skin(f.skin,weaving);if(asked.level)fit(0);else fitted=asked.made}return}
+  if(asked.film!==undefined){filmed(f,asked);return}
+  if('made' in asked){if(asked.made===body.made&&state==='ready'&&body.fits()){resting={of:body.made+D.sex,places:f.places};skin(f.skin,weaving);if(asked.level)fit(0);else fitted=asked.made}return}
   if(asked.tie){tying=false;if(drive){dress();ties.set(asked.level,fasten(f));ask(asked.level)}else ask(1);return}
   if(asked.weights){heavy=f;weighed=asked.of;ask(asked.level);return}
   if(asked.sinews){holds.know(f);if(frame){weave();dye()}ask(asked.level);return}
@@ -124,8 +135,11 @@ export function anatomy({scene,changed,named,skin,told,cut,graph,firm,fabric}){
   const kept=flesh.geometry.attributes.position;if(kept?.array.length===f.points.length){kept.array.set(f.points);kept.needsUpdate=true}else flesh.geometry.setAttribute('position',new T.BufferAttribute(f.points.slice(),3));if(fresh){weave();dye()}else holds.move(f.points,f)
   if(tie&&last3)sway();else flesh.geometry.computeVertexNormals()
   flesh.geometry.boundingSphere=null
-  bones.children.forEach((m,i)=>{const p=f.places,o=12*i;m.matrix.set(p[o],p[o+1],p[o+2],p[o+3],p[o+4],p[o+5],p[o+6],p[o+7],p[o+8],p[o+9],p[o+10],p[o+11],0,0,0,1);m.matrixWorldNeedsUpdate=true})
+  lay_(bones,f.places)
   dress()
+ }
+ function lay_(bones,p){
+  bones.children.forEach((m,i)=>{const o=12*i;m.matrix.set(p[o],p[o+1],p[o+2],p[o+3],p[o+4],p[o+5],p[o+6],p[o+7],p[o+8],p[o+9],p[o+10],p[o+11],0,0,0,1);m.matrixWorldNeedsUpdate=true})
  }
  function record(f,{tape,of}){
   if(!playing||of!==take())return false
@@ -133,8 +147,7 @@ export function anatomy({scene,changed,named,skin,told,cut,graph,firm,fabric}){
   if(taking?.of!==of||taking.frames.length!==tape)return false
   taking.frames.push(note(f));pose.moment=tape/FRAMES;at()
   if(tape+1===FRAMES){
-   const {sections,rays,volumes,lengths}=f,made=reel={of,frames:taking.frames,plain:{sections,rays,volumes:[...volumes],lengths:[...lengths]}};taking=null
-   pack(made).then(b=>{tapes.set(of,b);if(tapes.size>8)tapes.delete(tapes.keys().next().value)}).catch(()=>{})   // without it the movement is only taken again
+   const {sections,rays,volumes,lengths}=f,made=reel={of,frames:taking.frames,plain:{sections,rays,volumes:[...volumes],lengths:[...lengths]}};taking=null;keepTape(of,made)
   }
   return true
  }
@@ -252,7 +265,28 @@ export function anatomy({scene,changed,named,skin,told,cut,graph,firm,fabric}){
   act(o){
    const first=!drive,other=first||drive.skin!==o.skin;drive=o;if(other&&!first){ties.clear();tie=null}
    if(first){playing=false;bar();shown=view=null;zone='all';only=false;muscle=bone=-1;layers.muscles=layers.bones=group.visible=true;if(list.length)fill();if(frame){weave();dye()}dress();speak();body.open()}
+   // With the tape of this movement the muscles come from it, and go with the skin to the frame.
+   if(o.film&&ties.has(2)){picture(o.film,{level:2});tell();return}
    ask(2)
+  },
+  /** The whole body at a moment of a movement, as the engine has it; null while that is still being worked out. */
+  film({mode,moment=0,tempo=1,tension=50}){
+   if(state!=='ready'||!body.fits())return null
+   const of=named_({mode,tension},0,tempo)
+   if(film.of!==of){
+    film={of,mode,tempo,tension,frames:[],count:rate(mode)?FRAMES:1,shot:{},reel:null}
+    const kept=tapes.get(of),mine=film;if(kept)unpack(kept).then(r=>{mine.reel=r;changed()}).catch(onward);else onward()
+   }
+   if(!film.reel)return null
+   if(film.at!==moment){play(film.reel,moment,film.shot);film.at=moment}
+   return film.shot
+  },
+  /** The skeleton of formulas inside the body. at: where it goes; f: a frame of film(), or nothing for the resting pose; lit(name): whether that bone is chosen. Returns whether there is one. */
+  skeleton(on,at,f,lit){
+   const places=f?.places??(resting?.of===body.made+D.sex?resting.places:null);inner.visible=!!(on&&places&&inner.children.length)
+   if(!inner.visible)return false
+   const k=scale();inner.scale.setScalar(k);inner.position.set(...at.map(x=>x*k));lay_(inner,places)
+   inner.children.forEach((m,i)=>m.material=lit(boneNames[i])?hot:plain);return true
   },
   /** ways: three numbers for each point of the skin, the first is how far the muscle under it moves along `out`; glow: 0..1. */
   wave(ways,out,glow){last3=[ways,out,glow];sway()},
@@ -270,6 +304,6 @@ export function anatomy({scene,changed,named,skin,told,cut,graph,firm,fabric}){
    b.geometry.computeBoundingSphere();return {text:title(boneNames[bone]),at:group.localToWorld(b.geometry.boundingSphere.center.clone().applyMatrix4(b.matrix))}
   },
   /** For the checks. */
-  report:()=>({tape:{taken:taking?.frames.length??0,ready:reel?.of===take(),rolling:!!rolling,kept:[...tapes.values()].map(b=>b.length)},weighs:heavy?heavy.filter((_,i)=>i%4===0).reduce((a,x)=>a+x,0):0,mode:pose.mode,holds:holds.seen.visible,hiddenHolds:holds.hidden.visible,sinews:holds.known.length,flesh:frame?flesh.geometry.attributes.position.array.reduce((a,x)=>a+Math.abs(x),0)/flesh.geometry.attributes.position.array.length:0,covered:{...over.see},press:over.pressing??0,grip:over.grip,ends:frame&&Array.from(frame.ends),acting:!!drive,shown:group.visible,tied:!!tie,moved:tie?flesh.geometry.attributes.position.array.reduce((m,x,i)=>Math.max(m,Math.abs(x-frame.points[i])),0):0,lit,off:tie?tie.part.reduce((s,x)=>s-60*Math.log(x||1e-9),0)/tie.part.length:0,state,still:!body.busy&&!timer&&!playing,why,muscles:list.length,bones:boneNames.length,muscle:list[muscle]?.name,bone:boneNames[bone],length:frame?.lengths[muscle],volume:frame?.volumes[muscle],level:frame?.sections,visible:owner?.length,points:frame?Array.from(frame.points.subarray(0,3000)):[],place:frame?Array.from(frame.places):[]})
+  report:()=>({tape:{taken:taking?.frames.length??0,ready:reel?.of===take(),rolling:!!rolling,kept:[...tapes.values()].map(b=>b.length)},weighs:heavy?heavy.filter((_,i)=>i%4===0).reduce((a,x)=>a+x,0):0,mode:pose.mode,holds:holds.seen.visible,hiddenHolds:holds.hidden.visible,sinews:holds.known.length,flesh:frame?flesh.geometry.attributes.position.array.reduce((a,x)=>a+Math.abs(x),0)/flesh.geometry.attributes.position.array.length:0,covered:{...over.see},press:over.pressing??0,grip:over.grip,ends:frame&&Array.from(frame.ends),acting:!!drive,shown:group.visible,tied:!!tie,moved:tie?flesh.geometry.attributes.position.array.reduce((m,x,i)=>Math.max(m,Math.abs(x-frame.points[i])),0):0,film:{ready:!!film.reel,taken:film.frames?.length??0},inner:inner.visible,lit,off:tie?tie.part.reduce((s,x)=>s-60*Math.log(x||1e-9),0)/tie.part.length:0,state,still:!body.busy&&!timer&&!playing,why,muscles:list.length,bones:boneNames.length,muscle:list[muscle]?.name,bone:boneNames[bone],length:frame?.lengths[muscle],volume:frame?.volumes[muscle],level:frame?.sections,visible:owner?.length,points:frame?Array.from(frame.points.subarray(0,3000)):[],place:frame?Array.from(frame.places):[]})
  }
 }

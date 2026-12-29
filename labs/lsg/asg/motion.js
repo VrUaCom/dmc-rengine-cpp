@@ -205,7 +205,8 @@ export function prepare(rig,canonical,rest,normals,graph,depths,meat,mass){
   st.prev=y;st.velocity=vel
   return spring(st,dt,accel*.32,activation)
  }
- function animate(mode,prev,phase,dt,tempo,tension,clock){
+ /** The movement of the skeleton, and of the skin unless `bare`: then that is known better already. */
+ function animate(mode,prev,phase,dt,tempo,tension,clock,bare=false){
   const p=pose(rig,mode,phase,tempo)
   let response=[0,0],arm=[0,0],active=p.forces.map(v=>clip(tension+v*.78))
   for(let i=0;i<2;i++){
@@ -220,7 +221,7 @@ export function prepare(rig,canonical,rest,normals,graph,depths,meat,mass){
   }
   events=events.filter(e=>clock-e.time<1.38)
   const m=p.mats.map(v=>v.elements)
-  for(let j=0;j<n;j++){
+  if(!bare)for(let j=0;j<n;j++){
    const i=3*j,x=rest[i],y=rest[i+1],z=rest[i+2],p0=normals[i],p1=normals[i+1],p2=normals[i+2]
    let ox=0,oy=0,oz=0,nx=0,ny=0,nz=0
    for(let h=4*j;h<4*j+4;h++){

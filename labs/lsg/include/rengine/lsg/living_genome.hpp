@@ -31,7 +31,7 @@ enum class GeneId : std::uint16_t {
   forearm_length = 8, forearm_shaft = 9, loin_length = 10, chest_length = 11, neck_length = 12, chest_width = 13, chest_depth = 14,
   pelvis_width = 15, bone_size = 16, muscle_size = 17, fat_size = 18, definition = 19, breath_chest = 20, breath_belly = 21, fat_inner = 22, skin_tension = 23,
   pec_gap = 24, pec_low = 25, pec_high = 26, pec_arm = 27, breast_size = 30, breast_depth = 31, breast_width = 32,
-  breast_gap = 33, breast_lift = 34, breast_out = 35, breast_tilt = 36, breast_top = 37, breast_sag = 38, buttock_depth = 41,
+  breast_gap = 33, breast_lift = 34, breast_out = 35, breast_tilt = 36, breast_top = 37, breast_sag = 38, breast_apart = 39, buttock_depth = 41,
   buttock_width = 42, buttock_gap = 43, buttock_lift = 44, buttock_out = 45, buttock_top = 47, buttock_sag = 48, buttock_hold = 49,
   give_fat = 50, give_side = 51, give_muscle = 52, give_skin = 53, give_damping = 54, firm_breast = 55, firm_buttock = 56,
   skull_width = 60, skull_height = 61, skull_depth = 62, face_length = 63, forehead_depth = 64, brow_depth = 65, eye_gap = 66, eye_size = 67, eye_tilt = 68,
