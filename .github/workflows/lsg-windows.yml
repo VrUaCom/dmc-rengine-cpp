@@ -187,9 +187,9 @@ jobs:
           if (!(Test-Path 'build-lsg-win\Release\profiles\character_2.lsg')) { throw 'Character 2 / Ada genome missing' }
 
       - name: Build tests and viewer
-        run: cmake --build build-lsg-win --config Release --target rengine_lsg_tests lsg_shadow_filter_tests lsg_fascia_tests rengine_lsg_viewer --parallel 2
+        run: cmake --build build-lsg-win --config Release --parallel 4
       - name: Run deterministic contract tests
-        run: ctest --test-dir build-lsg-win -C Release --output-on-failure
+        run: ctest --test-dir build-lsg-win -C Release --output-on-failure --parallel 4
       - name: Measure LSG storage contract
         shell: pwsh
         run: |
