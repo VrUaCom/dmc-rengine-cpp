@@ -10,6 +10,7 @@ import {called,sideOf,zones} from './muscle-names.js'
 import {modes,rate} from './motion.js'
 import {roots,KINDS} from './roots.js'
 import {shell,nearest,tuck,fatColour} from './shell.js'
+import {FRAMES,note,play,pack,unpack} from './tape.js'
 const $=s=>document.getElementById(s),row=(l,v)=>'<div class="row"><span>'+l+'</span><b>'+v+'</b></div>'
 const TONE={quadriceps:0xc9473f,hamstrings:0xb23a3f,'inner thigh':0xd96a4e,glutes:0xc4503c,hip:0xa83b45,calf:0xc84a45,shin:0xd8704f,feet:0xb9473f,belly:0xcf5a47,back:0xbb4040,chest:0xd05244,shoulders:0xc85a3d,arms:0xbd3f43,forearms:0xd4694c,hands:0xc4544a,neck:0xc9604a,head:0xd0705a,throat:0xa8434e,eyes:0xb84c4c,breath:0xb4524f,'pelvic floor':0xa6424c,ligaments:0xd9cfb4}
 const SINEW=new T.Color(KINDS[0][1]),HOT=new T.Color(0xffc04a)
@@ -25,6 +26,9 @@ export function anatomy({scene,changed,named,skin,told,cut,graph,firm}){
  const holds=roots(SINEW);group.add(holds.seen,holds.hidden,holds.webs,holds.rings)
  const over=shell(cut,graph);group.add(over.group);let clad='',pressed=new Map(),covers=null,heavy=null,weighed='',raf=0
  let list=[],boneNames=[],frame=null,owner=null,state='',why='',since=0,muscle=-1,bone=-1,zone='all',only=false,shown=null,view=null,timer=0,playing=false,last=0,floor=0
+ // A movement is worked out once, frame by frame, and then played from tape. Tapes: of this body, the last few.
+ let reel=null,taking=null,rolling=0;const tapes=new Map(),shot={}
+ const take=()=>[body.made,D.sex,pose.mode,pose.tension,pose.breath].join('|')
  const layers={muscles:true,bones:true,holds:true,webs:true,hidden:false}
  // For «Фізика»: the exercise, and which point of the skin lies over every point of the muscles, for each level of detail.
  let drive=null,tying=false,tie=null,plainColor=null,lit=false,last3=null;const ties=new Map()
@@ -107,17 +111,39 @@ export function anatomy({scene,changed,named,skin,told,cut,graph,firm}){
   if(asked.weights){heavy=f;weighed=asked.of;ask(asked.level);return}
   if(asked.sinews){holds.know(f);if(frame){weave();dye()}ask(asked.level);return}
   if(asked.cover){covers=f;const {press}=over.body(weaving,f.fat,f.skin,firm());clad=body.made+D.sex;$('coverSay').textContent=over.see.cloth?'Одяг втискає тіло до '+Math.round(press)+' мм':'';over.pressing=press;ask(1);return}
-  if(asked.skin&&f.skin.length&&over.ready)press(f);else loose.clear()
+  if(asked.tape!==undefined&&!record(f,asked)){look();return}
+  picture(f,asked);tell()
+  if(playing&&!drive&&group.visible){if(state==='ready')ask(2)}                                            // else it goes on with the new body
+  else if(asked.level===2)timer=setTimeout(()=>{timer=0;ask(1)},160)
+ }
+ function picture(f,asked){
+  if(asked.skin&&f.skin.length&&over.ready&&(over.wanted||over.settling))press(f);else loose.clear()
   const fresh=!frame||frame.sections!==f.sections||frame.rays!==f.rays||frame.points.length!==f.points.length;frame=f
   if(fresh){flesh.geometry.dispose();flesh.geometry=new T.BufferGeometry()}
   tie=drive?ties.get(asked.level):null
-  flesh.geometry.setAttribute('position',new T.BufferAttribute(drive?f.points.slice():f.points,3));if(fresh){weave();dye()}else holds.move(f.points,f)
+  const kept=flesh.geometry.attributes.position;if(kept?.array.length===f.points.length){kept.array.set(f.points);kept.needsUpdate=true}else flesh.geometry.setAttribute('position',new T.BufferAttribute(f.points.slice(),3));if(fresh){weave();dye()}else holds.move(f.points,f)
   if(tie&&last3)sway();else flesh.geometry.computeVertexNormals()
   flesh.geometry.boundingSphere=null
   bones.children.forEach((m,i)=>{const p=f.places,o=12*i;m.matrix.set(p[o],p[o+1],p[o+2],p[o+3],p[o+4],p[o+5],p[o+6],p[o+7],p[o+8],p[o+9],p[o+10],p[o+11],0,0,0,1);m.matrixWorldNeedsUpdate=true})
-  tell();dress()
-  if(playing&&!drive&&group.visible){const now=performance.now(),dt=Math.min(.4,(now-last)/1000);last=now;pose.moment=(pose.moment+dt*rate(pose.mode)*.5)%1;$('moment').value=100*pose.moment;$('momentout').value=Math.round(100*pose.moment)+'%';ask(2)}
-  else if(asked.level===2)timer=setTimeout(()=>{timer=0;ask(1)},160)
+  dress()
+ }
+ function record(f,{tape,of}){
+  if(!playing||of!==take())return false
+  if(!tape)taking={of,frames:[]}
+  if(taking?.of!==of||taking.frames.length!==tape)return false
+  taking.frames.push(note(f));pose.moment=tape/FRAMES;at()
+  if(tape+1===FRAMES){
+   const {sections,rays,volumes,lengths}=f,made=reel={of,frames:taking.frames,plain:{sections,rays,volumes:[...volumes],lengths:[...lengths]}};taking=null
+   pack(made).then(b=>{tapes.set(of,b);if(tapes.size>8)tapes.delete(tapes.keys().next().value)}).catch(()=>{})   // without it the movement is only taken again
+  }
+  return true
+ }
+ const at=()=>{$('moment').value=100*pose.moment;$('momentout').value=Math.round(100*pose.moment)+'%';$('tapeSay').textContent=taking?'Записую рух: '+taking.frames.length+' з '+FRAMES:''}
+ function roll(){
+  rolling=0;if(!playing||drive||!group.visible)return
+  if(reel?.of!==take()){look();return}
+  const now=performance.now(),dt=Math.min(.1,(now-last)/1000);last=now;pose.moment=(pose.moment+dt*rate(pose.mode)*.5)%1;at()
+  picture(play(reel,pose.moment,shot),{level:2,skin:true});rolling=requestAnimationFrame(roll)
  }
  // What covers the flesh keeps it in: it goes along with the skin above, the less the deeper it lies, and never comes out of it.
  const loose=new Map()
@@ -139,6 +165,12 @@ export function anatomy({scene,changed,named,skin,told,cut,graph,firm}){
   if(drive){
    if(!ties.has(level)){tying=true;body.ask({tie:true,level});return}
    body.ask({pose:stance(drive),tension:drive.tension/100,level});return
+  }
+  if(playing&&state==='ready'&&body.fits()&&clad===(over.wanted?body.made+D.sex:clad)&&holds.known.length){
+   const of=take();if(reel?.of===of){if(!rolling){last=performance.now();rolling=requestAnimationFrame(roll)}return}
+   const kept=tapes.get(of);if(kept){tapes.delete(of);unpack(kept).then(r=>{reel={of,...r};tapes.set(of,kept);look()}).catch(()=>look());return}
+   const next=taking?.of===of?taking.frames.length:0
+   body.ask({skin:true,tape:next,of,pose:stance({...pose,moment:next/FRAMES,weights:heavy}),depth:pose.breath/100,effort:pose.breath/100,tension:pose.tension/100,level:2});return
   }
   // A new body tells once what its sinews are, and how skin, fat and clothes lie on it when it stands.
   if(!holds.known.length){body.ask({sinews:true,level});return}
@@ -192,7 +224,7 @@ export function anatomy({scene,changed,named,skin,told,cut,graph,firm}){
  function bar(){
   for(const [id,,,,unit] of bars){const v=id==='moment'?Math.round(100*pose.moment):pose[id];$(id).value=v;$(id+'out').value=v+unit}
   const still=pose.mode==='idle';$('stance').value=pose.mode;for(const b of $('poseBars').children)b.hidden=b.dataset.for==='moment'?still||!rate(pose.mode):['arm','bend'].includes(b.dataset.for)&&!still
-  $('play').hidden=!rate(pose.mode);$('play').textContent=playing?'Зупинити':'Рух';$('play').classList.toggle('on',playing)
+  if(!playing)$('tapeSay').textContent='';$('play').hidden=!rate(pose.mode);$('play').textContent=playing?'Зупинити':'Рух';$('play').classList.toggle('on',playing)
  }
  $('stance').onchange=()=>{pose.mode=$('stance').value;pose.moment=0;playing=false;bar();look()}
  $('play').onclick=()=>{playing=!playing;last=performance.now();bar();look()}
@@ -236,6 +268,6 @@ export function anatomy({scene,changed,named,skin,told,cut,graph,firm}){
    b.geometry.computeBoundingSphere();return {text:title(boneNames[bone]),at:group.localToWorld(b.geometry.boundingSphere.center.clone().applyMatrix4(b.matrix))}
   },
   /** For the checks. */
-  report:()=>({weighs:heavy?heavy.filter((_,i)=>i%4===0).reduce((a,x)=>a+x,0):0,mode:pose.mode,holds:holds.seen.visible,hiddenHolds:holds.hidden.visible,sinews:holds.known.length,flesh:frame?flesh.geometry.attributes.position.array.reduce((a,x)=>a+Math.abs(x),0)/flesh.geometry.attributes.position.array.length:0,covered:{...over.see},press:over.pressing??0,grip:over.grip,ends:frame&&Array.from(frame.ends),acting:!!drive,shown:group.visible,tied:!!tie,moved:tie?flesh.geometry.attributes.position.array.reduce((m,x,i)=>Math.max(m,Math.abs(x-frame.points[i])),0):0,lit,off:tie?tie.part.reduce((s,x)=>s-60*Math.log(x||1e-9),0)/tie.part.length:0,state,still:!body.busy&&!timer&&!playing,why,muscles:list.length,bones:boneNames.length,muscle:list[muscle]?.name,bone:boneNames[bone],length:frame?.lengths[muscle],volume:frame?.volumes[muscle],level:frame?.sections,visible:owner?.length,points:frame?Array.from(frame.points.subarray(0,3000)):[],place:frame?Array.from(frame.places):[]})
+  report:()=>({tape:{taken:taking?.frames.length??0,ready:reel?.of===take(),rolling:!!rolling,kept:[...tapes.values()].map(b=>b.length)},weighs:heavy?heavy.filter((_,i)=>i%4===0).reduce((a,x)=>a+x,0):0,mode:pose.mode,holds:holds.seen.visible,hiddenHolds:holds.hidden.visible,sinews:holds.known.length,flesh:frame?flesh.geometry.attributes.position.array.reduce((a,x)=>a+Math.abs(x),0)/flesh.geometry.attributes.position.array.length:0,covered:{...over.see},press:over.pressing??0,grip:over.grip,ends:frame&&Array.from(frame.ends),acting:!!drive,shown:group.visible,tied:!!tie,moved:tie?flesh.geometry.attributes.position.array.reduce((m,x,i)=>Math.max(m,Math.abs(x-frame.points[i])),0):0,lit,off:tie?tie.part.reduce((s,x)=>s-60*Math.log(x||1e-9),0)/tie.part.length:0,state,still:!body.busy&&!timer&&!playing,why,muscles:list.length,bones:boneNames.length,muscle:list[muscle]?.name,bone:boneNames[bone],length:frame?.lengths[muscle],volume:frame?.volumes[muscle],level:frame?.sections,visible:owner?.length,points:frame?Array.from(frame.points.subarray(0,3000)):[],place:frame?Array.from(frame.places):[]})
  }
 }

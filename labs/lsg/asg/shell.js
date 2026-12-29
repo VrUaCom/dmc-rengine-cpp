@@ -15,7 +15,7 @@ export function fatColour(mm,firm,to=new T.Color()){
 /** cut: how the clothes are cut, {cloth,bare,around,cutTo} for the points of the scan, graph: their neighbours. */
 export function shell(cut,graph){
  const group=new T.Group(),n=graph.length,see={skin:0,fat:0,cloth:0}
- let weave=null,sides=null,parents=null,fat=null,all=0,push=null,lift=null,plain=null,since=0,held=0,worn=false
+ let weave=null,sides=null,parents=null,fat=null,all=0,push=null,lift=null,worth=null,plain=null,since=0,held=0,worn=false
  // How hard the clothes hold the flesh now: 0..1, a little under 0 while it swings back.
  const grip=()=>{const t=(performance.now()-since)/1000;return worn?1-(1-held)*Math.exp(-t/.12):held*recover(t)}
  const sheet=(order,color,more={},near=4)=>{
@@ -33,6 +33,13 @@ export function shell(cut,graph){
   c.fragmentShader='varying float vEdge;\n'+c.fragmentShader.replace('void main() {','void main() {\nif(vEdge<=0.)discard;')
  }
  const normals=(p,tri)=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(p,3));g.setIndex(tri);g.computeVertexNormals();return g.attributes.normal.array}
+ // Which way a sheet leaves the skin. In a crease the neighbours look against each other, and each point going its own way would tear the sheet:
+ // there they go the way they share, and where they share none they stay.
+ const ways=N=>{let a=N.slice(),b=new Float32Array(a.length);const {first,next}=sides
+  for(let pass=0;pass<6;pass++){for(let i=0;i<all;i++){let x=2*a[3*i],y=2*a[3*i+1],z=2*a[3*i+2];const c=first[i+1]-first[i]+2;for(let e=first[i];e<first[i+1];e++){const j=3*next[e];x+=a[j];y+=a[j+1];z+=a[j+2]}b[3*i]=x/c;b[3*i+1]=y/c;b[3*i+2]=z/c}[a,b]=[b,a]}
+  // On a plain rounding the mean is only a little shorter than 1: that is no crease.
+  for(let i=0;i<a.length;i+=3){const l=Math.hypot(a[i],a[i+1],a[i+2])||1,k=Math.min(1,(l/.85)**2)/l;a[i]*=k;a[i+1]*=k;a[i+2]*=k}
+  return a}
  // Values at the points of the scan, for the ones between them too.
  const spread=v=>{const out=new Float32Array(all);out.set(v);for(let i=n;i<all;i++)out[i]=(out[parents[2*(i-n)]]+out[parents[2*(i-n)+1]])/2;return out}
  function dressed(){const on=see.cloth>0;if(on!==worn){held=Math.max(0,grip());worn=on;since=performance.now()}return on&&push}
@@ -50,7 +57,7 @@ export function shell(cut,graph){
    this.tailor();return lies
   },
   /** The cut has changed: triangles that reach over its edge are cut along it by the shader. */
-  tailor(){if(!weave)return;const e=spread(cut.cloth),idx=[];for(let i=0;i<weave.length;i+=3)if(e[weave[i]]>0||e[weave[i+1]]>0||e[weave[i+2]]>0)idx.push(weave[i],weave[i+1],weave[i+2]);cloth.g.setAttribute('edge',new T.BufferAttribute(e,1));cloth.g.setIndex(new T.BufferAttribute(Uint32Array.from(idx),1))},
+  tailor(){if(!weave)return;const e=worth=spread(cut.cloth),idx=[];for(let i=0;i<weave.length;i+=3)if(e[weave[i]]>0||e[weave[i+1]]>0||e[weave[i+2]]>0)idx.push(weave[i],weave[i+1],weave[i+2]);cloth.g.setAttribute('edge',new T.BufferAttribute(e,1));cloth.g.setIndex(new T.BufferAttribute(Uint32Array.from(idx),1))},
   /** How the clothes lie on the standing body: mm off the skin, below 0 where they press it in. */
   measure(rest){
    // The plain places of the mannequin are found here too, once and on the standing body. In a pose they go with their skin, so a fold stays a fold.
@@ -70,12 +77,21 @@ export function shell(cut,graph){
   get ready(){return !!plain},
   /** points: the skin of the engine in this pose. Returns how the skin lies now and which way it looks there: the flesh has to stay below it. */
   move(points){
-   const p=points.slice(),N=normals(points,new T.BufferAttribute(weave,1)).slice(),on=dressed(),hold=push?grip():0
-   for(let i=0;i<all;i++){const d=plain[i]+hold*push[i];for(let k=0;k<3;k++)p[3*i+k]+=d*N[3*i+k]}
-   const put=(s,way)=>{const to=s.g.attributes.position,q=to.array;for(let i=0;i<all;i++){const d=way(i);for(let k=0;k<3;k++)q[3*i+k]=p[3*i+k]+d*N[3*i+k]}to.needsUpdate=true;s.g.computeVertexNormals()}
+   const p=points.slice(),N=normals(points,new T.BufferAttribute(weave,1)).slice(),on=dressed(),hold=push?grip():0,W=ways(N)
+   // So is the depth: from one side of a crease to the other it goes over in steps.
+   let deep=new Float32Array(all);for(let i=0;i<all;i++)deep[i]=plain[i]+hold*push[i]
+   const {first,next}=sides;for(let pass=0;pass<8;pass++){const was=deep.slice();for(let i=0;i<all;i++){const k=1-Math.hypot(W[3*i],W[3*i+1],W[3*i+2]);if(k<.02)continue;let m=0;for(let e=first[i];e<first[i+1];e++)m+=was[next[e]];deep[i]+=Math.min(1,3*k)*(m/(first[i+1]-first[i])-was[i])}}
+   for(let i=0;i<all;i++){const d=deep[i];for(let k=0;k<3;k++)p[3*i+k]+=d*W[3*i+k]}
+   const put=(s,way,span)=>{const to=s.g.attributes.position,q=to.array;for(let i=0;i<all;i++){const d=way(i);for(let k=0;k<3;k++)q[3*i+k]=p[3*i+k]+d*W[3*i+k]}span?.(q);to.needsUpdate=true;s.g.computeVertexNormals()}
    if(see.skin>0)put(skin,()=>0)
    if(see.fat>0)put(fatty,i=>-under(i))
-   if(on)put(cloth,i=>1.8+lift[i])
+   if(on)put(cloth,i=>1.8+lift[i],q=>{
+    // Cloth does not go down into a crease: there it is a sheet drawn tight between its two sides.
+    let over=new Uint8Array(all);for(let i=0;i<all;i++)over[i]=worth[i]>-5&&Math.hypot(W[3*i],W[3*i+1],W[3*i+2])<.9?1:0
+    for(let ring=0;ring<3;ring++){const was=over.slice();for(let i=0;i<all;i++)if(was[i])for(let e=first[i];e<first[i+1];e++)over[next[e]]=1}
+    const ids=[];over.forEach((o,i)=>{if(o&&worth[i]>-5)ids.push(i)})
+    for(let pass=0;pass<80;pass++){if(pass&1)ids.reverse();for(const i of ids){const c=first[i+1]-first[i];for(let k=0;k<3;k++){let m=0;for(let e=first[i];e<first[i+1];e++)m+=q[3*next[e]+k];q[3*i+k]=m/c}}}
+   })
    return {skin:p,normal:N,from:points}
   },
   /** mm below the skin where fat begins, and what lies under both begins a little deeper. */

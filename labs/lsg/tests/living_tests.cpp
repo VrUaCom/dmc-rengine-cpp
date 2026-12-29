@@ -86,6 +86,40 @@ int main(int argc, char** argv) {
     assert(sum / static_cast<double>(lunge.size()) < 6 && now.muscles.empty() == (level == Level::skinning) && now.bones.size() == body.body().bones.size());
   }
 
+  // Much fat under the skin and a breast that keeps its form: the belly stays round up to the crease between them, and the crease is not torn.
+  if (part(0)) {
+    const auto look = [&](float fat) {
+      auto genome = body.genome();
+      genome.set(GeneId::fat_size, fat);
+      (void)body.change(genome);
+      const auto now = body.frame();
+      const auto at = [&](int v) { const std::size_t i = 3 * static_cast<std::size_t>(v); return Vec{now.skin[i], now.skin[i + 1], now.skin[i + 2]}; };
+      std::map<std::pair<int, int>, Vec> sides;                      // the way each face looks, by its edges
+      int torn = 0;
+      for (std::size_t t = 0; t + 2 < now.triangles.size(); t += 3) {
+        const Vec a = at(now.triangles[t]), b = at(now.triangles[t + 1]), c = at(now.triangles[t + 2]);
+        const Vec u{b.x - a.x, b.y - a.y, b.z - a.z}, w{c.x - a.x, c.y - a.y, c.z - a.z};
+        Vec n{u.y * w.z - u.z * w.y, u.z * w.x - u.x * w.z, u.x * w.y - u.y * w.x};
+        const float l = std::max(1e-6f, std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z)); n = {n.x / l, n.y / l, n.z / l};
+        for (std::size_t k = 0; k < 3; ++k) {
+          const int p = now.triangles[t + k], q = now.triangles[t + (k + 1) % 3];
+          const auto [other, first] = sides.try_emplace({std::min(p, q), std::max(p, q)}, n);
+          const Vec m = at(p);
+          if (!first && other->second.x * n.x + other->second.y * n.y + other->second.z * n.z < .2f && m.y > 1050 && m.y < 1250 && m.z > 0 && std::abs(m.x) < 200) ++torn;
+        }
+      }
+      float high = -1e9f, low = 1e9f;                                // how far the belly stands out, from 20 to 60 mm under the crease
+      for (std::size_t i = 0; i < now.skin.size(); i += 3)
+        if (std::abs(now.skin[i] - 80) < 12 && now.skin[i + 1] > 1090 && now.skin[i + 1] < 1135 && now.skin[i + 2] > 0) { high = std::max(high, now.skin[i + 2]); low = std::min(low, now.skin[i + 2]); }
+      return std::pair{torn, high - low};
+    };
+    const auto usual = look(1), heavy = look(3);
+    std::fprintf(stderr, "crease under the breast: %d edges torn, %d with much fat; the belly under it within %.0f and %.0f mm\n", usual.first, heavy.first, usual.second, heavy.second);
+    assert(usual.first < 10 && heavy.first < 35);
+    assert(heavy.second < usual.second + 8);
+    (void)look(1);
+  }
+
   // Motion: what is soft comes later and comes to rest; a cut leaves nothing behind.
   if (part(1)) {
     body.rest();

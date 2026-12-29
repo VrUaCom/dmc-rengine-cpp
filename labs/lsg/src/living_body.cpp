@@ -4,6 +4,7 @@
 #include <cstring>
 #include <memory>
 #include <numbers>
+#include <queue>
 #include <stdexcept>
 
 namespace rengine::lsg::living {
@@ -1521,6 +1522,24 @@ Skin Solver::bind(std::span<const float> skin, std::span<const int> tri, float r
     }
     out.broad.swap(next);
   }
+  // A breast keeps its form. Beside it the skin gains no fat, and all of it `fade` mm further: the points of the crease stand so close
+  // together that a steeper way would tear it.
+  constexpr float fade = 60;
+  std::vector<float> far(static_cast<std::size_t>(n), fade);
+  using Way = std::pair<float, int>;
+  std::priority_queue<Way, std::vector<Way>, std::greater<>> ways;
+  for (int v = 0; v < n; ++v) if (out.hold[v] < .95f && out.depth[v] > .5f) { far[v] = 0; ways.push({0.f, v}); }
+  while (!ways.empty()) {
+    const auto [so_far, v] = ways.top(); ways.pop();
+    if (so_far > far[v]) continue;
+    for (int e = out.first[v]; e < out.first[v + 1]; ++e) {
+      const int o = out.edges[e];
+      const float x = skin[3 * o] - skin[3 * v], y = skin[3 * o + 1] - skin[3 * v + 1], z = skin[3 * o + 2] - skin[3 * v + 2];
+      if (const float to = so_far + std::sqrt(x * x + y * y + z * z); to < far[o]) { far[o] = to; ways.push({to, o}); }
+    }
+  }
+  out.gain.resize(n);
+  for (int v = 0; v < n; ++v) { const float t = far[v] / fade; out.gain[v] = out.hold[v] * t * t * (3 - 2 * t); }
   attach(out);
   // The way from every vertex to its bone, and the muscles on it.
   constexpr float step = 5, deepest = 80;
@@ -1636,7 +1655,10 @@ void Solver::cover(const Skin& skin, std::span<float> x, std::span<const float> 
     even_out[v] = 24 * std::clamp(fat, 1.f, 2.f);
     const float show = relief[v] = lost * shown * skin.hold[v] * skin.hold[v];   // no ridge where the region ends
     const float loose = 1 + std::max(.5f * std::max(0.f, -tight), 1.2f * skin.calm[v]);
-    layer[v] = fat_layer(skin, v, std::lerp(skin.fat[v], skin.even[v], show), fat);
+    // A breast keeps its form in all this fat, so what lies beside it grows the less, or the crease under it would be torn open.
+    const float own = std::lerp(skin.fat[v], skin.even[v], show);
+    layer[v] = fat_layer(skin, v, own, fat);
+    if (layer[v] > own) layer[v] = std::lerp(own, layer[v], skin.gain[v]);
     fill[v] = skin.fill[v] * loose * std::lerp(1.f, .5f, show);
   }
   // Directions evened out over the neighbours, so that skin in a crease does not cross itself.
