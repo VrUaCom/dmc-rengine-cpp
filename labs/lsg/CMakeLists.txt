@@ -26,7 +26,7 @@ add_library(rengine_lsg_core STATIC
   src/living.cpp
   src/living_body.cpp
   src/skin_contact.cpp
-  src/skin_layers.cpp src/muscle_fascia.cpp src/rib_cage.cpp src/living_deep.cpp src/living_small.cpp src/soft_skeleton.cpp src/bone_shape.cpp src/body_form.cpp src/face_form.cpp src/muscle_root.cpp src/sinew.cpp src/mould.cpp
+  src/skin_layers.cpp src/muscle_fascia.cpp src/rib_cage.cpp src/living_deep.cpp src/living_small.cpp src/soft_skeleton.cpp src/bone_shape.cpp src/body_form.cpp src/face_form.cpp src/muscle_root.cpp src/sinew.cpp src/balance.cpp src/mould.cpp
   src/skin_refine.cpp
   src/living_leg.cpp
   src/living_table.cpp

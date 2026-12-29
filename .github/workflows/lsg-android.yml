@@ -3,9 +3,9 @@ name: LSG Android Prototype
 on:
   push:
     branches: [rengine-living-surface-genome]
-    paths: ['labs/lsg/**', '.github/workflows/lsg-android.yml']
+    paths: ['labs/lsg/**', 'include/dmc_rengine/modviz/**', 'src/modviz/**', '.github/workflows/lsg-android.yml']
   pull_request:
-    paths: ['labs/lsg/**', '.github/workflows/lsg-android.yml']
+    paths: ['labs/lsg/**', 'include/dmc_rengine/modviz/**', 'src/modviz/**', '.github/workflows/lsg-android.yml']
 
 env:
   LSG_BASE_HUMAN_URL: https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/3dobjs/base.obj
@@ -40,7 +40,12 @@ jobs:
       - name: Build LSG core and tools
         run: cmake --build build-lsg --parallel 2
       - name: Test LSG deterministic contract
-        run: ctest --test-dir build-lsg --output-on-failure
+        run: ctest --test-dir build-lsg --output-on-failure --parallel 4
+      - name: Bring the living body into DMC Rengine as a character prototype
+        run: |
+          cmake -S . -B build-living -G Ninja -DCMAKE_BUILD_TYPE=Release -DDMC_RENGINE_LIVING_BODY=ON
+          cmake --build build-living --parallel 4 --target dmc_rengine_living_prototype_tests dmc_rengine_character_prototype_tests
+          ctest --test-dir build-living --output-on-failure -R prototype
       - uses: actions/setup-node@v4
         with:
           node-version: '24'

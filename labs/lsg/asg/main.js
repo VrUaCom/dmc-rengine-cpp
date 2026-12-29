@@ -9,7 +9,8 @@ import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {topology,travel,pathTo,lod,levels,response} from './surface.js'
 import {atlas,muscleGroups} from './atlas.js'
-import {Tissue} from './tissue.js'
+import {Tissue,padFirm,fatFirm} from './tissue.js'
+import {fatColour} from './shell.js'
 import {known,unknown} from './engine-genes.js'
 import {away} from './stance.js'
 import {people} from './people.js'
@@ -20,7 +21,7 @@ import data from './ada.json'
 import {D,defaults,ranges,load,model,warp,scale,reshape,muscleSize} from './dna.js'
 import {chain,chapters,read,write,encode,decode,apply,mutate,isDefault} from './code.js'
 import {helix,colour} from './helix.js'
-import {suitEdge,plainEdge,suitTrunk,suitCut,dress,sew,overlay,mannequin} from './wear.js'
+import {recover,GRIP,suitEdge,plainEdge,suitTrunk,suitCut,dress,sew,overlay,mannequin} from './wear.js'
 const $=s=>document.getElementById(s),host=$('view'),V=(...v)=>new T.Vector3(...v),P=a=>V(...a),pi=Math.PI,rad=pi/180,{sin,cos}=Math
 import {renderer} from './cpu.js'
 const r=renderer()
@@ -97,7 +98,7 @@ function finer({tri,parents}){
  const n=graph.length,m=n+parents.length/2,g=new T.BufferGeometry(),edge=new Float32Array(m),plain=new Float32Array(m),place=new T.BufferAttribute(new Float32Array(3*m),3)
  g.setAttribute('position',place);g.setAttribute('normal',new T.BufferAttribute(new Float32Array(3*m),3));g.setAttribute('suit',new T.BufferAttribute(edge,1));g.setIndex(new T.BufferAttribute(tri,1))
  {const c=new T.Color(0x56b6ba),dye=new Float32Array(3*m);for(let i=0;i<m;i++)c.toArray(dye,3*i);g.setAttribute('color',new T.BufferAttribute(dye,3))}
- const mesh=put(scene,g,suit),rise=new Float32Array(3*(m-n));mesh.frustumCulled=false;mesh.visible=false;let seen=-1
+ const mesh=put(scene,g,suit),rise=new Float32Array(3*(m-n));mesh.frustumCulled=false;mesh.visible=false;let seen=-1,before=null,freed=0
  const each=f=>{for(let i=n;i<m;i++)f(i,parents[2*(i-n)],parents[2*(i-n)+1])}
  const cut=()=>{edge.set(cloth);plain.set(bare);each((i,a,b)=>{edge[i]=(edge[a]+edge[b])/2;plain[i]=(plain[a]+plain[b])/2});g.attributes.suit.needsUpdate=true};cut()
  return {mesh,cut,
@@ -107,7 +108,14 @@ function finer({tri,parents}){
    seen=from.version;const p=place.array,k=scale(),still=suitMode==='on'?edge:plain;p.set(from.array)
    // Cloth, or the plain skin of the mannequin, takes no small forms.
    each((i,a,b)=>{const free=k*(1-Math.min(1,Math.max(0,still[i]/25)));for(let c=0;c<3;c++)p[3*i+c]=(p[3*a+c]+p[3*b+c])/2+free*rise[3*(i-n)+c]})
+   if(before){const t=performance.now()-freed,q=t<GRIP?recover(t/1000):0;if(q&&before.length===p.length)for(let i=0;i<p.length;i++)p[i]+=(before[i]-p[i])*q;else before=null}
    place.needsUpdate=true;g.computeVertexNormals()
+  },
+  /** The clothes come off: what they held springs back and the print fades. */
+  free(){
+   if(!mesh.visible)return
+   before=place.array.slice();freed=performance.now()
+   const go=()=>{if(!before||!mesh.visible)return;seen=-1;render();requestAnimationFrame(go)};requestAnimationFrame(go)
   }}
 }
 function skin(){
@@ -155,7 +163,7 @@ function render(){
  l.hidden=x<0||y<0||x>host.clientWidth||y>host.clientHeight
  l.style.left=Math.max(6,Math.min(host.clientWidth-l.offsetWidth-7,x+23))+'px';l.style.top=Math.max(5,Math.min(host.clientHeight-70,y-16))+'px'
 }
-const inside=anatomy({scene,changed:()=>render(),named:id=>bones[id],skin:clothe,graph,cut:{cloth,bare,around,tri:data.tri,cutTo:()=>cutTo},told(state,words){$('skinSay').textContent=solid?words:''}})
+const inside=anatomy({scene,changed:()=>render(),named:id=>bones[id],skin:clothe,graph,cut:{cloth,bare,around,tri:data.tri,cutTo:()=>cutTo},firm:()=>fatFirm(pads,D),told(state,words){$('skinSay').textContent=solid?words:''}})
 function resize(){
  let w=host.clientWidth,h=host.clientHeight;r.setSize(w,h,false)
  let aspect=w/h,range=Math.max(span,span*(whole()?.71:1.04)/aspect)/2
@@ -337,7 +345,7 @@ function initDNA(){
  $('undo').onclick=()=>{if(past.length<2)return;past.pop();use(past.at(-1));say('')}
  $('copyCode').onclick=async()=>{try{await navigator.clipboard.writeText(code());say('Код скопійовано')}catch{$('code').focus();$('code').select();say('Код виділено, скопіюйте його')}}
  $('useCode').onclick=()=>{const wrong=use($('code').value);$('code').blur();if(wrong)say(wrong,true);else{keep();say('Код застосовано')}}
- for(const b of $('suits').querySelectorAll('button'))b.onclick=()=>{suitMode=b.dataset.suit;try{localStorage.asgSuit=suitMode}catch{}clearShot();runner=null;update();if(walk){paused=false;$('pause').classList.remove('on');run()}}
+ for(const b of $('suits').querySelectorAll('button'))b.onclick=()=>{if(suitMode==='on'&&b.dataset.suit!=='on'&&!walk)fine?.free();suitMode=b.dataset.suit;try{localStorage.asgSuit=suitMode}catch{}clearShot();runner=null;update();if(walk){paused=false;$('pause').classList.remove('on');run()}}
  // A touch on the body turns the strand to the genes of the bones beneath.
  // In the chapters of muscles and fat it is their group that is found, elsewhere the bone.
  touchBody=i=>{
@@ -380,8 +388,8 @@ function ballDesign(i){
 let shake=null,shift=null,wobble=null;const tissue=new Tissue(graph)
 function ensureTissue(){
  const r=ensureRig();if(tissue.of===r)return tissue
- const n=graph.length,pad=new Float32Array(n),firm=new Float32Array(n),fat=new Float32Array(n)
- for(let i=0;i<n;i++){const b=pads.breast[i],g=.45*pads.glute[i];pad[i]=b+g;firm[i]=b+g>.01?(b*D.b_firm+g*D.g_firm)/(b+g)/100:1;fat[i]=Math.max(0,runner.fat[i]-b)}
+ const n=graph.length,pad=new Float32Array(n),firm=padFirm(pads,D),fat=new Float32Array(n)
+ for(let i=0;i<n;i++){const b=pads.breast[i],g=.45*pads.glute[i];pad[i]=b+g;fat[i]=Math.max(0,runner.fat[i]-b)}
  tissue.set({fat,meat:runner.muscle,pad,firm,hold:pads.hold,rest,normals:N,genes:D,tight:D.tight/50,density:density});tissue.of=r;return tissue
 }
 /** The body is jerked aside, up or forward and stands still again: the bones stay in place, the tissue feels it. */
@@ -605,8 +613,8 @@ function drawLayer(){
 }
 function paint(){
  suit.vertexColors=true;suit.color.set(0xffffff);suit.needsUpdate=true
- const g=skinGeometry.attributes.color,c=new T.Color(layer===1?0xe4ba65:0x56b6ba)
- for(let i=0;i<g.count;i++)g.setXYZ(i,c.r,c.g,c.b)
+ const g=skinGeometry.attributes.color,c=new T.Color(0x56b6ba),fat=layer===1?ensureRig().fat:null,hard=fat&&fatFirm(pads,D)
+ for(let i=0;i<g.count;i++){if(fat)fatColour(fat[i],hard[i],c);g.setXYZ(i,c.r,c.g,c.b)}
  baseColors=g.array.slice();g.needsUpdate=true
 }
 function trace(){

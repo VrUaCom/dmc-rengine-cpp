@@ -161,6 +161,7 @@ struct Skin {                                   // links of skin vertices to wha
   std::vector<float> fill;                      // how widely fat rounds the grooves under it at rest
   std::vector<float> even;                      // the same, evened out over the neighbourhood
   std::vector<float> hold;                      // 0 outside the region, 1 inside
+  std::vector<char> blunt;                      // 1 on hands and feet: they press other flesh in, and do not yield themselves
   std::vector<int> first, edges;                // neighbours of each vertex
   std::vector<float> where;                     // vertices x kNear: place along that muscle, 0..1
   std::vector<std::array<std::uint64_t, kMaxMuscles / 64>> kin;  // muscles that lie within reach at rest and may slide under it
@@ -246,7 +247,7 @@ private:
 };
 
 // Skin after Solver::fold(). Muscles then find their place inside it: what a fold takes away flows elsewhere.
-struct Within { const Skin* skin{}; std::span<const float> now{}; };
+struct Within { const Skin* skin{}; std::span<const float> now{}; bool path{}; };   // path: only how the muscles run between the bones
 
 // What moves within the joints, as breathing does: a movement of every bone in the rest pose, and a way for every point of
 // every path. Empty when nothing does.
@@ -314,6 +315,9 @@ public:
   // Skin meets skin in the folds, both sides halfway, and lies flat on the solids; what was pressed
   // out swells around them. Returns how many vertices touched.
   int contact(const Skin&, std::span<float> skin) const;
+  // A bent knee or elbow draws the tendons beside it like the string of a bow, away from the joint. They are harder than the skin over
+  // them: it is lifted, and stands between them like a tent. Before solve(), on the bare paths, and once more after tighten().
+  void string(const Skin&, std::span<float> skin, std::span<const Pose> poses) const;
   float tension_at(const Skin&, int vertex) const noexcept;
 
   const Body& body() const noexcept { return body_; }
@@ -348,7 +352,7 @@ private:
   std::vector<Shape> still_;                     // muscles that never change, such as those of the head, in the frame of their joint
   void ride(std::size_t m, std::span<const Pose> poses, int sections, int rays, Shape& out) const;
   bool still(std::size_t m) const noexcept { return m < still_.size() && !still_[m].sections.empty(); }
-  int close_folds(const Skin&, std::span<float> skin, bool fine, std::vector<char>& touched) const;
+  int close_folds(const Skin&, std::span<float> skin, bool fine, std::vector<char>& touched, std::span<const float> stiff = {}) const;
   void attach(Skin&) const;                      // what the layers of the skin need, once
   void fit(std::span<const float> skin, std::span<const int> triangles);
   int rays_{};

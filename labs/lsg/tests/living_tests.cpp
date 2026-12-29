@@ -62,9 +62,11 @@ int main(int argc, char** argv) {
     joints.pose(poses, x, breath.reach(full.skin, full.index, full.weight), .6f);
     solver.move(breath.at(.6f));
     solver.fold(link, x);
+    solver.solve(poses, Level::full, {}, breath.tension(.6f, 1), {}, {.path = true});
+    solver.string(link, x, poses);
     const auto normals = skin_normals(x, tri);
     solver.solve(poses, Level::full, {}, breath.tension(.6f, 1), {}, {&link, x});
-    solver.cover(link, x, normals); solver.tighten(link, x); solver.contact(link, x); solver.enclose(link, x);
+    solver.cover(link, x, normals); solver.tighten(link, x); solver.string(link, x, poses); solver.contact(link, x); solver.enclose(link, x);
     const auto now = body.frame({.joints = rig, .breath = Breathing{.6f, 1}});
     assert(skin(now) == x);
     assert(now.muscles.size() == body.body().muscles.size() && now.joints.size() == static_cast<std::size_t>(kBodyJoints) && now.bones.size() == body.body().bones.size());

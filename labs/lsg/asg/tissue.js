@@ -4,6 +4,10 @@
 //           thickness: the more fat, the easier it goes sideways.
 //   across: fat hardly changes its volume, so a thin layer is many times stiffer than along; a thick one gives way more.
 const {max,min,sqrt,exp,sin,cos,tanh,PI}=Math
+/** How springy the pad of breast and buttock is at each point against the usual one, 1 where there is none. */
+export const padFirm=(pads,genes)=>Float32Array.from(pads.breast,(b,i)=>{const g=.45*pads.glute[i];return b+g>.01?(b*genes.b_firm+g*genes.g_firm)/(b+g)/100:1})
+/** The same for all the fat, with how soft the genes make it: below 1 it is soft, above 1 it springs back. */
+export const fatFirm=(pads,genes)=>padFirm(pads,genes).map(k=>100*k/genes.p_fat)
 export class Tissue{
  constructor(graph){
   const n=this.n=graph.length;this.first=new Int32Array(n+1);graph.forEach((g,i)=>this.first[i+1]=this.first[i]+g.length);this.near=new Int32Array(this.first[n]);graph.forEach((g,i)=>this.near.set(g,this.first[i]))

@@ -23,8 +23,9 @@ void main(){
 
 // A film is seen through: every other point or so.
 const FILM=FIBRE.replace(/ if\(fine>0\.[^\n]*/,' if(hash(gl_FragCoord.xy)>.8)discard;')
-/** What each kind of sinew looks like when one looks at it: a tendon, one of several muscles, a broad sheet, a ligament, a ring, a web. */
-export const KINDS=[['Сухожилок',0xe6dcc4],['Спільний сухожилок',0xf2c668],['Широкий сухожилок (апоневроз)',0xbfd6e2],['Зв’язка',0xd9cfb4],['Кільце-утримувач',0x9fe3d0],['Фасція між пучками',0xb98a86]]
+/** What each kind of sinew looks like when one looks at it: a tendon, one of several muscles, a broad sheet, a ligament, a ring, a web.
+ *  All that is sinew is blue, fascia is a rosy white. */
+export const KINDS=[['Сухожилок',0x6cc4f7],['Спільний сухожилок',0x2f8fe6],['Широкий сухожилок (апоневроз)',0xb4e2fb],['Зв’язка',0x7fa9c4],['Кільце-утримувач',0x4fd8e2],['Фасція між пучками',0xfbd5dc]]
 export function roots(sinew){
  const make=unseen=>new T.ShaderMaterial({vertexShader:HEAD,fragmentShader:FIBRE,side:T.DoubleSide,uniforms:{sinew:{value:sinew},unseen:{value:unseen?1:0}},
   ...(unseen?{depthFunc:T.GreaterDepth,depthWrite:false}:{polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2})})

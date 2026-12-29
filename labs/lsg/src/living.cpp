@@ -104,11 +104,14 @@ int dress(Solver& solver, const Skin& link, std::span<const Pose> poses, std::ve
   if (moving && how.flow) how.flow->start(x, how.dt);
   solver.make_room(link, x, how.genes);                              // larger muscles need a larger room
   solver.fold(link, x, how.level);                                   // the two walls of a fold meet halfway
+  solver.solve(poses, how.level, how.genes, how.tension, how.solids, {.path = true});
+  solver.string(link, x, poses);                                     // tendons beside a bent joint lift the skin
   if (!how.skin) { solver.solve(poses, how.level, how.genes, how.tension, how.solids, {&link, x}); return 0; }
   const auto normals = skin_normals(x, link.triangles);
   solver.solve(poses, how.level, how.genes, how.tension, how.solids, {&link, x});   // muscles find their place inside
   solver.cover(link, x, normals, how.genes);                         // fat and skin lie on them
   solver.tighten(link, x, how.genes);                                // the skin is drawn, and slides
+  solver.string(link, x, poses);                                     // what was drawn in between is lifted again
   if (moving && how.inertia) {
     const auto before = x;
     how.inertia->step(solver, link, x, how.dt, how.genes);           // what is soft comes later

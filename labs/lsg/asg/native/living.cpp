@@ -2,6 +2,7 @@
 #include "rengine/lsg/bone_shape.hpp"
 #include "rengine/lsg/living.hpp"
 #include "rengine/lsg/sinew.hpp"
+#include "rengine/lsg/balance.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -20,6 +21,7 @@ std::unique_ptr<dna::Genome> genome;
 std::vector<std::uint8_t> bytes;
 std::string text;
 std::vector<float> points, places;
+std::vector<float> heavy;
 Surface surface;
 std::vector<Fibre> roots; std::vector<Vec> ends; Sinews tied; std::vector<Vec> bands; int root_level{-1};    // made for one level of one body
 Frame frame;
@@ -132,6 +134,14 @@ ENTRY(band_points) const float* band_points() {
   for (const auto& r : tied.rings) { const auto p = ring_places(r, frame.muscles, frame.joints, frame.bones, rays); bands.insert(bands.end(), p.begin(), p.end()); }
   return bands.empty() ? nullptr : &bands.data()->x;
 }
+// What moves with each joint of the rig: kg, then its centre in the resting pose; four numbers each.
+ENTRY(weights) const float* weights() {
+  const Frame still = body->frame({.level = Level::coarse});
+  const auto w = weigh(body->solver(), still.skin, still.triangles, 20);
+  heavy.clear();
+  for (std::size_t j = 0; j < w.mass.size(); ++j) heavy.insert(heavy.end(), {w.mass[j], w.centre[j].x, w.centre[j].y, w.centre[j].z});
+  return heavy.data();
+}
 ENTRY(section_count) int section_count() { return sections; }
 ENTRY(ray_count) int ray_count() { return rays; }
 ENTRY(muscle_points) const float* muscle_points() { return points.data(); }
@@ -151,7 +161,9 @@ ENTRY(fat_depth) const float* fat_depth() {
   const Skin& s = body->link(); const float whole = body->genes().fat;
   bands.assign(s.fat.size() / 3 + 1, {});
   float* out = &bands.data()->x;
-  for (std::size_t v = 0; v < s.fat.size(); ++v) out[v] = s.fat[v] > 1e6f ? 1.5f : std::max(.5f, s.fat[v] * std::pow(whole, v < s.depot.size() ? s.depot[v] : 1.f));   // on hands and face the skin is only a film
+  // On hands, feet and face the skin is only a film (hold 0): what is known there is how far the next muscle lies, and that is no fat.
+  for (std::size_t v = 0; v < s.fat.size(); ++v)
+    out[v] = std::max(s.depth[v], s.fat[v] > 1e6f ? 1.5f : std::lerp(1.5f, std::max(.5f, s.fat[v] * std::pow(whole, v < s.depot.size() ? s.depot[v] : 1.f)), std::clamp(s.hold[v], 0.f, 1.f)));   // depth: breast and buttock
   return out;
 }
 ENTRY(fat_numbers) int fat_numbers() { return static_cast<int>(body->link().fat.size()); }

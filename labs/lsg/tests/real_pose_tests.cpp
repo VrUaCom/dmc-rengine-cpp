@@ -33,6 +33,72 @@ int main(int argc, char** argv) {
     assert(held > .82f * target && held < 1.05f * target);
   }
 
+  // Parts of one body meet: the thighs press on the belly, the calves on the thighs, a hand on the hip. The joints alone put
+  // one inside the other; the flesh gives way, and what it holds stays under the skin.
+  for (const auto& [act, meet] : {std::pair<real::Act, int>{{"squat", 30, 10, 8, -25, {112, 10, 105, 22, 0}, {112, 10, 105, 22, 0}, {{.15f, -.35f, .92f}, {.05f, -.1f, 1}}}, 100},
+                                  std::pair<real::Act, int>{{"hands", 0, 0, 0, 0, {0, 2, 2, 0, 0}, {0, 2, 2, 0, 0}, {{.10f, -1, .02f}, {.02f, -1, .12f}}}, 100}}) {
+    const auto inside = [&](const std::vector<float>& x) {           // points of the skin 3 mm or more in another part
+      const Around skin(x, tri);
+      const auto normal = skin_normals(x, tri);
+      int count = 0;
+      for (std::size_t v = 0; v < x.size(); v += 3) {
+        const Vec n{normal[v], normal[v + 1], normal[v + 2]};
+        const auto at = [&](float d) { return skin.count({x[v] + d * n.x, x[v + 1] + d * n.y, x[v + 2] + d * n.z}); };
+        if (living.link().hold[v / 3] > 0 && at(1) >= 1 && at(-3) >= 2) ++count;
+      }
+      return count;
+    };
+    const auto rig = real::stand(act);
+    const auto joints = living.frame({.joints = rig, .level = Level::skinning});
+    const int before = inside({joints.skin.begin(), joints.skin.end()});
+    const auto x = dress(act);
+    const int after = inside(x), out = muscle_outside(body, x, tri);
+    std::printf("%s: %d points in another part, %d after they met, outside the skin %d\n", act.name.c_str(), before, after, out);
+    assert(before > meet && after * 20 < before && out == 0);
+    // And no muscle lies in another one: the points of all muscles, and those 3 mm or more inside a neighbour.
+    for (const Level level : {Level::reduced, Level::full}) {
+      living.frame({.joints = rig, .level = level, .shake = false});
+      int points = 0, deep = 0;
+      for (std::size_t m = 0; m < body.shapes().size(); ++m) {
+        const auto& a = body.shapes()[m];
+        const int rays = body.rays();
+        if (body.body().muscles[m].thin) continue;
+        for (int i = 1; i + 1 < static_cast<int>(a.sections.size()); ++i) for (int j = 0; j < rays; ++j) {
+          const auto& s = a.sections[static_cast<std::size_t>(i)];
+          const float turn = 6.2831853f * static_cast<float>(j) / static_cast<float>(rays), r = a.radius[static_cast<std::size_t>(i * rays + j)];
+          const float x = r * std::cos(turn), y = r * std::sin(turn);
+          const Vec p{s.centre.x + x * s.side.x + y * s.up.x, s.centre.y + x * s.side.y + y * s.up.y, s.centre.z + x * s.side.z + y * s.up.z};
+          ++points;
+          for (std::size_t o = 0; o < body.shapes().size(); ++o) {
+            const auto& b = body.shapes()[o];
+            if (o == m || p.x < b.low.x || p.y < b.low.y || p.z < b.low.z || p.x > b.high.x || p.y > b.high.y || p.z > b.high.z) continue;
+            if (body.muscle_distance(static_cast<int>(o), p) < -3) { ++deep; break; }
+          }
+        }
+      }
+      std::printf("  %d of %d points of the muscles lie in another muscle\n", deep, points);
+      assert(deep * 200 < points);                                     // it was 1 in 30
+    }
+    if (act.name != "squat") continue;
+    // Under the bent knee the tendons are strings between thigh and shin: whole, under the skin all of the way, and the skin close over them.
+    const Around skin(x, tri);
+    for (std::size_t m = 0; m < body.shapes().size(); ++m) {
+      const auto& name = body.body().muscles[m].name;
+      if (!name.starts_with("biceps femoris long") && !name.starts_with("semitendinosus") && !name.starts_with("semimembranosus") && !name.starts_with("gracilis")) continue;
+      const auto& a = body.shapes()[m];
+      const auto rays = static_cast<std::size_t>(body.rays());
+      float thin = 99; int air = 0;
+      for (std::size_t i = a.sections.size() / 2; i + 1 < a.sections.size(); ++i) {
+        const Vec p = a.sections[i].centre, q = a.sections[i + 1].centre;
+        for (const float t : {.25f, .5f, .75f}) air += skin.count({std::lerp(p.x, q.x, t), std::lerp(p.y, q.y, t), std::lerp(p.z, q.z, t)}) < 1;
+        float mean = 0; for (std::size_t j = 0; j < rays; ++j) mean += a.radius[i * rays + j] / static_cast<float>(rays);
+        thin = std::min(thin, mean);
+      }
+      std::printf("  %s: %d places in the air, %.1f mm where it is thinnest\n", name.c_str(), air, static_cast<double>(thin));
+      assert(air == 0 && thin > .5f);
+    }
+  }
+
   // A sit-up: the straight muscle of the belly shortens as one, and its four bellies take the same share of it.
   {
     const real::Act up{"sit-up", -30, 40, 30, 20, {50, 5, 90, 0, 0}, {50, 5, 90, 0, 0}, {{.25f, .25f, .93f}, {-.1f, .3f, .93f}}};

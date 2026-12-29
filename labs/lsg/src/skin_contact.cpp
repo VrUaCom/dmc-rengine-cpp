@@ -186,7 +186,7 @@ int Solver::contact(const Skin& skin, std::span<float> x) const {
   return static_cast<int>(std::count(touched.begin(), touched.end(), 1));
 }
 
-int Solver::close_folds(const Skin& skin, std::span<float> x, bool fine, std::vector<char>& touched) const {
+int Solver::close_folds(const Skin& skin, std::span<float> x, bool fine, std::vector<char>& touched, std::span<const float> stiff) const {
   const int n = static_cast<int>(skin.hold.size());
   // A second call after a change looks only around the folds that the first one found.
   std::vector<char> around;
@@ -201,6 +201,8 @@ int Solver::close_folds(const Skin& skin, std::span<float> x, bool fine, std::ve
   std::vector<int> held;
   for (int v = 0; v < n; ++v) if (skin.hold[z(v)] > 0 && (around.empty() || around[z(v)])) held.push_back(v);
   touched = std::vector<char>(skin.hold.size());
+  std::vector<int> blunt;                         // hands and feet: always as they are, but in the way of others
+  for (int v = 0; v < n; ++v) if (skin.blunt[z(v)]) blunt.push_back(v);
 
   // A crumpled triangle cannot be pushed anywhere sensible: first even out the skin that is squeezed together.
   std::vector<Vec> even(z(n));
@@ -236,6 +238,8 @@ int Solver::close_folds(const Skin& skin, std::span<float> x, bool fine, std::ve
   std::vector<int> active = held;                 // after the first round only what stands near a fold
   std::vector<char> close(z(n));
   const int rounds = fine ? 4 : 2;
+  // stiff: 0..1, how firmly skin lies on bone now. What it meets yields the more, and it the less.
+  const auto firm = [&](int v) { return stiff.empty() ? 0.f : stiff[z(v)]; };
   // The skin moves as a sheet: a push spreads over about 18 mm, and so neighbours move together.
   std::vector<float> pull(skin.edges.size());
   for (const int v : held) {
@@ -248,7 +252,7 @@ int Solver::close_folds(const Skin& skin, std::span<float> x, bool fine, std::ve
   for (int round = 0; round < rounds; ++round) {
     if (active.empty()) break;
     const int chunks = (static_cast<int>(active.size()) + chunk - 1) / chunk;
-    auto normal = skin_normals(x, skin.inner);
+    auto normal = skin_normals(x, skin.triangles);
     // A crease crumples single triangles; the direction of a whole patch is what counts.
     for (int pass = 0; pass < 3; ++pass) {
       auto even = normal;
@@ -259,8 +263,8 @@ int Solver::close_folds(const Skin& skin, std::span<float> x, bool fine, std::ve
       }
       normal.swap(even);
     }
-    grid.resize(active.size());
-    for (std::size_t i = 0; i < active.size(); ++i) grid[i] = {key(at(x, active[i])), active[i]};
+    grid.resize(active.size() + blunt.size());
+    for (std::size_t i = 0; i < grid.size(); ++i) { const int v = i < active.size() ? active[i] : blunt[i - active.size()]; grid[i] = {key(at(x, v)), v}; }
     std::sort(grid.begin(), grid.end());
     start.clear();
     for (std::size_t i = 0; i < grid.size(); ++i) start.try_emplace(grid[i].first, static_cast<int>(i));
@@ -269,7 +273,7 @@ int Solver::close_folds(const Skin& skin, std::span<float> x, bool fine, std::ve
       for (int i = c * chunk; i < std::min<int>((c + 1) * chunk, static_cast<int>(active.size())); ++i) {
         const int v = active[z(i)];
         const Vec p = at(x, v), a = at(normal, v), home = at(skin.rest, v);
-        float best = 1e9f, depth = 0; Vec way{};
+        float best = 1e9f, depth = 0, share = .6f; Vec way{};
         // Look where the other side would be: ahead of the skin is free air, behind it the other body.
         for (int gx = -1; gx <= 1; ++gx) for (int gy = -1; gy <= 1; ++gy) for (int gz = -1; gz <= 1; ++gz) {
           const auto found = start.find(key(p + Vec{cell * static_cast<float>(gx), cell * static_cast<float>(gy), cell * static_cast<float>(gz)}));
@@ -285,10 +289,10 @@ int Solver::close_folds(const Skin& skin, std::span<float> x, bool fine, std::ve
             const Vec then = home - at(skin.rest, u);
             const float far = norm(then);
             if (far < 30 || dot(then, at(skin.normal, u)) < -.35f * far) continue;
-            best = beside - .3f * behind; depth = .5f - behind; way = unit(b - a);
+            best = beside - .3f * behind; depth = .5f - behind; way = unit(b - a); share = skin.blunt[z(u)] ? 1.f : (.6f + .4f * firm(u)) * (1 - firm(v));
           }
         }
-        if (best < 1e8f) { push[z(v)] = way * (.6f * std::min(depth, 20.f)); touched[z(v)] = 1; }
+        if (best < 1e8f) { push[z(v)] = way * (share * std::min(depth, 20.f)); touched[z(v)] = 1; }
       }
     });
     if (round == 0) {
@@ -303,7 +307,7 @@ int Solver::close_folds(const Skin& skin, std::span<float> x, bool fine, std::ve
         next[z(v)] = sum * (1 / weight);
       }
     push.swap(next);
-    for (const int v : held) put(x, v, at(x, v) + push[z(v)]);
+    for (const int v : held) put(x, v, at(x, v) + push[z(v)] * (1 - firm(v)));
   }
 
   relax(fine ? 5 : 3, true);

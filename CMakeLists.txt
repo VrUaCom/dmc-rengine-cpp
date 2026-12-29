@@ -3,6 +3,7 @@ cmake_minimum_required(VERSION 3.25)
 project(DMCRengine VERSION 0.2.0 LANGUAGES CXX)
 
 option(DMC_RENGINE_BUILD_TESTS "Build DMC Rengine tests" ON)
+option(DMC_RENGINE_LIVING_BODY "Build the living body and its way into character prototypes (C++23)" OFF)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -85,6 +86,7 @@ if(BUILD_TESTING AND DMC_RENGINE_BUILD_TESTS)
     add_test(NAME dmc_rengine_core_tests COMMAND dmc_rengine_tests)
 
     set(DMC_RENGINE_SIMPLE_TESTS
+        character_prototype
         raw_deflate
         nbz_zip_source
         nbz_zip_serialization
@@ -441,4 +443,25 @@ if(BUILD_TESTING AND DMC_RENGINE_BUILD_TESTS)
     set_tests_properties(
         dmc_rengine_cli_compare_hits_spatial_usage
         PROPERTIES WILL_FAIL TRUE)
+endif()
+
+# The living body stays a laboratory of its own: the core does not know it, and the bridge knows both.
+if(DMC_RENGINE_LIVING_BODY)
+    foreach(part TESTS VIEWER MESH_TOOL PROFILE_TOOL REPORT_TOOL)
+        set(RENGINE_LSG_BUILD_${part} OFF CACHE BOOL "" FORCE)
+    endforeach()
+    add_subdirectory(labs/lsg)
+    add_library(dmc_rengine_living_body STATIC labs/lsg/bridge/living_prototype.cpp)
+    add_library(DMCRengine::LivingBody ALIAS dmc_rengine_living_body)
+    target_include_directories(dmc_rengine_living_body PUBLIC labs/lsg/bridge)
+    target_link_libraries(dmc_rengine_living_body PUBLIC DMCRengine::Core rengine_lsg_core)
+    target_compile_features(dmc_rengine_living_body PUBLIC cxx_std_23)
+    dmc_rengine_enable_warnings(dmc_rengine_living_body)
+    if(DMC_RENGINE_BUILD_TESTS)
+        set(living ${CMAKE_CURRENT_SOURCE_DIR}/labs/lsg)
+        dmc_rengine_configure_test(dmc_rengine_living_prototype_tests ${living}/bridge/living_prototype_tests.cpp)
+        target_link_libraries(dmc_rengine_living_prototype_tests PRIVATE DMCRengine::LivingBody)
+        add_test(NAME dmc_rengine_living_prototype_tests
+            COMMAND dmc_rengine_living_prototype_tests ${living}/asg/ada.json ${living}/body/ada.bones ${living}/body/ada.weights)
+    endif()
 endif()
