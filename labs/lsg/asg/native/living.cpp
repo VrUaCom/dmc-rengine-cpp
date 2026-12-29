@@ -161,7 +161,9 @@ ENTRY(fat_depth) const float* fat_depth() {
   const Skin& s = body->link(); const float whole = body->genes().fat;
   bands.assign(s.fat.size() / 3 + 1, {});
   float* out = &bands.data()->x;
-  for (std::size_t v = 0; v < s.fat.size(); ++v) out[v] = s.fat[v] > 1e6f ? 1.5f : std::max(.5f, s.fat[v] * std::pow(whole, v < s.depot.size() ? s.depot[v] : 1.f));   // on hands and face the skin is only a film
+  // On hands, feet and face the skin is only a film (hold 0): what is known there is how far the next muscle lies, and that is no fat.
+  for (std::size_t v = 0; v < s.fat.size(); ++v)
+    out[v] = std::max(s.depth[v], s.fat[v] > 1e6f ? 1.5f : std::lerp(1.5f, std::max(.5f, s.fat[v] * std::pow(whole, v < s.depot.size() ? s.depot[v] : 1.f)), std::clamp(s.hold[v], 0.f, 1.f)));   // depth: breast and buttock
   return out;
 }
 ENTRY(fat_numbers) int fat_numbers() { return static_cast<int>(body->link().fat.size()); }

@@ -9,16 +9,16 @@ import {stance,away} from './stance.js'
 import {called,sideOf,zones} from './muscle-names.js'
 import {modes,rate} from './motion.js'
 import {roots,KINDS} from './roots.js'
-import {shell,nearest,tuck} from './shell.js'
+import {shell,nearest,tuck,fatColour} from './shell.js'
 const $=s=>document.getElementById(s),row=(l,v)=>'<div class="row"><span>'+l+'</span><b>'+v+'</b></div>'
 const TONE={quadriceps:0xc9473f,hamstrings:0xb23a3f,'inner thigh':0xd96a4e,glutes:0xc4503c,hip:0xa83b45,calf:0xc84a45,shin:0xd8704f,feet:0xb9473f,belly:0xcf5a47,back:0xbb4040,chest:0xd05244,shoulders:0xc85a3d,arms:0xbd3f43,forearms:0xd4694c,hands:0xc4544a,neck:0xc9604a,head:0xd0705a,throat:0xa8434e,eyes:0xb84c4c,breath:0xb4524f,'pelvic floor':0xa6424c,ligaments:0xd9cfb4}
-const SINEW=new T.Color(0xe6dcc4),HOT=new T.Color(0xffc04a)
+const SINEW=new T.Color(KINDS[0][1]),HOT=new T.Color(0xffc04a)
 
 // The sheets between the ribs, for the skin to lie on: the muscles there are shown themselves.
 const sheet=name=>name.startsWith('intercostals')
 
 /** skin(points,weave): the skin of the present DNA, while worn; told(state,words): how far the engine is. scene: where the body goes. changed(): draw again. named(id): the scanned bone of that name, if any. */
-export function anatomy({scene,changed,named,skin,told,cut,graph}){
+export function anatomy({scene,changed,named,skin,told,cut,graph,firm}){
  const group=new T.Group(),bones=new T.Group();group.add(bones);group.visible=false;scene.add(group)
  const plain=new T.MeshStandardMaterial({color:0xe4ddca,roughness:.5,metalness:.05,side:T.DoubleSide}),hot=new T.MeshStandardMaterial({color:0xffaf47,emissive:0x642608,roughness:.5,side:T.DoubleSide})
  const flesh=new T.Mesh(new T.BufferGeometry(),new T.MeshStandardMaterial({vertexColors:true,roughness:.55,metalness:.03,side:T.DoubleSide}));flesh.frustumCulled=false;group.add(flesh)
@@ -106,7 +106,7 @@ export function anatomy({scene,changed,named,skin,told,cut,graph}){
   if(asked.tie){tying=false;if(drive){dress();ties.set(asked.level,fasten(f));ask(asked.level)}else ask(1);return}
   if(asked.weights){heavy=f;weighed=asked.of;ask(asked.level);return}
   if(asked.sinews){holds.know(f);if(frame){weave();dye()}ask(asked.level);return}
-  if(asked.cover){covers=f;const {press}=over.body(weaving,f.fat,f.skin);clad=body.made+D.sex;$('coverSay').textContent=over.see.cloth?'Одяг втискає тіло до '+Math.round(press)+' мм':'';over.pressing=press;ask(1);return}
+  if(asked.cover){covers=f;const {press}=over.body(weaving,f.fat,f.skin,firm());clad=body.made+D.sex;$('coverSay').textContent=over.see.cloth?'Одяг втискає тіло до '+Math.round(press)+' мм':'';over.pressing=press;ask(1);return}
   if(asked.skin&&f.skin.length&&over.ready)press(f);else loose.clear()
   const fresh=!frame||frame.sections!==f.sections||frame.rays!==f.rays||frame.points.length!==f.points.length;frame=f
   if(fresh){flesh.geometry.dispose();flesh.geometry=new T.BufferGeometry()}
@@ -149,7 +149,7 @@ export function anatomy({scene,changed,named,skin,told,cut,graph}){
  const look=()=>ask(playing&&!drive?2:1),drag=()=>ask(2)
  function dress(){
   const k=scale();group.scale.setScalar(k);group.position.y=-(Number.isFinite(floor)?floor:0)*k;group.position.z=-away()*k
-  flesh.visible=layers.muscles;bones.visible=layers.bones;holds.seen.visible=layers.holds;holds.hidden.visible=layers.holds&&layers.hidden;holds.rings.visible=layers.holds;holds.webs.visible=layers.webs&&layers.muscles;over.dress();for(const m of bones.children)m.material=m.userData.bone===bone?hot:plain
+  flesh.visible=layers.muscles;bones.visible=layers.bones;holds.seen.visible=layers.holds;holds.hidden.visible=layers.holds&&layers.hidden;holds.rings.visible=layers.holds;holds.webs.visible=layers.webs&&layers.muscles;over.dress();$('tones').children[0].hidden=!over.see.fat;$('tones').children[1].hidden=!layers.holds&&!layers.webs;for(const m of bones.children)m.material=m.userData.bone===bone?hot:plain
   for(const b of $('layers').children)b.classList.toggle('on',layers[b.dataset.layer]);$('only').classList.toggle('on',only);$('only').disabled=muscle<0
   changed()
  }
@@ -177,6 +177,11 @@ export function anatomy({scene,changed,named,skin,told,cut,graph}){
   const box=document.createElement('div');box.innerHTML='<div class="row">'+name+'<output id="see-'+id+'out">0%</output></div><input type="range" aria-label="'+name+': непрозорість" id="see-'+id+'" min="0" max="100" value="0">';$('covers').append(box)
   $('see-'+id).oninput=()=>{const was=over.see[id],now=$('see-'+id).value/100;over.see[id]=now;$('see-'+id+'out').value=Math.round(100*now)+'%';$('coverSay').textContent=over.see.cloth&&over.pressing?'Одяг втискає тіло до '+Math.round(over.pressing)+' мм':'';dress();if((was>0)!==(now>0)){look();if(id==='cloth')raf||=requestAnimationFrame(settle)}}
  }
+ // What the colours say.
+ const hue=(mm,k)=>'#'+fatColour(mm,k).getHexString(),scaleOf=(name,from,to,colours)=>'<div class="tones" role="img" aria-label="'+name+': '+from+' … '+to+'"><small>'+name+'</small><i style="background:linear-gradient(90deg,'+colours.join()+')"></i><small>'+from+'</small><small>'+to+'</small></div>'
+ const key=document.createElement('div');key.id='tones';$('covers').after(key)
+ key.innerHTML='<div data-of="fat">'+scaleOf('Товщина жиру','0 мм','40 мм',[0,5,10,20,30,40].map(mm=>hue(mm,1)))+scaleOf('Пружність жиру','м’який','пружний',[.55,.75,1,1.5,2,2.5].map(k=>hue(40,k)))+'</div>'+
+  '<div data-of="holds" class="dots">'+KINDS.map(([name,c],i)=>'<span><b style="background:#'+c.toString(16).padStart(6,'0')+'"></b>'+(i===5?'Фасція':name)+'</span>').join('')+'</div>'
  // The pose.
  for(const [id,[title]] of Object.entries(modes))$('stance').add(new Option(id==='idle'?'Поза скана':title,id))
  const bars=[['moment','Момент руху',0,100,'%'],['arm','Руки вбік',0,100,'°'],['bend','Згин ліктів',0,135,'°'],['breath','Вдих',0,100,'%'],['tension','Напруга м’язів',0,100,'%']]

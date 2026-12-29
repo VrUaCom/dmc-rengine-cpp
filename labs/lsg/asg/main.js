@@ -9,7 +9,8 @@ import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {topology,travel,pathTo,lod,levels,response} from './surface.js'
 import {atlas,muscleGroups} from './atlas.js'
-import {Tissue} from './tissue.js'
+import {Tissue,padFirm,fatFirm} from './tissue.js'
+import {fatColour} from './shell.js'
 import {known,unknown} from './engine-genes.js'
 import {away} from './stance.js'
 import {people} from './people.js'
@@ -162,7 +163,7 @@ function render(){
  l.hidden=x<0||y<0||x>host.clientWidth||y>host.clientHeight
  l.style.left=Math.max(6,Math.min(host.clientWidth-l.offsetWidth-7,x+23))+'px';l.style.top=Math.max(5,Math.min(host.clientHeight-70,y-16))+'px'
 }
-const inside=anatomy({scene,changed:()=>render(),named:id=>bones[id],skin:clothe,graph,cut:{cloth,bare,around,tri:data.tri,cutTo:()=>cutTo},told(state,words){$('skinSay').textContent=solid?words:''}})
+const inside=anatomy({scene,changed:()=>render(),named:id=>bones[id],skin:clothe,graph,cut:{cloth,bare,around,tri:data.tri,cutTo:()=>cutTo},firm:()=>fatFirm(pads,D),told(state,words){$('skinSay').textContent=solid?words:''}})
 function resize(){
  let w=host.clientWidth,h=host.clientHeight;r.setSize(w,h,false)
  let aspect=w/h,range=Math.max(span,span*(whole()?.71:1.04)/aspect)/2
@@ -387,8 +388,8 @@ function ballDesign(i){
 let shake=null,shift=null,wobble=null;const tissue=new Tissue(graph)
 function ensureTissue(){
  const r=ensureRig();if(tissue.of===r)return tissue
- const n=graph.length,pad=new Float32Array(n),firm=new Float32Array(n),fat=new Float32Array(n)
- for(let i=0;i<n;i++){const b=pads.breast[i],g=.45*pads.glute[i];pad[i]=b+g;firm[i]=b+g>.01?(b*D.b_firm+g*D.g_firm)/(b+g)/100:1;fat[i]=Math.max(0,runner.fat[i]-b)}
+ const n=graph.length,pad=new Float32Array(n),firm=padFirm(pads,D),fat=new Float32Array(n)
+ for(let i=0;i<n;i++){const b=pads.breast[i],g=.45*pads.glute[i];pad[i]=b+g;fat[i]=Math.max(0,runner.fat[i]-b)}
  tissue.set({fat,meat:runner.muscle,pad,firm,hold:pads.hold,rest,normals:N,genes:D,tight:D.tight/50,density:density});tissue.of=r;return tissue
 }
 /** The body is jerked aside, up or forward and stands still again: the bones stay in place, the tissue feels it. */
@@ -612,8 +613,8 @@ function drawLayer(){
 }
 function paint(){
  suit.vertexColors=true;suit.color.set(0xffffff);suit.needsUpdate=true
- const g=skinGeometry.attributes.color,c=new T.Color(layer===1?0xe4ba65:0x56b6ba)
- for(let i=0;i<g.count;i++)g.setXYZ(i,c.r,c.g,c.b)
+ const g=skinGeometry.attributes.color,c=new T.Color(0x56b6ba),fat=layer===1?ensureRig().fat:null,hard=fat&&fatFirm(pads,D)
+ for(let i=0;i<g.count;i++){if(fat)fatColour(fat[i],hard[i],c);g.setXYZ(i,c.r,c.g,c.b)}
  baseColors=g.array.slice();g.needsUpdate=true
 }
 function trace(){

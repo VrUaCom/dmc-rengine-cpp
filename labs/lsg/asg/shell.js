@@ -3,6 +3,15 @@
 import * as T from 'three'
 import {dress,mannequin,recover,GRIP} from './wear.js'
 
+/** Fat tells two things by its colour: how thick it is by how strong the colour is, and how springy it is by its tone, from the yellow
+ *  of soft fat to the red orange of firm fat. mm of fat; firm: 1 as usual, .4 soft, 2.5 firm. */
+const PALE=new T.Color(0xf4eee4),TONES=[0xffd400,0xffa51f,0xff7433].map(c=>new T.Color(c))
+export function fatColour(mm,firm,to=new T.Color()){
+ const t=Math.min(1,Math.max(0,.4+.45*Math.log2(firm)))*2,k=Math.min(1,Math.floor(t))
+ to.copy(TONES[k]).lerp(TONES[k+1],t-k)
+ return to.lerp(PALE,Math.exp(-mm/12))
+}
+
 /** cut: how the clothes are cut, {cloth,bare,around,cutTo} for the points of the scan, graph: their neighbours. */
 export function shell(cut,graph){
  const group=new T.Group(),n=graph.length,see={skin:0,fat:0,cloth:0}
@@ -31,11 +40,11 @@ export function shell(cut,graph){
  return {
   group,see,
   get wanted(){return see.skin>0||see.fat>0||see.cloth>0},
-  /** Another body. tri, parents: of its skin; depth: mm of fat; rest: its skin standing at ease. */
-  body(threads,depth,rest){
+  /** Another body. tri, parents: of its skin; depth: mm of fat; firm: how springy it is at the points of the scan; rest: its skin standing at ease. */
+  body(threads,depth,rest,firm){
    ({tri:weave,parents}=threads);all=n+parents.length/2;sides=edges(weave,all);fat=depth.length===all?depth:spread(depth.subarray(0,n));const lies=this.measure(rest)
-   const c=new T.Color(),lean=new T.Color(0xe9c08a),rich=new T.Color(0xffe08a),dye=new Float32Array(3*all)
-   for(let i=0;i<all;i++){c.copy(lean).lerp(rich,Math.min(1,fat[i]/28)).toArray(dye,3*i)}
+   const c=new T.Color(),hard=spread(firm),dye=new Float32Array(3*all)
+   for(let i=0;i<all;i++)fatColour(fat[i],hard[i],c).toArray(dye,3*i)
    for(const s of [fatty,skin,cloth]){s.g.deleteAttribute('position');s.g.setAttribute('position',new T.BufferAttribute(new Float32Array(3*all),3));s.g.setIndex(new T.BufferAttribute(weave,1))}
    fatty.g.setAttribute('color',new T.BufferAttribute(dye,3))
    this.tailor();return lies
