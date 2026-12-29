@@ -1,0 +1,81 @@
+{
+  "generator_revision": 3,
+  "flags": 0,
+  "geometry": {
+    "height": -900,
+    "shoulder_width": -5200,
+    "pelvis_width": 11800,
+    "chest_volume": 2300,
+    "waist": -1800,
+    "limb_length": 500,
+    "muscle": 900,
+    "body_fat": 4300,
+    "neck": -800,
+    "head_scale": -500,
+    "jaw": 0,
+    "facial_softness": 0
+  },
+  "face": {
+    "skull_width": -3000,
+    "skull_height": 4000,
+    "face_length": 2500,
+    "forehead_height": 1500,
+    "brow_depth": 1500,
+    "eye_spacing": -1000,
+    "eye_size": 4500,
+    "eye_tilt": 5000,
+    "nose_length": 1500,
+    "nose_width": -5500,
+    "nose_projection": 2500,
+    "cheekbone_width": 5000,
+    "cheek_fullness": 2000,
+    "jaw_width": -5000,
+    "chin_width": -3000,
+    "chin_projection": 2500,
+    "mouth_width": 2500,
+    "upper_lip_fullness": 6000,
+    "lower_lip_fullness": 7500,
+    "lip_projection": 2500
+  },
+  "skin": {
+    "melanin": 100,
+    "haemoglobin": 124,
+    "carotene": 74,
+    "oiliness": 90,
+    "hydration": 156,
+    "roughness_bias": 146,
+    "pore_density": 130,
+    "pore_scale": 90,
+    "pore_depth": 68,
+    "follicle_density": 96,
+    "freckle_density": 52,
+    "age_profile": 44
+  },
+  "eyes": {
+    "iris_r": 82,
+    "iris_g": 92,
+    "iris_b": 70,
+    "iris2_r": 38,
+    "iris2_g": 52,
+    "iris2_b": 40,
+    "pupil_bias": 124,
+    "sclera_tint": 118,
+    "vascularity": 48,
+    "reserved": 0
+  },
+  "micro": {
+    "meso_strength": 134,
+    "micro_strength": 150,
+    "wrinkle_bias": 38,
+    "reserved": 0
+  },
+  "physiology": {
+    "resting_pulse": 64,
+    "perfusion": 122,
+    "sweat_bias": 22,
+    "temperature_bias": 128
+  },
+  "identity_seed": "0xADA220260926",
+  "surface_seed": "0xA5DAFACE2401",
+  "eye_seed": "0xE1EADA260926"
+}
