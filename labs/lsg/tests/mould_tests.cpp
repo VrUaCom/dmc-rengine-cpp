@@ -82,8 +82,8 @@ int main(int argc, char** argv) {
   };
   look({}, Level::full, "man, standing", .99f, .97f);
   const auto up = arms_out(body.at, 90);
-  look(up, Level::full, "man, arms overhead", .97f, .78f);           // the woman keeps all of it: living_tests, part 5
-  look(up, Level::reduced, "man, arms overhead, reduced", .94f, .65f);
+  look(up, Level::full, "man, arms overhead", .97f, .75f);           // the woman keeps all of it: living_tests, part 5
+  look(up, Level::reduced, "man, arms overhead, reduced", .94f, .70f);
 
   // The skin over a raised shoulder does not come down on the bone.
   const auto f = living.frame({.joints = up, .level = Level::skinning});

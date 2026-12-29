@@ -1,6 +1,7 @@
 import {D} from './dna.js'
 import {B} from './shape.js'
 import {muscleGroups} from './atlas.js'
+import {face,value} from './face.js'
 // The genes of the page in the words of the engine. Values outside of what the engine can do are held at its limits.
 const bone=(group,axis)=>(B.groups[group]?.[axis]??100)/100,part=(x,y=100)=>x/y
 export function wanted(names){
@@ -14,6 +15,7 @@ export function wanted(names){
   'buttock.depth':part(D.g_depth),'buttock.width':part(D.g_width),'buttock.gap':D.g_gap,'buttock.lift':D.g_lift,'buttock.hold':D.g_hold,'buttock.out':D.g_out,'buttock.top':part(D.g_top),'buttock.sag':part(D.g_sag),'buttock.firmness':part(D.g_firm),
   'fat.softness':part(D.p_fat),'fat.sideways':part(D.p_side),'muscle.stiffness':part(D.p_muscle),'skin.stiffness':part(D.p_skin),damping:part(D.p_damp)}
  for(const [id] of muscleGroups){const g=id.replace('_',' ');out[g+'.muscle']=part(D['m_'+id]);out[g+'.fat']=part(D['f_'+id])}
+ for(const g of face)if(D[g.id])out[g.gene]=value(g,D[g.id])
  if(D.sex==='male')for(const name in out)if(name.startsWith('breast.'))delete out[name]
  return Object.entries(out).map(([name,v])=>{const g=names[name];if(!g)throw Error('no gene '+name);return [g.id,Math.min(g.high,Math.max(g.low,v))]})
 }

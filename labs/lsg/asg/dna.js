@@ -2,6 +2,7 @@ import male from './male.json'
 import ada from './ada.json'
 import {muscleGroups} from './atlas.js'
 import {busted,forms,formGenes,walled} from './form.js'
+import {faceGenes,faceMap} from './face.js'
 export const ranges=[
  ['height','Зріст',145,210,171,' см'],
  ['pelvis','Ширина таза',80,125,100,'%'],
@@ -18,7 +19,7 @@ export const ranges=[
  ['muscle','М’язистість',45,185,100,'%','muscles'],
  ['tone','Рельєф м’язів',0,100,50,'%','muscles'],
  ...muscleGroups.map(([id,name])=>['m_'+id,name+' · об’єм',50,180,100,'%','muscles']),
- ...formGenes]
+ ...formGenes,...faceGenes]
 export const defaults=Object.fromEntries(ranges.map(([k,,, ,v])=>[k,v]))
 export const D={...defaults,sex:'ada'}
 export function load(o){
@@ -122,9 +123,15 @@ function normalsOf(p,tri){
  for(let i=0;i<N.length;i+=3){const l=Math.hypot(N[i],N[i+1],N[i+2])||1;for(let k=0;k<3;k++)N[i+k]/=l}
  return N
 }
+/** The skin with the face of the DNA. */
+function faced(v){
+ const move=faceMap(D);if(!move)return v
+ const out=Float32Array.from(v);for(let i=0;i<v.length;i+=3)if(v[i+1]>1460&&Math.abs(v[i])<130){const p=move([v[i],v[i+1],v[i+2]]);out[i]=p[0];out[i+1]=p[1];out[i+2]=p[2]}
+ return out
+}
 /** layerDepth: mm of skin and fat over the muscle, without the breast. In the result the breast is apart; `lift` is how far it holds the skin off the wall of the chest. */
 export function reshape(bind,normals,atlas,layerDepth){
- const {v:src,tri}=model(),female=D.sex!=='male',{aim,breast}=busted(D,src,ada.v,atlas.graph,female,tri),anew=aim.some((x,i)=>x!==src[i])
+ const {v:src,tri}=model(),female=D.sex!=='male',{aim:chest,breast}=busted(D,src,ada.v,atlas.graph,female,tri),aim=faced(chest),anew=aim.some((x,i)=>x!==src[i])
  if(anew)normals=normalsOf(aim,tri)
  const gains=new Float32Array(src.length/3),size=muscleSize(atlas),fats=fatUnder(atlas),soft=new Float32Array(src.length/3),hold=new Float32Array(src.length/3)
  // A muscle of twice the volume is as long as before, so it is thicker by the root of two.

@@ -1,5 +1,6 @@
 #pragma once
 #include "rengine/lsg/body_form.hpp"
+#include "rengine/lsg/face_form.hpp"
 #include "rengine/lsg/joint_skin.hpp"
 #include "rengine/lsg/living_body.hpp"
 
@@ -17,6 +18,7 @@ struct BoneGene {
   float length{1};                              // of the whole bone; the ends keep their shape, the shaft gives the length
   float shaft{1};                               // how thick the shaft is
   float knee{1};                                // how wide the lower end is, on the thigh bone
+  bool operator==(const BoneGene&) const = default;
 };
 
 class LongBone {
@@ -100,6 +102,7 @@ struct Limbs {
   TrunkGenes trunk{};
   float inner{0};                               // fat around the bowels, 0 to 1: it pushes the wall of the belly out from inside
   Form form{};                                  // breast, buttock and the hold of the chest muscle
+  FaceGenes face{};
 };
 class Figure {
 public:
@@ -108,6 +111,8 @@ public:
   // index, weight: four per vertex, as for whole_body_skin().
   std::vector<float> skin(std::span<const float> rest, std::span<const std::uint8_t> index, std::span<const float> weight) const;
   void repose(std::vector<Pose>& poses) const;  // the output of whole_body_poses()
+  // The muscles of a packed body whose limbs are those of `was`, for this figure, which has another face and nothing else.
+  void other_face(std::vector<Packed>& packed, const Limbs& was) const;
   Places places() const noexcept;               // for whole_body_skin(), together with the usual skin
 
 private:
@@ -115,7 +120,9 @@ private:
   Trunk trunk_;
   float inner_{};
   Form form_;
+  Face face_;
   Vec bulge(Vec rest) const;                    // way of a point of the wall of the belly, by the fat behind it
+  std::array<bool, 4> same_{};                  // pieces with their usual bones
   std::vector<Segment> part_;                   // shank, thigh, forearm, upper arm: the far one first
 };
 

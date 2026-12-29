@@ -59,6 +59,8 @@ ENTRY(change) int change(int quick) {
     if (side == dna::Side::left || g.paired) to.set(g.id, genome->get(g.id, side), g.paired ? side : dna::Side::both);
   return static_cast<int>(body->change(to));
 }
+// Whether change(0) is a matter of a moment.
+ENTRY(swift) int swift() { return body->swift(*genome); }
 ENTRY(differs) int differs() { return !(body->genome() == *genome); }
 
 // Muscles, a line each: name, group, volume in mm3, 1 for a ligament, the bones of both ends. Then the bones: name and joint.
@@ -111,6 +113,7 @@ ENTRY(bone_places) const float* bone_places() { return places.data(); }
 ENTRY(bone_count) int bone_count() { return static_cast<int>(frame.bones.size()); }
 ENTRY(skin_points) const float* skin_points() { return frame.skin.data(); }
 ENTRY(skin_numbers) int skin_numbers() { return static_cast<int>(frame.skin.size()); }
+ENTRY(rest_skin) const float* rest_skin() { return body->skin().data(); }       // the points of the scan come first
 ENTRY(meat) const float* meat() { return body->link().meat.data(); }           // mm of muscle under each vertex of the skin
 ENTRY(muscle_length) float muscle_length(int m) { return frame.muscles[static_cast<std::size_t>(m)].length; }
 ENTRY(muscle_volume) float muscle_volume(int m) { return frame.muscles[static_cast<std::size_t>(m)].volume; }

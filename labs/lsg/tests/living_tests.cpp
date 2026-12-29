@@ -42,7 +42,8 @@ int main(int argc, char** argv) {
   }
 
   const auto stock = std::make_shared<const Stock>(good);
-  const auto& tri = stock->scan().triangles;
+  const Scan& full = stock->scan();                                 // with the finer triangles
+  const auto& tri = full.triangles;
   const dna::Genome usual(dna::human());
   auto body = grow(stock, usual);
   assert(refused([&] { (void)grow(nullptr, usual); }) && body.change(usual) == Change::none);
@@ -51,14 +52,14 @@ int main(int argc, char** argv) {
   // frame() is the layers in their order: the same numbers as by hand.
   if (part(0)) {
     Solver solver(stock->usual());
-    solver.pack(std::vector<Pose>(kBodyJoints), good.skin, tri, good.fat);
-    const auto link = solver.bind(good.skin, tri);
-    auto joints = whole_body_skin(good.skin, tri, good.index, good.weight);
+    solver.pack(std::vector<Pose>(kBodyJoints), full.skin, tri, full.fat);
+    const auto link = solver.bind(full.skin, tri);
+    auto joints = whole_body_skin(full.skin, tri, full.index, full.weight);
     whole_body_flesh(joints, solver.body());
     const Breath breath(solver.body());
     const auto poses = whole_body_poses(rig);
-    std::vector<float> x(good.skin.size());
-    joints.pose(poses, x, breath.reach(good.skin, good.index, good.weight), .6f);
+    std::vector<float> x(full.skin.size());
+    joints.pose(poses, x, breath.reach(full.skin, full.index, full.weight), .6f);
     solver.move(breath.at(.6f));
     solver.fold(link, x);
     const auto normals = skin_normals(x, tri);
@@ -101,11 +102,27 @@ int main(int argc, char** argv) {
     const auto coarse = skin(body.frame({.level = Level::coarse}));
     (void)body.frame({.level = Level::coarse, .dt = 1 / 30.f});
     const auto shaken = skin(body.frame({.level = Level::coarse, .dt = 1 / 30.f}));
-    int off = 0;                                                     // weight draws some points of the lips, and nothing else
+    int off = 0;                                                     // weight draws some points of the lips and of the deep folds, and nothing else
     for (std::size_t i = 0; i < shaken.size(); ++i) off += std::abs(shaken[i] - coarse[i]) > .5f;
     std::printf("standing in motion: %.1f mm at most, %d numbers over half a mm\n", static_cast<double>(furthest(shaken, coarse)), off);
-    assert(off < 30 && furthest(shaken, coarse) < 4);
+    assert(off < 60 && furthest(shaken, coarse) < 2);            // more points than before the finer triangles, and none of them far
     assert(most > last + 3);
+
+    // Another face is packed in a moment: the muscles of the head go with it, the body below stays, and the old face comes back.
+    const auto before = skin(body.frame());
+    dna::Genome face = usual;
+    face.set(GeneId::jaw_width, 9); face.set(GeneId::nose_depth, 5); face.set(GeneId::face_length, 8); face.set(GeneId::skull_width, 1.06f); face.set(GeneId::lip_upper, 3);
+    assert(body.swift(face) && body.change(face) == Change::pack);
+    const auto f = body.frame();
+    float head = 0, below = 0;
+    for (std::size_t i = 0; i < before.size(); ++i) { const float d = std::abs(f.skin[i] - before[i]); (before[i / 3 * 3 + 1] > 1480 ? head : below) = std::max(before[i / 3 * 3 + 1] > 1480 ? head : below, d); }
+    float got = 0, target = 0;
+    for (const auto& m : f.muscles) { got += std::min(m.volume, m.target); target += m.target; }
+    std::printf("another face: the head moves %.1f mm, the body %.2f, %.1f %% of the muscle\n", static_cast<double>(head), static_cast<double>(below), 100 * static_cast<double>(got / target));
+    assert(head > 6 && below < 1.5f && got > .98f * target && muscle_outside(body.solver(), skin(f), tri) == 0);
+    face.set(GeneId::neck_length, 1.05f);
+    assert(!body.swift(face));
+    assert(body.change(usual) == Change::pack && furthest(skin(body.frame()), before) < .2f);
   }
 
   // Another motion than of this body is refused.

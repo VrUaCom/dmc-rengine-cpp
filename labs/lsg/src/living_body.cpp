@@ -248,7 +248,7 @@ void Solver::solve(std::span<const Pose> poses, Level level, Genes genes, std::s
     shape.rest_length = rest.length;
     shape.sections.resize(d.sections);
     // Tendons hardly change their length; the belly takes nearly all of it and so slides past its neighbours.
-    const float head = muscle.tendon_start, tail = muscle.tendon_end, meat = 1 - head - tail, whole = shape.length / shape.rest_length;
+    const float head = std::max(0.f, muscle.tendon_start), tail = std::max(0.f, muscle.tendon_end), meat = 1 - head - tail, whole = shape.length / shape.rest_length;
     const float belly_part = std::clamp((whole - (head + tail)) / meat, std::min(.6f, whole), std::max(1.45f, whole));
     const float cord = head + tail > 1e-4f ? (whole - meat * belly_part) / (head + tail) : 1.f;
     std::array<float, 24> way{}, stretch{};                          // place along the path, and length here over length at rest
@@ -1369,7 +1369,7 @@ Skin Solver::bind(std::span<const float> skin, std::span<const int> tri, float r
   Skin out;
   const int n = static_cast<int>(skin.size() / 3), muscles = static_cast<int>(shapes_.size());
   out.near.assign(static_cast<std::size_t>(n * Skin::kNear), -1);
-  out.where.assign(static_cast<std::size_t>(n * Skin::kNear), 0); out.meat.resize(n); out.sheet.resize(n); out.calm.resize(n); out.cleft.resize(n); out.kin.resize(n); out.depth.resize(n); out.speed.assign(n, 1);
+  out.where.assign(static_cast<std::size_t>(n * Skin::kNear), 0); out.meat.resize(n); out.sheet.resize(n); out.calm.resize(n); out.wide.assign(n, 0); out.cleft.resize(n); out.kin.resize(n); out.depth.resize(n); out.speed.assign(n, 1);
   out.rest.assign(skin.begin(), skin.end()); out.triangles.assign(tri.begin(), tri.end()); out.normal = skin_normals(skin, tri);
   out.fat.resize(n); out.fill.resize(n); out.hold.resize(n); out.first.assign(n + 1, 0);
   for (int v = 0; v < n; ++v) {
@@ -1417,6 +1417,9 @@ Skin Solver::bind(std::span<const float> skin, std::span<const int> tri, float r
     }
     out.sheet[v] = sheet;
     out.fill[v] = std::clamp(.4f * best, 2.f, 12.f) * (1 + .25f * (sheet - kFilm));
+    // The bundles of one wide muscle lie in one sheath, which spans them. Heads and digitations stay apart.
+    const auto sheet_of = [&](std::size_t k) { return k < d.size() && d[k].second < muscles ? body_.muscles[d[k].second].fan : 0; };
+    if (const int one = sheet_of(0); one && !body_.muscles[d[0].second].heads && sheet_of(1) == one) out.wide[v] = 1;
     out.fat[v] = under(out, v, p, out.fill[v], fresh);
     if (out.calm[v] > 0) {
       // Skin that faces other skin across a narrow gap, as between the buttocks.
@@ -1455,6 +1458,15 @@ Skin Solver::bind(std::span<const float> skin, std::span<const int> tri, float r
   for (auto& h : out.hold) h = h > .97f ? 1.f : std::clamp(1.25f * h - .2125f, 0.f, 1.f);
   for (std::size_t t = 0; t + 2 < tri.size(); t += 3)
     if (out.hold[tri[t]] > 0 || out.hold[tri[t + 1]] > 0 || out.hold[tri[t + 2]] > 0) out.inner.insert(out.inner.end(), {tri[t], tri[t + 1], tri[t + 2]});
+  for (int pass = 0; pass < 8; ++pass) {
+    const auto was = out.wide;
+    for (int v = 0; v < n; ++v) if (const int from = out.first[v], to = out.first[v + 1]; from < to) {
+      float sum = 0;
+      for (int e = from; e < to; ++e) sum += was[out.edges[e]];
+      out.wide[v] = .5f * was[v] + .5f * sum / f(to - from);
+    }
+  }
+  for (int v = 0; v < n; ++v) out.wide[v] *= (1 - out.calm[v]) * (1 - out.cleft[v]);   // not across a fold
   out.even = out.fat;
   std::vector<float> next = out.even;
   for (int pass = 0; pass < 12; ++pass) {
@@ -1593,7 +1605,7 @@ void Solver::cover(const Skin& skin, std::span<float> x, std::span<const float> 
       sum = sum + at(normals, skin.edges[e]);
       const float length = norm(at(x, skin.edges[e]) - base[v]);
       room[e] = .6f * length;
-      const float spread = 5 + 1.2f * std::min(layer[v], 24.f) * (1 - .7f * relief[v]);
+      const float spread = 5 + 12 * skin.wide[v] + 1.2f * std::min(layer[v], 24.f) * (1 - .7f * relief[v]);
       pull[e] = std::min(30.f, spread * spread / std::max(length * length, 4.f)) / f(skin.first[v + 1] - skin.first[v]);
     }
     way[v] = sum * (1 / std::max(norm(sum), 1e-6f));

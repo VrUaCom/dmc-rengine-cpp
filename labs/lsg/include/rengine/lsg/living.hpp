@@ -39,7 +39,9 @@ public:
   std::uint32_t mark() const noexcept { return mark_; }  // 0, or that of the mould: a saved body wakes only on its own stock
 
 private:
-  Scan scan_;
+  Scan scan_;                                   // with more triangles where the forms are fine: the points of the scan come first
+  Refined finer_;
+  std::vector<int> faces_;                      // the triangles of the scan itself
   Body usual_;
   const dna::Species* species_;
   std::uint32_t mark_{};
@@ -76,6 +78,8 @@ public:
   Frame frame(const Motion& motion = {});       // throws std::invalid_argument when the motion is of another body
   // Another genome for the same body. Only genes of the cost `pack` take long. When it throws, the body is as before.
   Change change(const dna::Genome& genome);
+  // Whether a change to this genome touches no bone below the head: then it is packed in a moment, the muscles going with the face.
+  bool swift(const dna::Genome& genome) const;
   void rest() noexcept;                         // forgets the frames before, as after a cut or a teleport
   void run_on(Solver::Each each);               // the job system of an engine
 

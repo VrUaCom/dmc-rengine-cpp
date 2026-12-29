@@ -20,7 +20,7 @@ enum class Unit : std::uint8_t { ratio, share, millimetre, degree };     // of t
 enum class Cost : std::uint8_t { frame, pack };                  // seen in the next frame, or the body has to be packed again
 // The numbers are part of the numbers of genes: never change one, never use one again.
 enum class Region : std::uint8_t {
-  whole = 0, thigh = 1, shank = 2, upper_arm = 3, forearm = 4, loin = 5, chest = 6, neck = 7, pelvis = 8,
+  whole = 0, thigh = 1, shank = 2, upper_arm = 3, forearm = 4, loin = 5, chest = 6, neck = 7, pelvis = 8, face = 9,
   arms = 32, back, belly, breath, calf, breast, eyes, feet, forearms, glutes, hamstrings, hands, head, hip, inner_thigh, ligaments,
   nape, pelvic_floor, quadriceps, shin, shoulders, throat       // the groups of muscles
 };
@@ -33,7 +33,10 @@ enum class GeneId : std::uint16_t {
   pec_gap = 24, pec_low = 25, pec_high = 26, pec_arm = 27, breast_size = 30, breast_depth = 31, breast_width = 32,
   breast_gap = 33, breast_lift = 34, breast_out = 35, breast_tilt = 36, breast_top = 37, breast_sag = 38, buttock_depth = 41,
   buttock_width = 42, buttock_gap = 43, buttock_lift = 44, buttock_out = 45, buttock_top = 47, buttock_sag = 48, buttock_hold = 49,
-  give_fat = 50, give_side = 51, give_muscle = 52, give_skin = 53, give_damping = 54, firm_breast = 55, firm_buttock = 56
+  give_fat = 50, give_side = 51, give_muscle = 52, give_skin = 53, give_damping = 54, firm_breast = 55, firm_buttock = 56,
+  skull_width = 60, skull_height = 61, skull_depth = 62, face_length = 63, forehead_depth = 64, brow_depth = 65, eye_gap = 66, eye_size = 67, eye_tilt = 68,
+  cheekbone_width = 69, cheek_fullness = 70, jaw_width = 71, chin_width = 72, chin_depth = 73, nose_length = 74, nose_width = 75, nose_depth = 76, nose_bridge = 77,
+  mouth_width = 78, lip_upper = 79, lip_lower = 80, lip_depth = 81, ear_size = 82, ear_out = 83
   // 100 + region: the muscles of a group. 200 + region: the fat over it. From 1000: single muscles, see src/muscle_genes.inc.
 };
 constexpr GeneId muscles_of(Region group) noexcept { return static_cast<GeneId>(100 + static_cast<int>(group)); }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {load} from './check-load.mjs'
 const {chain,encode,decode,apply,mutate,read,write,opposite,bases,D,B,set,skeleton,gene,limits,restore,load:accepts}=await load("export * from './code.js';export * from './dna.js';export {B,set,gene,limits,restore} from './shape.js';export * from './bones.js'")
 const names=[...new Set(skeleton({sex:'ada',warp:p=>p,scale:1,thick:1}).map(gene))]
-assert(names.length<256&&chain.length===107&&chain.every(g=>g.max-g.min<256&&Number.isInteger(g.min)))
+assert(names.length<256&&chain.length===131&&chain.every(g=>g.max-g.min<256&&Number.isInteger(g.min)))
 let seed=7;const random=()=>(seed=(seed*16807)%2147483647)/2147483647
 const state=()=>JSON.stringify([D,Object.entries(B.groups).sort(),Object.entries(B.bones).sort()]),plain=encode(names),usual=state()
 for(let turn=0;turn<300;turn++){

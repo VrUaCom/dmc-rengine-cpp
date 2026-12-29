@@ -386,7 +386,12 @@ void Solver::enclose(const Skin& skin, std::span<float> x, Flow* flow) {
           const Vec a = at(x, t[0]), b = at(x, t[1]), c = at(x, t[2]);
           const auto w = nearest(p, a, b, c);
           const Vec d = p - (a * w[0] + b * w[1] + c * w[2]);
-          if (const float q = dot(d, d); q < close - 1e-4f) { close = q; way = unit(cross(b - a, c - a)); out = dot(p - a, way); corner = t; }
+          // At an edge or a corner all triangles are as near; the one that faces the point says on which side it is.
+          if (const float q = dot(d, d); q < close + 1e-2f) {
+            const Vec face = unit(cross(b - a, c - a)); const float off = dot(p - a, face);
+            if (q < close - 1e-2f || std::abs(off) > std::abs(out)) { way = face; out = off; corner = t; }
+            close = std::min(close, q);
+          }
         }
         const float miss = out + std::clamp(.6f * skin.studs[s].deep, .4f, 1.5f);
         if (corner) hits[s] = {{corner[0], corner[1], corner[2]}, way, miss};

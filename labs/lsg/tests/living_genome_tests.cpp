@@ -88,8 +88,8 @@ int main(int argc, char** argv) {
     return Genome::read(s);
   };
   assert(written({1, 1}).genome && written({2, 1}).fault == Fault::format && written({1, 9}).fault == Fault::species);
-  const auto unknown = written({1, 1, 60 << 2 & 127 | 128, 60 >> 5, 200, 1});
-  assert(unknown.fault == Fault::gene && unknown.gene == 60);
+  const auto unknown = written({1, 1, 90 << 2 & 127 | 128, 90 >> 5, 200, 1});
+  assert(unknown.fault == Fault::gene && unknown.gene == 90);
   assert(written({1, 1, 1 << 2 | 1, 200, 3}).fault == Fault::side && written({1, 1, 1 << 2, 0}).fault == Fault::range);
   assert(written({1, 1, 1 << 2, 144, 3}).fault == Fault::form);     // thigh.length 1: normal, so it may not be there
   assert(written({1, 1, 1 << 2}).fault == Fault::length && written({1, 1, 255, 255, 255, 255, 255, 1}).fault == Fault::length);

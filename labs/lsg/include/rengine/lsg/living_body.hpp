@@ -57,6 +57,7 @@ struct Muscle {
   float tendon_start, tendon_end;               // share of the length without a belly
   const char* group{""};                        // muscles that one gene can change together
   int fan{0};                                   // neighbours in the table with the same number (not 0) are one wide sheet
+  bool heads{false};                            // of such a sheet: its parts show under the skin, as the heads of the deltoid
   bool thin{false};                             // see Bone::thin
   bool inner{false};                            // inside the chest, as the diaphragm: the wall of the ribs does not push it out
   bool rides{false};                            // so small that it only follows its two bones, and never pushes back
@@ -111,6 +112,7 @@ struct Places {
   Vec hip{103, 907, -92}, knee{145, 511, -59}, shoulder{164, 1390, -88}, elbow{332, 1206, -85};
   Vec collar{16, 1402, -34}, tip{164, 1432, -92};  // the two ends of the collar bone
   Vec corner{112, 1250, -150}, chest{0, 1250, -62};  // the lower corner of the blade, and the axis of the chest behind it
+  Vec eye{31, 1634, 32}, nose{0, 1599, 54}, mouth{0, 1569, 46}, chin{0, 1536, 34};  // on the skin: the middle of the lids, the tip, the line of the lips, the front of the chin
 };
 struct Body { std::vector<Bone> bones; std::vector<Muscle> muscles; std::vector<Fine> fine; std::vector<Hinge> hinges; std::vector<Soft> soft; std::vector<Calm> calm;
   std::vector<Depot> depots;
@@ -162,6 +164,7 @@ struct Skin {                                   // links of skin vertices to wha
   std::vector<int> first, edges;                // neighbours of each vertex
   std::vector<float> where;                     // vertices x kNear: place along that muscle, 0..1
   std::vector<std::array<std::uint64_t, kMaxMuscles / 64>> kin;  // muscles that lie within reach at rest and may slide under it
+  std::vector<float> wide;                      // 1 over the bundles of one wide muscle: its sheath spans them
   std::vector<float> calm;                      // 1 where no relief may show
   std::vector<float> cleft;                     // 1 where skin faces skin across a narrow gap
   std::vector<float> sheet;                     // thickness of the deep fascia here, mm

@@ -305,11 +305,12 @@ Places Figure::places() const noexcept {
   return now;
 }
 
-Figure::Figure(const Body& usual, Limbs limbs) : usual_{&usual}, trunk_{limbs.trunk, usual.at}, inner_{std::clamp(limbs.inner, 0.f, 1.f)}, form_{limbs.form} {
+Figure::Figure(const Body& usual, Limbs limbs) : usual_{&usual}, trunk_{limbs.trunk, usual.at}, inner_{std::clamp(limbs.inner, 0.f, 1.f)}, form_{limbs.form}, face_{limbs.face, usual.at} {
   const std::array<BoneGene, 4> gene{limbs.shank, limbs.thigh, limbs.fore, limbs.upper};
   for (std::size_t i = 0; i < kPieces.size(); ++i) {
     BoneGene g = gene[i];
     if (i != 1) g.knee = 1;
+    same_[i] = g == BoneGene{};
     part_.emplace_back(need_bone(usual.bones, left(kPieces[i].main)), kPieces[i].beside == Part::none ? nullptr : &need_bone(usual.bones, left(kPieces[i].beside)), g);
   }
 }
@@ -338,6 +339,7 @@ Body Figure::body() const {
   };
   // A free place, such as a depot of fat, belongs to the piece it lies on.
   const auto place = [&](Vec p) {
+    p = face_.skin(p);
     const bool right = p.x < 0;
     if (right) p = flip(p);
     const auto near = [&](std::size_t i) { const auto at = part_[i].main().place(p); return at.along > 0 && at.along < 1.8f && at.away < 110; };
@@ -352,13 +354,19 @@ Body Figure::body() const {
     if (left_of(b.joint) != b.joint) continue;                     // twins are copied below
     bool made = false;
     for (std::size_t i = 0; i < kPieces.size(); ++i)
-      if (b.role.part == kPieces[i].main || b.role.part == kPieces[i].beside) {
+      if (!same_[i] && (b.role.part == kPieces[i].main || b.role.part == kPieces[i].beside)) {
         b = part_[i].changed(b); made = true;
         // The piece above moves the whole bone.
         for (std::size_t k = 0; k < kPieces.size(); ++k) if (belongs(k, b.joint) == 2) b.middle = b.middle + part_[k].shift();
         if (!trunk_.usual()) b.middle = b.middle + trunk_.shift(goes(b.joint) == Goes::arm ? usual_->at.shoulder : usual_->at.hip);
       }
     if (!made && !trunk_.usual() && goes(b.joint) == Goes::with) { b = remade(b, trunk_); made = true; }
+    if (!made && !face_.usual() && b.joint == kHead) {
+      const Bone usual = b;
+      b = remade(usual, [&](Vec p) { return face_.bone(p); }, [&](Vec p) { return face_.undo(p, false); });
+      if (!trunk_.usual()) b.middle = moved(kHead, b.middle);
+      made = true;
+    }
     if (!made) b.middle = moved(b.joint, b.middle);
   }
   for (auto& b : body.bones) {
@@ -373,6 +381,7 @@ Body Figure::body() const {
     const float before = way(m);
     for (auto& p : m.path) {
       if (p.joint == 0 || (p.joint >= kSpine && p.joint < kHead)) p.rest = p.rest + bulge(p.rest);
+      if (p.joint == kHead) p.rest = &p == &m.path.front() || &p == &m.path.back() ? face_.bone(p.rest) : face_.skin(p.rest);
       p.rest = moved(p.joint, p.rest);
     }
     if (norm(m.dome) > 0) m.dome = moved(kChest, m.dome);
@@ -386,6 +395,22 @@ Body Figure::body() const {
   for (auto& d : body.depots) d.centre = place(d.centre);
   for (auto& s : body.sheets) { s.from = place(s.from); s.to = place(s.to); }
   return body;
+}
+
+void Figure::other_face(std::vector<Packed>& packed, const Limbs& was) const {
+  const Face before(was.face, usual_->at);
+  const Vec up = trunk_.usual() ? Vec{} : trunk_.shift({0, 1600, -80});     // as carried() has it
+  const auto length = [](const Packed& m) { float sum = 0; for (std::size_t i = 1; i < m.path.size(); ++i) sum += norm(m.path[i] - m.path[i - 1]); return sum; };
+  for (std::size_t m = 0; m < packed.size(); ++m) {
+    auto& path = packed[m].path;
+    const float long_before = length(packed[m]);
+    for (std::size_t k = 0; k < path.size(); ++k) if (usual_->muscles[m].path[k].joint == kHead) {
+      const bool soft = k > 0 && k + 1 < path.size();
+      const Vec p = before.undo(path[k] - up, soft);
+      path[k] = up + (soft ? face_.skin(p) : face_.bone(p));
+    }
+    packed[m].length *= length(packed[m]) / std::max(long_before, 1.f);
+  }
 }
 
 // Between pelvis and ribs, most in front, none where the skin or a muscle lies on bone.
@@ -411,6 +436,7 @@ std::vector<float> Figure::skin(std::span<const float> rest, std::span<const std
       for (std::size_t k = 4 * v; k < 4 * v + 4; ++k) if (index[k] != 0 && index[k] != 1 && index[k] != 6 && !(index[k] >= kSpine && index[k] < kHead)) arm += weight[k];
       p = p + form_way(form_, p) * (1 - std::min(1.f, arm));
     }
+    p = face_.skin(p);
     if (inner_ > 0) {
       float trunk = 0;
       for (std::size_t k = 4 * v; k < 4 * v + 4; ++k) if (index[k] == 0 || (index[k] >= kSpine && index[k] < kHead)) trunk += weight[k];

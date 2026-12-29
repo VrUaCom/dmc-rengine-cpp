@@ -65,7 +65,7 @@ void hold_chest(Body& body, const ChestHold& gene) {
       if (i + 1 == m.path.size()) { p.x += side * arm * dx; p.y += arm * dy; p.z += arm * dz; continue; }
       const float was = cover(p);
       p.x += side * gene.gap * inner;
-      p.y += inner * (upper ? .5f * gene.high : lower ? -gene.low : 0.f);
+      p.y += inner * (upper ? .5f * gene.high : lower ? -gene.low * (name.contains("lower 3") ? 1.f : name.contains("lower 2") ? .8f : .5f) : name.contains("middle 3") ? -.25f * gene.low : 0.f);
       // As high over the bones as before.
       for (int k = 0; k < 12; ++k) { const float off = was - cover(p); if (std::abs(off) < .05f) break; p.z += std::clamp(off, -4.f, 4.f); }
     }

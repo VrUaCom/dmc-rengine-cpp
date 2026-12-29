@@ -36,8 +36,10 @@ export async function start({wasm,bones,weights,scan,mould,other}){
   plan(list){call('usual');for(const [id,value] of list)if(!call('gene',id,value))throw Error('no gene '+id)},
   geneNames(){return Object.fromEntries(line('gene_names').trim().split('\n').map(l=>{const [id,name,low,high]=l.split('|');return [name,{id:+id,low:+low,high:+high}]}))},
   meat(){return floats('meat',scan.v.length/3)},
+  rest(){return floats('rest_skin',scan.v.length)},
   /** genes: [number, value] each. Returns whether the body still has to be packed for the rest of them. */
   genes(list){call('usual');for(const [id,value] of list)if(!call('gene',id,value))throw Error('no gene '+id);call('change',1);return !!call('differs')},
+  swift(){return !!call('swift')},
   pack(){return call('change',0)},
   names(){
    const [a,c]=line('names').split('\n\n')

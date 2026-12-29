@@ -77,7 +77,31 @@ std::vector<Row> make_rows() {
     {{GeneId::give_skin, "skin.stiffness", skin, Region::whole, Trait::firmness, ratio, frame, false}, {.3f, 2.5f, 1}},
     {{GeneId::give_damping, "damping", fat, Region::whole, Trait::firmness, ratio, frame, false}, {.4f, 2.5f, 1}},
     {{GeneId::firm_breast, "breast.firmness", fat, Region::chest, Trait::firmness, ratio, frame, false}, {.4f, 2.5f, 1}},
-    {{GeneId::firm_buttock, "buttock.firmness", fat, Region::pelvis, Trait::firmness, ratio, frame, false}, {.4f, 2.5f, 1}}};
+    {{GeneId::firm_buttock, "buttock.firmness", fat, Region::pelvis, Trait::firmness, ratio, frame, false}, {.4f, 2.5f, 1}},
+    {{GeneId::skull_width, "skull.width", bone, Region::face, Trait::width, ratio, pack, false}, {.88f, 1.12f, 1}},
+    {{GeneId::skull_height, "skull.height", bone, Region::face, Trait::length, ratio, pack, false}, {.85f, 1.15f, 1}},
+    {{GeneId::skull_depth, "skull.depth", bone, Region::face, Trait::depth, ratio, pack, false}, {.85f, 1.15f, 1}},
+    {{GeneId::face_length, "face.length", bone, Region::face, Trait::length, millimetre, pack, false}, {-10, 12, 0}},
+    {{GeneId::forehead_depth, "forehead.depth", bone, Region::face, Trait::depth, millimetre, pack, false}, {-6, 6, 0}},
+    {{GeneId::brow_depth, "brow.depth", bone, Region::face, Trait::depth, millimetre, pack, false}, {-4, 6, 0}},
+    {{GeneId::eye_gap, "eye.gap", bone, Region::face, Trait::place, millimetre, pack, false}, {-4, 5, 0}},
+    {{GeneId::eye_size, "eye.size", skin, Region::face, Trait::size, ratio, pack, false}, {.85f, 1.2f, 1}},
+    {{GeneId::eye_tilt, "eye.tilt", skin, Region::face, Trait::aim, degree, pack, false}, {-8, 10, 0}},
+    {{GeneId::cheekbone_width, "cheekbone.width", bone, Region::face, Trait::width, millimetre, pack, false}, {-6, 8, 0}},
+    {{GeneId::cheek_fullness, "cheek.fullness", fat, Region::face, Trait::size, millimetre, pack, false}, {-6, 9, 0}},
+    {{GeneId::jaw_width, "jaw.width", bone, Region::face, Trait::width, millimetre, pack, false}, {-9, 11, 0}},
+    {{GeneId::chin_width, "chin.width", bone, Region::face, Trait::width, ratio, pack, false}, {.75f, 1.35f, 1}},
+    {{GeneId::chin_depth, "chin.depth", bone, Region::face, Trait::depth, millimetre, pack, false}, {-7, 9, 0}},
+    {{GeneId::nose_length, "nose.length", skin, Region::face, Trait::length, millimetre, pack, false}, {-5, 7, 0}},
+    {{GeneId::nose_width, "nose.width", skin, Region::face, Trait::width, ratio, pack, false}, {.75f, 1.4f, 1}},
+    {{GeneId::nose_depth, "nose.depth", skin, Region::face, Trait::depth, millimetre, pack, false}, {-6, 8, 0}},
+    {{GeneId::nose_bridge, "nose.bridge", bone, Region::face, Trait::shape, millimetre, pack, false}, {-3, 4, 0}},
+    {{GeneId::mouth_width, "mouth.width", skin, Region::face, Trait::width, ratio, pack, false}, {.8f, 1.25f, 1}},
+    {{GeneId::lip_upper, "lip.upper", skin, Region::face, Trait::size, millimetre, pack, false}, {-2, 4, 0}},
+    {{GeneId::lip_lower, "lip.lower", skin, Region::face, Trait::size, millimetre, pack, false}, {-2, 4, 0}},
+    {{GeneId::lip_depth, "lip.depth", skin, Region::face, Trait::depth, millimetre, pack, false}, {-3, 5, 0}},
+    {{GeneId::ear_size, "ear.size", skin, Region::face, Trait::size, ratio, pack, false}, {.8f, 1.25f, 1}},
+    {{GeneId::ear_out, "ear.out", skin, Region::face, Trait::place, millimetre, pack, false}, {-4, 9, 0}}};
   for (const auto& g : kGroups) rows.push_back({{muscles_of(g.region), g.muscles, muscle, g.region, size, ratio, frame, true}, kMuscle});
   for (const auto& g : kGroups) rows.push_back({{fat_over(g.region), g.fat, fat, g.region, size, ratio, frame, true}, kFat});
 #define MUSCLE(id, group, name) rows.push_back({{static_cast<GeneId>(id), name, muscle, Region::group, size, ratio, frame, true}, kMuscle});
@@ -216,7 +240,11 @@ Expressed express(const Genome& genome, const living::Body& body) {
                {get(forearm_length), get(forearm_shaft), 1}, {get(loin_length), get(chest_length), get(neck_length), get(chest_width), get(chest_depth), get(pelvis_width)}, get(fat_inner),
                {{get(breast_size), get(breast_depth), get(breast_width), get(breast_gap), get(breast_lift), get(breast_out), get(breast_tilt), get(breast_top), get(breast_sag), 0},
                 {1, get(buttock_depth), get(buttock_width), get(buttock_gap), get(buttock_lift), get(buttock_out), 0, get(buttock_top), get(buttock_sag), get(buttock_hold)},
-                {get(pec_gap), get(pec_low), get(pec_high), get(pec_arm)}}};
+                {get(pec_gap), get(pec_low), get(pec_high), get(pec_arm)}},
+               {.skull_wide = get(skull_width), .skull_high = get(skull_height), .skull_deep = get(skull_depth), .length = get(face_length), .forehead = get(forehead_depth), .brow = get(brow_depth),
+                .eye_gap = get(eye_gap), .cheekbone = get(cheekbone_width), .jaw = get(jaw_width), .chin_wide = get(chin_width), .chin_deep = get(chin_depth), .bridge = get(nose_bridge),
+                .eye_size = get(eye_size), .eye_tilt = get(eye_tilt), .nose_length = get(nose_length), .nose_wide = get(nose_width), .nose_deep = get(nose_depth), .cheek = get(cheek_fullness),
+                .mouth_wide = get(mouth_width), .lip_upper = get(lip_upper), .lip_lower = get(lip_lower), .lips = get(lip_depth), .ear_size = get(ear_size), .ear_out = get(ear_out)}};
   out.tissue = {get(give_fat), get(give_side), get(give_muscle), get(give_skin), get(give_damping), get(firm_breast), get(firm_buttock)};
   out.breath = {get(breath_chest), get(breath_belly)};
   out.muscle = get(muscle_size); out.fat = get(fat_size); out.definition = get(definition); out.bone = get(bone_size); out.tight = get(skin_tension);

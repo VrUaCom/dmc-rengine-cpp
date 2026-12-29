@@ -47,7 +47,10 @@ export function living(scan,man,{say,body,show}){
   try{
    const left=await engine.call('genes',list);if(made!==key)return
    if(!left){say('ready');return}
-   say('pack');const mine=packer=one()
+   say('pack')
+   if(await engine.call('swift')){if(made!==key)return;await engine.call('pack');await anew();say('ready');return}
+   if(made!==key)return
+   const mine=packer=one()
    await mine.call('plan',list);const saved=await mine.call('grow');mine.end();if(packer!==mine)return
    packer=null;await engine.call('wake',saved);await engine.call('genes',list);await anew();say('ready')
   }catch(e){if(made===key)words(e)}

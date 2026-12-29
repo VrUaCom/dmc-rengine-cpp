@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <stdexcept>
+#include <utility>
 #include <string>
 
 namespace rengine::lsg::living {
@@ -68,11 +69,30 @@ Scan read_scan(std::string_view body, std::span<const std::uint8_t> bones, std::
 Stock::Stock(Scan scan, const dna::Species& species) : scan_(std::move(scan)), species_(&species) {
   check(scan_);
   usual_ = whole_body(scan_.bones);
+  finer_ = refine(scan_.skin, scan_.triangles, usual_.fine);
+  auto normals = skin_normals(scan_.skin, scan_.triangles);
+  finer_.apply(scan_.skin, normals);
+  faces_ = std::exchange(scan_.triangles, finer_.triangles);
+  // A new point hangs on the joints of both ends of its edge, on the four that matter most.
+  for (const auto& [a, b] : finer_.parents) {
+    std::vector<std::pair<float, std::uint8_t>> hangs;
+    for (const int from : {a, b}) for (std::size_t k = 4 * static_cast<std::size_t>(from), end = k + 4; k < end; ++k) {
+      const auto same = std::ranges::find(hangs, scan_.index[k], &std::pair<float, std::uint8_t>::second);
+      if (same != hangs.end()) same->first += scan_.weight[k]; else hangs.emplace_back(scan_.weight[k], scan_.index[k]);
+    }
+    std::ranges::stable_sort(hangs, std::greater{}, &std::pair<float, std::uint8_t>::first);
+    hangs.resize(4);
+    const float sum = hangs[0].first + hangs[1].first + hangs[2].first + hangs[3].first;
+    for (const auto& [share, joint] : hangs) { scan_.index.push_back(joint); scan_.weight.push_back(share / sum); }
+  }
 }
 Stock::Stock(const Stock& from, const Mould& mould, std::string_view body, float fat) : species_(from.species_), mark_(mould.mark()) {
   if (from.mark_) throw std::invalid_argument("stock: a mould is made for the scan itself");
   scan_ = {{}, numbers<float>(body, "v"), from.scan_.triangles, from.scan_.index, from.scan_.weight, fat};
-  if (scan_.skin.size() != from.scan_.skin.size()) refuse("the two bodies have other skins");
+  if (scan_.skin.size() != 3 * static_cast<std::size_t>(from.finer_.base)) refuse("the two bodies have other skins");
+  finer_ = from.finer_; faces_ = from.faces_;
+  auto normals = skin_normals(scan_.skin, faces_);
+  finer_.apply(scan_.skin, normals);
   for (std::size_t i = 2; i < scan_.skin.size(); i += 3) scan_.skin[i] += mould.away();
   check(scan_);
   usual_ = moulded(from.usual_, mould, from.scan_.skin, scan_.skin);
@@ -224,6 +244,13 @@ Living grow(std::shared_ptr<const Stock> stock, const dna::Genome& genome, Solve
   return Living(std::unique_ptr<Living::Self>(new Living::Self{std::move(stock), genome, std::move(expressed), std::move(grown), std::move(each), std::move(breath), std::move(reach), {}, {}, {}, {}, {}}));
 }
 
+bool Living::swift(const dna::Genome& genome) const {
+  const auto same = [](const dna::Genome& a, const dna::Genome& b) {
+    return std::ranges::all_of(a.loci(), [&](const dna::Locus& l) { return !Self::packs(l) || dna::find(l.gene)->region == dna::Region::face || std::ranges::find(b.loci(), l) != b.loci().end(); });
+  };
+  return same(genome, self_->genome) && same(self_->genome, genome);
+}
+
 Change Living::change(const dna::Genome& genome) {
   Self& s = *self_;
   if (genome.species().id != s.stock->species().id) throw std::invalid_argument("change: the genome is of another species");
@@ -237,7 +264,11 @@ Change Living::change(const dna::Genome& genome) {
   differs(genome, s.genome); differs(s.genome, genome);
   auto expressed = dna::express(genome, s.stock->usual());
   std::unique_ptr<Self::Grown> grown;
-  if (pack) grown = Self::make(*s.stock, genome, expressed.limbs, s.each);
+  if (pack) {
+    std::vector<Packed> packed;
+    if (swift(genome)) { packed = s.grown->solver.packed(); Figure(s.stock->usual(), expressed.limbs).other_face(packed, s.expressed.limbs); }
+    grown = Self::make(*s.stock, genome, expressed.limbs, s.each, packed);
+  }
   std::optional<Breath> lungs;
   std::vector<Vec> reach;
   if (pack || breath) {

@@ -4,6 +4,7 @@ import {fileURLToPath} from 'node:url'
 import assert from 'node:assert/strict'
 const {chromium}=createRequire(import.meta.url)('playwright')
 const browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']})
+const shots=process.env.SHOTS                       // a folder for pictures, when somebody wants to look
 async function visit(width,height){
  const context=await browser.newContext({viewport:{width,height},hasTouch:width<500}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message))
  const open=async()=>{await page.goto('file://'+fileURLToPath(new URL('dist/index.html',import.meta.url)));await page.waitForFunction(()=>window.asgStrand);await page.waitForTimeout(400)}
@@ -34,6 +35,9 @@ async function visit(width,height){
  // Fat and skin have chapters of their own.
  for(const [title,id] of [['Жир','fat'],['Шкіра','tight']]){await page.click(`#chapters button:text-is("${title}")`);await page.waitForTimeout(1200);assert.equal(await gene(),id);const before=await read(id);await drag(30,0);assert(await read(id)>before);await page.click('#plainGene')}
  // A type sets its genes together; a push aside shakes the more fat the more, and the picture comes to rest.
+ // The face comes near, a ready one changes it, and the usual one brings the old skin back.
+ await page.click('#chapters button:text-is("Обличчя")');await page.waitForTimeout(1200);assert.equal(await gene(),'x_skw');await page.click('#types button:text-is("Мужнє")');await page.waitForTimeout(600);assert.equal(await read('x_jaw'),73);if(shots)await page.screenshot({path:shots+'/face-'+width+'.png'})
+ await page.click('#types button:text-is("Звичайне")');await page.waitForTimeout(300);assert.equal(await read('x_jaw'),0)
  await page.click('#chapters button:text-is("Сідниці")');await page.waitForTimeout(1200);await page.click('#types button:text-is("Круглі")');await page.waitForTimeout(300);assert.equal(await read('g_depth'),128);await page.click('#types button:text-is("Звичайні")');await page.waitForTimeout(300);assert.equal(await read('g_depth'),100)
  // Ready breasts: each sets its genes and puts the suit on; all fifty codes are whole and different.
  await page.click('[data-suit=off]');await page.click('#chapters button:text-is("Жіночі груди")');await page.waitForTimeout(1200);await page.selectOption('#bust','12');await page.waitForTimeout(500);assert.equal(await page.getAttribute('[data-suit=on]','aria-pressed'),'true')
@@ -51,7 +55,7 @@ async function visit(width,height){
  for(const id of ['#test','#inspect','#genes'])await page.click(id),await page.waitForTimeout(700)
  // Physics: the layer of the muscles is the muscles of the engine; they go with the exercise and the blow of a ball.
  const acts=()=>ask(()=>asgAnatomy());await page.click('#test');await page.waitForTimeout(300);await page.selectOption('#shell','0')
- await page.waitForFunction(()=>asgAnatomy().tied,null,{timeout:40000});let a=await acts();assert.equal(a.visible,732);assert(a.acting&&a.shown);assert(!await ask(()=>asgLayers().shown),'no skin over them');assert(a.off<45,'muscles lie under the skin '+a.off)
+ await page.waitForFunction(()=>asgAnatomy().tied,null,{timeout:40000});let a=await acts();assert.equal(a.visible,742);assert(a.acting&&a.shown);assert(!await ask(()=>asgLayers().shown),'no skin over them');assert(a.off<45,'muscles lie under the skin '+a.off)
  await page.selectOption('#exercise','squat');const p0=(await acts()).points;await page.waitForTimeout(2500);const p1=(await acts()).points;assert(p1.some((x,i)=>Math.abs(x-p0[i])>10),'they move')
  await page.selectOption('#exercise','idle');await page.waitForTimeout(500);{const c=await page.locator('#view canvas').first().boundingBox();await page.mouse.click(c.x+c.width*.5,c.y+c.height*.33)}
  assert(await page.isEnabled('#throw'),'a target on the muscles');await page.click('#throw');await page.waitForFunction(()=>asgAnatomy().moved>.5,null,{timeout:15000,polling:30})
@@ -62,12 +66,12 @@ async function visit(width,height){
  // The bodies of the engine: all muscles, one of them with its bones, a pose, and the DNA of the page.
  const body=()=>ask(()=>asgAnatomy()),settled=()=>page.waitForFunction(()=>asgAnatomy().state==='ready'&&asgAnatomy().still&&asgAnatomy().level===14,null,{timeout:40000})
  assert.equal(await ask(()=>document.querySelectorAll('[id]').length-new Set([...document.querySelectorAll('[id]')].map(e=>e.id)).size),0,'every id is one')
- await page.fill('#code',usual);await page.click('#useCode');await page.waitForTimeout(400);await page.click('#inspect');await settled();const first=await body();assert.equal(first.muscles,732);assert.equal(first.visible,732)
+ await page.fill('#code',usual);await page.click('#useCode');await page.waitForTimeout(400);await page.click('#inspect');await settled();const first=await body();assert.equal(first.muscles,742);assert.equal(first.visible,742)
  await page.selectOption('#zone','shoulders');assert((await body()).visible<100);await page.selectOption('#oneMuscle',{label:'Дельта, середина · Л'});const delta=await body();assert.equal(delta.muscle,'deltoid middle');assert.match(await page.textContent('#muscleData'),/Плечова/);assert(await page.isVisible('#label'))
  await page.click('#only');assert.equal((await body()).visible,1);await page.fill('#arm','30');await settled();const raised=await body();assert(raised.length<.9*delta.length,'it shortens');assert(Math.abs(raised.volume/delta.volume-1)<.02,'and keeps its volume')
  await page.click('#rest');await page.selectOption('#stance','walk');await page.click('#play');const at=await page.inputValue('#moment');await page.waitForTimeout(1500);assert.notEqual(await page.inputValue('#moment'),at,'it walks');await page.click('#play');await settled()
  // The man has an engine of his own, and it goes back to the woman.
- for(const sex of ['male','ada']){await page.click('#rest');await page.click('#genes');await page.selectOption('#sex',sex);await page.click('#inspect');await settled();await page.selectOption('#zone','shoulders');await page.selectOption('#oneMuscle',{label:'Дельта, середина · Л'});const d=await body();assert.equal(d.muscles,732);assert.equal(Math.abs(d.length/delta.length-1)>.02,sex==='male',sex+' '+d.length+' '+delta.length)}
+ for(const sex of ['male','ada']){await page.click('#rest');await page.click('#genes');await page.selectOption('#sex',sex);await page.click('#inspect');await settled();await page.selectOption('#zone','shoulders');await page.selectOption('#oneMuscle',{label:'Дельта, середина · Л'});const d=await body();assert.equal(d.muscles,742);assert.equal(Math.abs(d.length/delta.length-1)>.02,sex==='male',sex+' '+d.length+' '+delta.length)}
  for(const n of ['Скелет','Груди','Плече','Спина','М’язи']){await page.click('#nav button:text-is("'+n+'")');await page.waitForTimeout(300)}
  const c=await page.locator('#view canvas').first().boundingBox();found=false;for(let y=.55;y<.75&&!found;y+=.04){await page.mouse.click(c.x+c.width*.46,c.y+c.height*y);found=await ask(()=>!!(asgAnatomy().muscle||asgAnatomy().bone))}assert(found,'a touch finds a muscle or a bone')
  await page.click('#nav button:text-is("Форма")');await page.fill('#geneBar','185');await page.waitForTimeout(500)

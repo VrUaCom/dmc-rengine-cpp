@@ -186,6 +186,27 @@ Body moulded(const Body& usual, const Mould& mould, std::span<const float> skin,
     auto& path = body.muscles[static_cast<std::size_t>(g.muscle)].path;
     if (k != known.end()) (g.end ? path.back() : path.front()).rest = right ? flip(k->twin->apply(flip(g.rest))) : k->twin->apply(g.rest);
   }
+  // Between ribs and pelvis no bone says where the wall of the belly is: it lies right under the fat, as in the scan.
+  constexpr float over = 13;                                         // from the skin to the middle of the straight muscle, mm
+  const auto front = [&](Vec p) {
+    float sum = 0, weight = 0;
+    for (std::size_t v = 0; v + 2 < other.size(); v += 3) {
+      const float dx = other[v] - p.x, dy = other[v + 1] - p.y, d = dx * dx + dy * dy;
+      if (d > 900 || other[v + 2] < p.z - 5) continue;
+      const float w = 1 / (d + 9); sum += w * other[v + 2]; weight += w;
+    }
+    return weight > 0 ? sum / weight : p.z + over;
+  };
+  for (auto& m : body.muscles) {
+    const bool straight = m.name.starts_with("rectus abdominis");
+    if (straight) { m.flat = 12; m.slack = std::max(m.slack, 12.f); }   // 10.3 mm in men against 8.7, by ultrasound
+    if (m.name.ends_with(" R") || !(straight || m.name.starts_with("external oblique"))) continue;
+    for (auto& p : m.path) {
+      if (p.joint == 0) continue;                                    // held by the pelvis
+      const float share = straight ? 1.f : std::clamp((105 - p.rest.x) / 45, 0.f, 1.f);
+      p.rest.z += share * std::clamp(front(p.rest) - over - p.rest.z, 0.f, 25.f);
+    }
+  }
   // The right half of the table is the mirror of the left, and stays so: some bones of the skull are not that even.
   for (const auto& m : body.muscles)
     if (const auto twin = std::ranges::find(body.muscles, m.name + " R", &Muscle::name); twin != body.muscles.end()) {
@@ -201,8 +222,9 @@ Body moulded(const Body& usual, const Mould& mould, std::span<const float> skin,
   const auto with = [&](Part part, Vec p) { const auto* t = mould.find(left(part)); return t ? t->apply(p) : place(p); };
   const Places was = usual.at;
   body.at = {with(Part::femur, was.hip), with(Part::femur, was.knee), with(Part::humerus, was.shoulder), with(Part::humerus, was.elbow),
-             with(Part::collar, was.collar), with(Part::collar, was.tip), with(Part::blade, was.corner), place(was.chest)};
-  body.at.chest.x = 0;
+             with(Part::collar, was.collar), with(Part::collar, was.tip), with(Part::blade, was.corner), place(was.chest),
+             with(Part::skull, was.eye), with(Part::skull, was.nose), with(Part::jaw, was.mouth), with(Part::jaw, was.chin)};
+  body.at.chest.x = body.at.nose.x = body.at.mouth.x = body.at.chin.x = 0;
   return body;
 }
 }  // namespace rengine::lsg::living

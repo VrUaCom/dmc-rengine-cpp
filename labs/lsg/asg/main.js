@@ -10,6 +10,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {topology,travel,pathTo,lod,levels,response} from './surface.js'
 import {atlas,muscleGroups} from './atlas.js'
 import {Tissue} from './tissue.js'
+import {faceMap,faceGenes,faces} from './face.js'
 import {types,formGenes,bustVolume} from './form.js'
 import {busts} from './busts.js'
 import data from './ada.json'
@@ -53,7 +54,7 @@ function bone(scan){
 let form=null,list=[],marks,joint=name=>form?form.joint(name):warp(J[name])
 const shaped=(id,p)=>form?form.move(id,p):p
 function build(){
- list=scanned({sex:D.sex,warp:p=>warp(p),scale:scale(),thick:D.thick/100});form=null
+ const face=faceMap(D);list=scanned({sex:D.sex,warp:face?p=>warp(face(p,false)):p=>warp(p),scale:scale(),thick:D.thick/100});form=null
  if(!genes.plain()){form=genes.shape(list,name=>warp(J[name]));for(const b of list)b.nor=shade(b.pos,b.tri)}
  marks=landmarks(list)
  for(const b of list)bone(b)
@@ -182,10 +183,12 @@ function panel(which){
  look();moveBones()
 }
 const whole=()=>['all','dna','map'].includes(focus)
+let closeUp=false                                    // the chapter of the face looks at the head
 function recenter(){
  let [,,t,,,]=views[focus],k=scale(),prev=ctl.target.clone()
- span=views[focus][4]*k*(whole()&&high?Math.max(1,(high-low)/(D.height*10)):1)
- ctl.target.copy(P(whole()?[0,high?(low+high)/2:D.height*5,-75*k]:shaped({rib:'stern',arm:'hL',back:'sp12'}[focus],warp(t,true))))
+ const head=closeUp&&focus==='dna'
+ span=head?330*k:views[focus][4]*k*(whole()&&high?Math.max(1,(high-low)/(D.height*10)):1)
+ ctl.target.copy(P(head?[0,high-122*k,warp([0,1630,-45],true)[2]]:whole()?[0,high?(low+high)/2:D.height*5,-75*k]:shaped({rib:'stern',arm:'hL',back:'sp12'}[focus],warp(t,true))))
  camera.position.add(ctl.target.clone().sub(prev));ctl.update();resize()
 }
 let clinging=null,low=0,high=0,touchBody=()=>{}
@@ -246,14 +249,15 @@ function initDNA(){
  // The strand. Every settled change is kept as its code, so a step back is just the code before it.
  let seed=1;try{seed=+localStorage.asgBusts||1}catch{}
  let strand=null,ready=busts(seed);const past=[]
+ const shapes=[...formGenes,...faceGenes]
  const code=()=>encode(names.keys())
  function show(){
   if(!strand)return
   const g=strand.gene(),v=Math.round(read(g)),bar=$('geneBar')
   bar.min=g.min;bar.max=g.max;bar.value=v;$('geneName').textContent=g.name;$('geneOut').value=v+g.unit;$('plainGene').disabled=isDefault(g)
-  const kinds=types[g.group],female=D.sex!=='male'||g.group!=='breast'
-  if($('types').dataset.of!==g.group){$('types').dataset.of=g.group;$('types').replaceChildren();for(const [name,set] of kinds??[]){const b=button('types',name,()=>{for(const [id,,,,def,,group] of formGenes)if(group===g.group)D[id]=set[id]??def;sync();keep()});b.genes=set}}
-  $('types').hidden=!kinds;for(const b of $('types').children)b.classList.toggle('on',formGenes.every(([id,,,,def,,group])=>group!==g.group||D[id]===(b.genes[id]??def)))
+  const kinds=g.group==='face'?faces:types[g.group],female=D.sex!=='male'||g.group!=='breast'
+  if($('types').dataset.of!==g.group){$('types').dataset.of=g.group;$('types').replaceChildren();for(const [name,set] of kinds??[]){const b=button('types',name,()=>{for(const [id,,,,def,,group] of shapes)if(group===g.group)D[id]=set[id]??def;sync();keep()});b.genes=set}}
+  $('types').hidden=!kinds;for(const b of $('types').children)b.classList.toggle('on',shapes.every(([id,,,,def,,group])=>group!==g.group||D[id]===(b.genes[id]??def)))
   $('busts').hidden=g.group!=='breast'||!female;$('bust').value=ready.findIndex(b=>Object.entries(b.genes).every(([id,v])=>D[id]===v))
   $('push').hidden=!['muscles','fat','skin','breast','glutes','physics'].includes(g.group);$('formSay').textContent=female?g.group==='breast'?'Одна грудь: '+bustVolume(D)+' см³':'':'Ці гени діють лише на жіночій основі тіла'
   for(const b of $('chapters').children){const on=b.dataset.id===g.group;if(on&&!b.classList.contains('on'))$('chapters').scrollTo({left:b.offsetLeft-$('chapters').offsetLeft-60,behavior:'smooth'});b.classList.toggle('on',on)}
@@ -266,6 +270,7 @@ function initDNA(){
  function say(text,bad=false){$('codeSay').textContent=text;$('codeSay').classList.toggle('bad',bad)}
  strand=helix($('helix'),{change:put,pick(g){
   if(g.axis!==undefined){family=g.group;gene='';size()}
+  if(closeUp!==(g.group==='face')){closeUp=!closeUp;if(closeUp)camera.position.copy(ctl.target).add(P([.3,.02,1]).normalize().multiplyScalar(2600));recenter()}
   for(const b of boneList)b.obj.material=tint(b)
   show();if(xray)render()
  }})
@@ -288,7 +293,7 @@ function initDNA(){
  // A touch on the body turns the strand to the genes of the bones beneath.
  // In the chapters of muscles and fat it is their group that is found, elsewhere the bone.
  touchBody=i=>{
-  if(['pec','breast','glutes','physics'].includes(strand.gene().group))return
+  if(['pec','breast','glutes','physics','face'].includes(strand.gene().group))return
   const kind={muscles:'m_',fat:'f_'}[strand.gene().group],share=muscleGroups.map((m,k)=>field.shares[k][i]),most=share.indexOf(Math.max(...share))
   const g=kind?share[most]>.1&&chain.find(g=>g.id===kind+muscleGroups[most][0]):chain.find(g=>g.group===genes.groupOf(bones[near[i]].scan));if(g)strand.go(g)
  }

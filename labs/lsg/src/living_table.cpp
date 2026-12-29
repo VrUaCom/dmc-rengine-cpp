@@ -73,6 +73,7 @@ void spread(std::vector<Muscle>& all, std::string_view name, int count) {
 }  // namespace
 
 Body whole_body(std::span<const Bone> skeleton) {
+  constexpr float kFlesh = -.10f;                                    // no tendon: the end is broad, as on the breastbone and at the bands of the belly
   check_plan(kHumanPlan, skeleton);
   Body body = left_leg(skeleton);
   body.bones.clear();
@@ -95,14 +96,14 @@ Body whole_body(std::span<const Bone> skeleton) {
   constexpr int c = kChest, h = kHead, b = kBladeLeft, k = kCollarLeft;
   const std::vector<Muscle> top{
       // The straight muscle is four bellies in a row: three bands of tendon cross it, and between them it swells.
-      {"rectus abdominis 1a", 22 * cm3, {{0, {12, 902, -17}}, {kSpine, {14, 968, 11}}, {kSpine + 1, {15, 1046, 26}}}, .05f, .05f, "belly", 40},
-      {"rectus abdominis 1b", 22 * cm3, {{0, {26, 902, -20}}, {kSpine, {38, 968, 9}}, {kSpine + 1, {44, 1046, 24}}}, .05f, .05f, "belly", 40},
-      {"rectus abdominis 2a", 11 * cm3, {{kSpine + 1, {15, 1050, 26}}, {kSpine + 3, {15, 1078, 20}}, {kSpine + 4, {15, 1106, 23}}}, .05f, .05f, "belly", 41},
-      {"rectus abdominis 2b", 11 * cm3, {{kSpine + 1, {44, 1050, 23}}, {kSpine + 3, {44, 1078, 17}}, {kSpine + 4, {45, 1106, 19}}}, .05f, .05f, "belly", 41},
-      {"rectus abdominis 3a", 11 * cm3, {{kSpine + 4, {15, 1110, 23}}, {kSpine + 5, {15, 1136, 26}}, {kSpine + 6, {16, 1162, 27}}}, .05f, .05f, "belly", 42},
-      {"rectus abdominis 3b", 11 * cm3, {{kSpine + 4, {45, 1110, 19}}, {kSpine + 5, {46, 1136, 22}}, {kSpine + 6, {46, 1162, 26}}}, .05f, .05f, "belly", 42},
-      {"rectus abdominis 4a", 12 * cm3, {{kSpine + 6, {16, 1166, 28}}, {kSpine + 7, {15, 1196, 29}}, {c, {15, 1228, 32}}}, .05f, .05f, "belly", 43},
-      {"rectus abdominis 4b", 12 * cm3, {{kSpine + 6, {46, 1166, 30}}, {kSpine + 7, {46, 1183, 38}}, {kSpine + 8, {46, 1206, 47}}, {c, {46, 1236, 49}}}, .05f, .05f, "belly", 43},
+      {"rectus abdominis 1a", 25 * cm3, {{0, {12, 902, -17}}, {kSpine, {14, 968, 11}}, {kSpine + 1, {15, 1046, 26}}}, .05f, kFlesh, "belly", 40},
+      {"rectus abdominis 1b", 26 * cm3, {{0, {26, 902, -20}}, {kSpine, {38, 968, 9}}, {kSpine + 1, {44, 1046, 24}}}, .05f, kFlesh, "belly", 40},
+      {"rectus abdominis 2a", 13 * cm3, {{kSpine + 1, {15, 1050, 26}}, {kSpine + 3, {15, 1078, 20}}, {kSpine + 4, {15, 1106, 23}}}, kFlesh, kFlesh, "belly", 41},
+      {"rectus abdominis 2b", 13 * cm3, {{kSpine + 1, {44, 1050, 23}}, {kSpine + 3, {44, 1078, 17}}, {kSpine + 4, {45, 1106, 19}}}, kFlesh, kFlesh, "belly", 41},
+      {"rectus abdominis 3a", 13 * cm3, {{kSpine + 4, {15, 1110, 23}}, {kSpine + 5, {15, 1136, 26}}, {kSpine + 6, {16, 1162, 27}}}, kFlesh, kFlesh, "belly", 42},
+      {"rectus abdominis 3b", 13 * cm3, {{kSpine + 4, {45, 1110, 19}}, {kSpine + 5, {46, 1136, 22}}, {kSpine + 6, {46, 1162, 26}}}, kFlesh, kFlesh, "belly", 42},
+      {"rectus abdominis 4a", 14 * cm3, {{kSpine + 6, {16, 1166, 28}}, {kSpine + 7, {15, 1196, 29}}, {c, {15, 1228, 32}}}, kFlesh, .05f, "belly", 43},
+      {"rectus abdominis 4b", 14 * cm3, {{kSpine + 6, {46, 1166, 30}}, {kSpine + 7, {46, 1183, 38}}, {kSpine + 8, {46, 1206, 47}}, {c, {46, 1236, 49}}}, kFlesh, .05f, "belly", 43},
       // The flank is one sheet: from the lower ribs slantwise down and forward, to the sheath of the belly and the crest.
       {"external oblique 1", 26 * cm3, {{kSpine + 11, {110, 1234, -4}}, {kSpine + 6, {80, 1150, 10}}, {kSpine + 2, {55, 1066, 20}}}, .03f, .10f, "belly", 6},
       {"external oblique 2", 32 * cm3, {{kSpine + 10, {120, 1212, -23}}, {kSpine + 4, {84, 1112, 1}}, {kSpine, {56, 1012, 21}}}, .03f, .10f, "belly", 6},
@@ -139,9 +140,16 @@ Body whole_body(std::span<const Bone> skeleton) {
       {"serratus upper", 30 * cm3, {{c, {134, 1335, -30}}, {c, {146, 1345, -88}}, {b, {98, 1370, -146}}}, .02f, .02f, "chest", 3},
       {"serratus middle", 35 * cm3, {{c, {146, 1272, -30}}, {c, {152, 1290, -90}}, {b, {98, 1320, -150}}}, .02f, .02f, "chest", 3},
       {"serratus lower", 35 * cm3, {{c, {142, 1208, -36}}, {c, {146, 1240, -92}}, {b, {104, 1272, -148}}}, .02f, .02f, "chest", 3},
-      {"pectoralis upper", 70 * cm3, {{c, {52, 1402, -30}}, {c, {108, 1384, -30}}, upper(.24f, 16, 8)}, .02f, .14f, "chest", 2},
-      {"pectoralis middle", 120 * cm3, {{c, {20, 1330, 14}}, {c, {84, 1336, 14}}, {c, {136, 1358, -28}}, upper(.25f, 18, 6)}, .02f, .12f, "chest", 2},
-      {"pectoralis lower", 70 * cm3, {{c, {32, 1258, 26}}, {c, {90, 1290, 28}}, {c, {138, 1342, -26}}, upper(.27f, 18, 3)}, .02f, .14f, "chest", 2},
+      // The great muscle of the chest: a head from the collar bone and a fan of segments from the breastbone, the cartilages and
+      // the sheath of the belly. It folds over on its way: what begins lowest holds highest on the arm, and deepest.
+      {"pectoralis upper outer", 22 * cm3, {{c, {76, 1406, -38}}, {c, {118, 1391, -33}}, upper(.38f, 15, 9)}, kFlesh, .14f, "chest", 2},
+      {"pectoralis upper", 40 * cm3, {{c, {36, 1400, -28}}, {c, {96, 1382, -25}}, {c, {138, 1370, -30}}, upper(.34f, 16, 8)}, kFlesh, .14f, "chest", 2},
+      {"pectoralis middle", 40 * cm3, {{c, {13, 1368, -6}}, {c, {82, 1362, -5}}, {c, {137, 1364, -28}}, upper(.30f, 17, 7)}, kFlesh, .12f, "chest", 2},
+      {"pectoralis middle 2", 42 * cm3, {{c, {13, 1343, 6}}, {c, {84, 1343, 9}}, {c, {137, 1357, -27}}, upper(.27f, 17, 6)}, kFlesh, .12f, "chest", 2},
+      {"pectoralis middle 3", 40 * cm3, {{c, {14, 1317, 16}}, {c, {86, 1323, 18}}, {c, {138, 1350, -26}}, upper(.24f, 17, 4)}, kFlesh, .12f, "chest", 2},
+      {"pectoralis lower", 34 * cm3, {{c, {18, 1290, 22}}, {c, {88, 1303, 24}}, {c, {139, 1343, -26}}, upper(.21f, 16, 3)}, kFlesh, .13f, "chest", 2},
+      {"pectoralis lower 2", 26 * cm3, {{c, {28, 1264, 26}}, {c, {90, 1284, 27}}, {c, {140, 1335, -27}}, upper(.19f, 15, 1)}, kFlesh, .14f, "chest", 2},
+      {"pectoralis lower 3", 16 * cm3, {{c, {46, 1242, 28}}, {c, {96, 1268, 20}}, {c, {141, 1327, -29}}, upper(.17f, 14, 0)}, kFlesh, .16f, "chest", 2},
       {"pectoralis minor", 25 * cm3, {{c, {88, 1290, 16}}, {c, {110, 1340, -14}}, {b, {128, 1390, -48}}}, .04f, .10f, "chest"},
       {"infraspinatus", 60 * cm3, {{b, {80, 1330, -160}}, {b, {128, 1368, -156}}, upper(.02f, -16, 22)}, .02f, .10f, "shoulders"},
       {"teres major", 40 * cm3, {{b, {112, 1268, -154}}, {b, {146, 1318, -138}}, upper(.24f, 0, -14)}, .02f, .08f, "shoulders"},
@@ -274,6 +282,7 @@ Body whole_body(std::span<const Bone> skeleton) {
     if (group == "eyes" || m.name.starts_with("intercostal")) m.slack = -1; else if (group == "throat") m.slack = 0; else if (group == "head") m.slack = 4;
     if (m.name.starts_with("longus c")) m.slack = 4;             // right on the front of the neck bones
     m.cord = group == "ligaments";
+    m.heads = m.name.starts_with("deltoid") || m.name.starts_with("serratus") || m.name.starts_with("external oblique") || m.name.starts_with("rectus abdominis");
     for (const auto& [name, thick] : {std::pair{"rectus abdominis", 11.f}, {"external oblique", 7.f}, {"internal oblique", 8.f}, {"transversus abdominis", 5.f}}) if (m.name.starts_with(name)) m.flat = thick;
     if (m.name.starts_with("rectus abdominis")) {
       m.inner = true;                                              // it lies in front of the arch of the ribs
@@ -303,6 +312,8 @@ Body whole_body(std::span<const Bone> skeleton) {
   body.hinges.push_back({kUpper, kFore, body.at.elbow, {.674f, -.738f, .012f}, 80});
   body.calm.push_back({{95, 895, -180}, 120, .85f});               // the buttock lies under thick fat
   body.fine.push_back({{150, 1350, -90}, 90, 12});
+  // The hollows between the bellies of the straight muscle, and the edge of the chest, are narrower than a triangle of the scan.
+  for (const Fine& f : {Fine{{35, 1000, 20}, 85, 8}, {{40, 1100, 22}, 90, 8}, {{45, 1195, 30}, 85, 8}, {{75, 1300, 20}, 100, 9}, {{110, 1130, -20}, 90, 11}}) body.fine.push_back(f);
   body.depots = {{{55, 1010, 30}, 110, 1.45f}, {{130, 1060, -70}, 80, 1.35f}, {{150, 930, -90}, 90, 1.25f}, {{95, 895, -190}, 100, 1.2f}, {{120, 760, -60}, 130, 1.15f},
                  {{70, 1240, -130}, 110, 1}, {{85, 1300, 40}, 90, .9f}, {{230, 1310, -110}, 80, 1.1f}, {{390, 1130, -20}, 130, .5f}, {{145, 511, -59}, 80, .6f},
                  {{160, 330, -80}, 150, .55f}, {{180, 90, -60}, 110, .3f}, {{470, 1040, 90}, 90, .25f}, {{40, 1480, -80}, 80, .7f}, {{0, 1610, -40}, 130, .35f}};
