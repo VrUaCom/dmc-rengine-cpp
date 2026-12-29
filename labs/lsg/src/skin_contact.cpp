@@ -18,6 +18,21 @@ Vec unit(Vec a) { return a * (1 / std::max(1e-9f, norm(a))); }
 std::size_t z(int i) { return static_cast<std::size_t>(i); }
 Vec at(std::span<const float> a, int i) { return {a[z(3 * i)], a[z(3 * i + 1)], a[z(3 * i + 2)]}; }
 void put(std::span<float> a, int i, Vec v) { a[z(3 * i)] = v.x; a[z(3 * i + 1)] = v.y; a[z(3 * i + 2)] = v.z; }
+// One pass over the crumpled points: each goes towards the middle of its neighbours. A function of its own and not a part of the
+// lambda that calls it: there the optimizer of MSVC 14.52 read the skin from a wrong address (Windows tests, close_folds).
+void even_out(const Skin& skin, const std::vector<int>& held, const std::vector<float>& crumple, std::vector<Vec>& middle, std::span<float> x) {
+  for (const int v : held) {
+    if (crumple[z(v)] < .02f) continue;
+    const int from = skin.first[z(v)], to = skin.first[z(v + 1)];
+    Vec sum{};
+    for (int e = from; e < to; ++e) {
+      const std::size_t u = 3 * z(skin.edges[z(e)]);
+      sum.x += x[u]; sum.y += x[u + 1]; sum.z += x[u + 2];
+    }
+    middle[z(v)] = sum * (1 / static_cast<float>(std::max(1, to - from)));
+  }
+  for (const int v : held) if (crumple[z(v)] >= .02f) put(x, v, at(x, v) * (1 - .6f * crumple[z(v)]) + middle[z(v)] * (.6f * crumple[z(v)]));
+}
 }  // namespace
 
 float Solid::distance(Vec p, Vec* outward) const noexcept {
@@ -203,15 +218,7 @@ int Solver::close_folds(const Skin& skin, std::span<float> x, bool fine, std::ve
     }
     for (int pass = 0; pass < 2; ++pass) for (const int v : held)
       for (int e = skin.first[z(v)]; e < skin.first[z(v + 1)]; ++e) crumple[z(v)] = std::max(crumple[z(v)], .7f * crumple[z(skin.edges[z(e)])]);
-    for (int pass = 0; pass < passes; ++pass) {
-      for (const int v : held) {
-        if (crumple[z(v)] < .02f) continue;
-        Vec sum{}; const int from = skin.first[z(v)], to = skin.first[z(v + 1)];
-        for (int e = from; e < to; ++e) sum = sum + at(x, skin.edges[z(e)]);
-        even[z(v)] = sum * (1 / static_cast<float>(std::max(1, to - from)));
-      }
-      for (const int v : held) if (crumple[z(v)] >= .02f) put(x, v, at(x, v) * (1 - .6f * crumple[z(v)]) + even[z(v)] * (.6f * crumple[z(v)]));
-    }
+    for (int pass = 0; pass < passes; ++pass) even_out(skin, held, crumple, even, x);
   };
   relax(fine ? 10 : 5, false);
 
