@@ -10,6 +10,8 @@ import {D} from './dna.js'
 export const away=()=>D.sex==='male'?55:0
 const rigs={}
 const usual=()=>rigs[D.sex]??=(()=>{const z=away(),warp=([x,y,q])=>[x,y,q+z],J=(D.sex==='male'?male:ada).J;return makeRig(n=>warp(J[n]),1,landmarks(skeleton({sex:D.sex,warp,scale:1,thick:1})))})()
+/** The joints at rest that the numbers of stance() start from. */
+export const joints=()=>usual()
 export const JOINTS=70
 /** mode and moment (0..1) of an exercise, or for mode 'idle' both arms: out to the side and bent, in degrees. */
 export function stance({mode='idle',moment=0,tempo=1,arm=0,bend=0,weights=null}={}){

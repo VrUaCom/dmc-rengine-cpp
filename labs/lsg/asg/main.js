@@ -24,6 +24,7 @@ import {helix,colour} from './helix.js'
 import {recover,GRIP,suitEdge,plainEdge,suitTrunk,suitCut,dress,hide,pressed,plainly,mannequin} from './wear.js'
 import {outfit,weave,FABRICS} from './cloth.js'
 import {Lens} from './lens.js'
+import {workshop} from './workshop.js'
 const $=s=>document.getElementById(s),host=$('view'),V=(...v)=>new T.Vector3(...v),P=a=>V(...a),pi=Math.PI,rad=pi/180,{sin,cos}=Math
 import {renderer} from './cpu.js'
 const r=renderer()
@@ -204,12 +205,13 @@ function update(){
 }
 function render(){
  stance()
- showLOD();fine?.follow();drape();if(marker.visible)marker.quaternion.copy(camera.quaternion);r.render(scene,camera)
- const mark=solid?null:inside.mark(),l=$('label');l.hidden=!mark;if(!mark)return
+ showLOD();fine?.follow();drape();if(marker.visible)marker.quaternion.copy(camera.quaternion);guest.draw(()=>r.render(scene,camera))
+ const mark=solid||guest.open?null:inside.mark(),l=$('label');l.hidden=!mark;if(!mark)return
  l.textContent=mark.text;const p=mark.at.project(camera),x=(p.x+1)*host.clientWidth/2,y=(1-p.y)*host.clientHeight/2
  l.hidden=x<0||y<0||x>host.clientWidth||y>host.clientHeight
  l.style.left=Math.max(6,Math.min(host.clientWidth-l.offsetWidth-7,x+23))+'px';l.style.top=Math.max(5,Math.min(host.clientHeight-70,y-16))+'px'
 }
+const guest=workshop({scene,changed:()=>render(),aim(){camera.position.copy(ctl.target).add(V(0,0,1).multiplyScalar(camera.stand));ctl.update()}});window.asgMod=guest.report;window.asgModStill=guest.still
 const inside=anatomy({scene,changed:()=>render(),named:id=>bones[id],skin:clothe,graph,cut:{cloth,bare,around,tri:data.tri,cutTo:()=>cutTo},firm:()=>fatFirm(pads,D),fabric:()=>FABRICS[fabric],told(state,words){$('skinSay').textContent=solid?words:''}})
 function resize(){
  let w=host.clientWidth,h=host.clientHeight;r.setSize(w,h,false)
@@ -247,6 +249,7 @@ const ray=new T.Raycaster();let down
 r.domElement.onpointerdown=e=>down=[e.clientX,e.clientY]
 r.domElement.onpointerup=e=>{
  if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)return
+ if(guest.open)return
  let b=r.domElement.getBoundingClientRect();camera.sight({x:2*(e.clientX-b.left)/b.width-1,y:1-2*(e.clientY-b.top)/b.height},ray)
  if(solid){
   let h=ray.intersectObject(body,false)[0];if(!h)return
