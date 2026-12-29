@@ -23,7 +23,7 @@ export function anatomy({scene,changed,named,skin,told,cut,graph}){
  const plain=new T.MeshStandardMaterial({color:0xe4ddca,roughness:.5,metalness:.05,side:T.DoubleSide}),hot=new T.MeshStandardMaterial({color:0xffaf47,emissive:0x642608,roughness:.5,side:T.DoubleSide})
  const flesh=new T.Mesh(new T.BufferGeometry(),new T.MeshStandardMaterial({vertexColors:true,roughness:.55,metalness:.03,side:T.DoubleSide}));flesh.frustumCulled=false;group.add(flesh)
  const holds=roots(SINEW);group.add(holds.seen,holds.hidden,holds.webs,holds.rings)
- const over=shell(cut,graph);group.add(over.group);let clad='',pressed=new Map(),covers=null,heavy=null,raf=0
+ const over=shell(cut,graph);group.add(over.group);let clad='',pressed=new Map(),covers=null,heavy=null,weighed='',raf=0
  let list=[],boneNames=[],frame=null,owner=null,state='',why='',since=0,muscle=-1,bone=-1,zone='all',only=false,shown=null,view=null,timer=0,playing=false,last=0,floor=0
  const layers={muscles:true,bones:true,holds:true,webs:true,hidden:false}
  // For «Фізика»: the exercise, and which point of the skin lies over every point of the muscles, for each level of detail.
@@ -42,7 +42,7 @@ export function anatomy({scene,changed,named,skin,told,cut,graph}){
  let worn=false,weaving=null,fitted=''
  function fit(level=1){if(worn&&!group.visible&&state==='ready')body.ask({level,skin:true,made:body.made})}
  function born(names,meshes,threads){
-  weaving=threads;heavy=null;clad='';covers=null;pressed.clear();holds.know([])
+  weaving=threads;heavy=null;weighed='';clad='';covers=null;pressed.clear();holds.know([])
   ties.clear();tie=null;tying=false
   const keptMuscle=list[muscle]?.name,keptBone=boneNames[bone]
   list=names.muscles;boneNames=names.bones;frame=null
@@ -104,7 +104,7 @@ export function anatomy({scene,changed,named,skin,told,cut,graph}){
  function draw(f,asked){
   if('made' in asked){if(asked.made===body.made&&state==='ready'&&body.fits()){skin(f.skin,weaving);if(asked.level)fit(0);else fitted=asked.made}return}
   if(asked.tie){tying=false;if(drive){dress();ties.set(asked.level,fasten(f));ask(asked.level)}else ask(1);return}
-  if(asked.weights){heavy=f;ask(asked.level);return}
+  if(asked.weights){heavy=f;weighed=asked.of;ask(asked.level);return}
   if(asked.sinews){holds.know(f);if(frame){weave();dye()}ask(asked.level);return}
   if(asked.cover){covers=f;const {press}=over.body(weaving,f.fat,f.skin);clad=body.made+D.sex;$('coverSay').textContent=over.see.cloth?'Одяг втискає тіло до '+Math.round(press)+' мм':'';over.pressing=press;ask(1);return}
   if(asked.skin&&f.skin.length&&over.ready)press(f);else loose.clear()
@@ -142,7 +142,7 @@ export function anatomy({scene,changed,named,skin,told,cut,graph}){
   }
   // A new body tells once what its sinews are, and how skin, fat and clothes lie on it when it stands.
   if(!holds.known.length){body.ask({sinews:true,level});return}
-  if(pose.mode==='stand'&&!heavy){body.ask({weights:true,level});return}
+  if(pose.mode==='stand'&&(!heavy||weighed!==body.made)){body.ask({weights:true,of:body.made,level});return}  // fat and flesh change without a new body, and weigh
   if(over.wanted&&clad!==body.made+D.sex){body.ask({cover:true,level:1,skin:true});return}
   body.ask({skin:over.wanted||over.settling,pose:stance({...pose,weights:heavy}),depth:pose.breath/100,effort:pose.breath/100,tension:pose.tension/100,level})
  }

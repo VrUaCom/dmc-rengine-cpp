@@ -72,6 +72,8 @@ async function visit(width,height){
  const body=()=>ask(()=>asgAnatomy()),settled=()=>page.waitForFunction(()=>asgAnatomy().state==='ready'&&asgAnatomy().still&&asgAnatomy().level===14,null,{timeout:40000})
  assert.equal(await ask(()=>document.querySelectorAll('[id]').length-new Set([...document.querySelectorAll('[id]')].map(e=>e.id)).size),0,'every id is one')
  await page.fill('#code',usual);await page.click('#useCode');await page.waitForTimeout(400);await page.click('#inspect');await settled();const first=await body();assert.equal(first.muscles,742);assert.equal(first.visible,742);assert.equal(first.mode,'stand');assert(first.weighs>60&&first.weighs<80)
+ // More fat needs no new body, but it weighs, and the stance goes by the weight.
+ for(const [fat,ok] of [['60',(w,was)=>w>was+5],['20',(w,was)=>Math.abs(w-was)<.1]]){await page.click('#genes');await ask(()=>asgStrand.go('fat'));await page.waitForTimeout(600);await page.fill('#geneBar',fat);await page.waitForTimeout(300);await ask(()=>asgStrand.go('height'));await page.click('#inspect');await page.waitForTimeout(1500);await settled();const {weighs}=await body();assert(ok(weighs,first.weighs),'fat '+fat+': '+weighs+' kg after '+first.weighs)}
  await page.selectOption('#stance','idle');await settled()
  // What covers the muscles, and the clothes that press it; off again, the flesh is where it was.
  {const set=async(id,v)=>{await page.fill('#see-'+id,v);await page.waitForTimeout(300);await settled()};assert(first.holds&&!first.hiddenHolds&&first.sinews>1000)

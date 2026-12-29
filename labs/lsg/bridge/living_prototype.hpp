@@ -4,7 +4,8 @@
 
 #include <string>
 
-// The way from a living body into DMC Rengine: the body at rest, or in any pose, as a character prototype.
+// The way from a living body into DMC Rengine: the body at rest as a character prototype. Its nodes stand where the joints are at
+// rest, so a pose is the matter of the engine that turns them. Asks the body for a frame: the last one is no longer valid.
 namespace rengine::lsg::living {
 struct Bake {
   bool fine{true};                              // with the triangles added at the fine places; without them only the points of the scan
