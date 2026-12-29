@@ -46,7 +46,7 @@ export function puppet(file){
  // Legs and hips as rounded rods, as thick as the points they carry; nothing is pushed further out than it hangs at rest.
  const rods=[0,1].flatMap(i=>{const [H,K,A]=leg(i);return [[H,K],[K,A]]}).map(([a,b])=>{
   const far=[],w=rest[b].clone().sub(rest[a]),l=w.lengthSq(),p=V();for(const o of body.objects)for(let v=0;v<o.pos.length/3;v++)for(let h=0;h<3;h++)if(o.joint[3*v+h]===a&&o.share[3*v+h]>.6){p.fromArray(o.pos,3*v).sub(rest[a]);const t=p.dot(w)/l;if(t>.15&&t<.85)far.push(p.addScaledVector(w,-t).length())}
-  far.sort((x,y)=>x-y);return {a,b,r:(far[Math.floor(far.length*.8)]??0)*1.08}})
+  far.sort((x,y)=>x-y);return {a,b,r:(far[Math.floor(far.length*.95)]??0)*1.12}})
  // The trunk is no round rod, but what hung before it at rest must not sink into it either.
  rods.push({a:legs.both,b:host,r:Infinity})
  const nearest=(p,a,b)=>{const w=b.clone().sub(a),t=Math.max(0,Math.min(1,p.clone().sub(a).dot(w)/w.lengthSq()));return a.clone().addScaledVector(w,t)}

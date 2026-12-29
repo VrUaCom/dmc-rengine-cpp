@@ -128,16 +128,25 @@ function pack(px,w,h,kind,out,o,masks){
   d.setUint16(o,m,true);d.setUint16(o+2,n,true);d.setUint32(o+4,bits>>>0,true);o+=8
  }
 }
-/** A copy of the file with another picture in place of this one: the same size and kind, all its smaller levels made anew. Every other byte stays. */
-export function repaint(b,p,px){
- if(px.length!==4*p.w*p.h)fail('Інший розмір текстури')
- const out=b.slice();let {w,h}=p,o=p.at+128
- for(let l=0;l<p.levels&&o+p.size(w,h)<=b.length;l++){
-  pack(px,w,h,p.kind,out,o,p.masks);o+=p.size(w,h);if(w===1&&h===1)break
+/** All levels of a picture in its own kind, one after another. */
+function levels(px,w,h,p,count){
+ const all=[];for(let l=0;l<count;l++){const o=new Uint8Array(p.size(w,h));pack(px,w,h,p.kind,o,0,p.masks);all.push(o);if(w===1&&h===1)break
   const W=Math.max(1,w>>1),H=Math.max(1,h>>1),next=new Uint8Array(4*W*H)
   for(let y=0;y<H;y++)for(let x=0;x<W;x++)for(let c=0;c<4;c++){let s=0;for(const [i,j] of [[0,0],[1,0],[0,1],[1,1]])s+=px[4*(Math.min(h-1,2*y+j)*w+Math.min(w-1,2*x+i))+c];next[4*(y*W+x)+c]=s/4}
   px=next;w=W;h=H}
+ return all
+}
+/** A copy of the file with another picture in place of this one: the same size and kind, all its smaller levels made anew. Every other byte stays. */
+export function repaint(b,p,px){
+ if(px.length!==4*p.w*p.h)fail('Інший розмір текстури')
+ const out=b.slice();let o=p.at+128;for(const l of levels(px,p.w,p.h,p,p.levels)){if(o+l.length>b.length)break;out.set(l,o);o+=l.length}
  return out
+}
+/** The same picture file with other contents of another size. */
+export function repack(b,p,w,h,px){
+ const all=levels(px,w,h,p,p.levels>1?32:1),out=new Uint8Array(128+all.reduce((s,l)=>s+l.length,0)),d=new DataView(out.buffer);out.set(b.subarray(p.at,p.at+128))
+ d.setUint32(12,h,true);d.setUint32(16,w,true);d.setUint32(20,p.kind==='RGBA'?4*w:all[0].length,true);if(p.levels>1)d.setUint32(28,all.length,true)
+ let o=128;for(const l of all){out.set(l,o);o+=l.length}return out
 }
 /** All that can be shown of a file: the models of its own slots, and its pictures. */
 export function open(b){

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
 import {open,look,repaint,build,store,limbs,slots,zip} from './mod-file.js'
+import {apart,together,denser,regild} from './mod-build.js'
 const {build:pack}=createRequire(import.meta.url)('esbuild')
 const {outputFiles:[o]}=await pack({entryPoints:['puppet.js'],bundle:true,write:false,format:'esm',platform:'node'}),{puppet,carry}=await import('data:text/javascript;base64,'+Buffer.from(o.text).toString('base64'))
 function mod(joints,bars){
@@ -44,4 +45,16 @@ for(let cut=0;cut<bytes.length;cut+=97)try{open(bytes.slice(0,cut))}catch(e){ass
 assert.throws(()=>open(new Uint8Array(64)),/PAC/);{const b=bytes.slice();b[slots(b)[1].at+17]=200;assert.throws(()=>open(b))}
 {const {writeFileSync,mkdtempSync,rmSync}=await import('node:fs'),{execFileSync}=await import('node:child_process'),{tmpdir}=await import('node:os'),{join}=await import('node:path'),dir=mkdtempSync(join(tmpdir(),'asg-'))
  try{writeFileSync(join(dir,'a.zip'),zip('a.pac',bytes));const got=execFileSync(process.platform==='win32'?'python':'python3',['-c','import sys,zipfile;sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read("a.pac"))',join(dir,'a.zip')]);assert.deepEqual(new Uint8Array(got),bytes)}finally{rmSync(dir,{recursive:true})}}
+// Taken apart and put together: unchanged it is the same; cut finer it has more points, the same corners, no cracks, whole weights; larger pictures keep the kind.
+{const P=[0,0,0,10,0,0,0,10,0, 0,10,0,10,0,0,10,10,0],N=[-.5,-.5,.7,.5,-.5,.7,-.5,.5,.7,-.5,.5,.7,.5,-.5,.7,.5,.5,.7],m=mod(J,[bars[0]]),a=apart(m),n=6
+ const f=v=>new Uint8Array(new Float32Array(v).buffer),mesh={...a.meshes[0],n,streams:[f(P),f(N),new Uint8Array(new Int16Array([0,0,4096,0,0,4096,0,4096,4096,0,4096,4096]).buffer),Uint8Array.from({length:4*n},(_,i)=>i%4===1?4*J.length-8:i%4===2?4*J.length-4:0),new Uint8Array(new Uint16Array(P.filter((_,i)=>i%3===0).map((x,i)=>(x?31:15|16<<5)|(i%3<2?32768:0))).buffer)]}
+ const node=Number(new DataView(m.buffer).getBigUint64(32,true)),bones=new Uint8Array(Math.ceil((32+4*16+32*J.length+64)/16)*16+64);bones.set(m.subarray(node,node+bones.length))
+ const part=together({head:a.head,meshes:[mesh],bones}),whole=pac([both,part]),before=open(whole);assert.deepEqual(together(apart(part)),part);assert.deepEqual(denser(whole,1),whole)
+ for(const k of [2,3]){const o=open(denser(whole,k)).models[0].objects[0];assert.equal(o.tri.length/3,2*k*k);const has=(x,y,z)=>o.pos.some((_,i)=>i%3===0&&Math.hypot(o.pos[i]-x,o.pos[i+1]-y,o.pos[i+2]-z)<1e-5)
+  for(let i=0;i<18;i+=3)assert(has(...P.slice(i,i+3)),'corners stay');assert(Math.max(...o.pos.filter((_,i)=>i%3===2))>.3,'it bulges the way of its normals')
+  const edges=new Map(),id=v=>[0,1,2].map(h=>o.pos[3*v+h].toFixed(4)).join();for(let t=0;t<o.tri.length;t+=3)for(let h=0;h<3;h++){const e=[id(o.tri[t+h]),id(o.tri[t+(h+1)%3])].sort().join(';');edges.set(e,(edges.get(e)??0)+1)}
+  assert.equal([...edges.values()].filter(x=>x===1).length,4*k,'no cracks');for(let v=0;v<o.share.length;v+=3)assert(Math.abs(o.share[v]+o.share[v+1]+o.share[v+2]-1)<1e-6)}
+ assert.throws(()=>denser(bytes,2),/будова/,'a layout that is not known is left alone')
+ const ptx=new Uint8Array(3*2048),d=new DataView(ptx.buffer);d.setUint32(0,2,true);d.setUint32(4,1,true);d.setUint32(8,1,true);[['DXT1',0],['DXT5',1]].forEach(([kind,i])=>ptx.set(dds(16,16,kind),2048*(i+1)+112))
+ const g=pac([ptx,part]),px=new Uint8Array(4*64*64).map((_,i)=>i%4===3?255:90),big=open(regild(g,[null,{w:64,h:64,px}]));assert.deepEqual(big.pictures.map(p=>[p.w,p.h,p.kind]),[[16,16,'DXT1'],[64,64,'DXT5']]);assert(look(big.bytes,big.pictures[1]).every((v,i)=>Math.abs(v-px[i])<6));assert.deepEqual(big.models[0].objects[0].pos,before.models[0].objects[0].pos)}
 console.log('model files ok')
