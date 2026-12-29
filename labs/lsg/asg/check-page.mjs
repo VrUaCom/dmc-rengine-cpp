@@ -72,7 +72,7 @@ async function visit(width,height){
  await page.selectOption('#shell','2');assert(await ask(()=>!asgAnatomy().shown&&(asgLayers().shown||asgSkin().fine)))
  await page.click('#genes');await page.fill('#code',usual);await page.click('#useCode');await page.waitForTimeout(400);await page.waitForFunction(()=>asgSkin().fits,null,{timeout:20000});await page.click('#test')      // the stock body is there at once
  // The skin of «Фізика» is the body of the engine as well, with all its points, and so is the skeleton in it.
- await page.selectOption('#exercise','walk');await page.waitForFunction(()=>asgSkin().real&&asgSkin().fine,null,{timeout:150000});assert.equal(await page.textContent('#skinSay'),'','the tape is ready')
+ await page.selectOption('#exercise','walk');await page.waitForFunction(()=>asgSkin().real&&asgSkin().fine,null,{timeout:150000});assert(!await ask(()=>asgAnatomy().film.whole),'it moves before the tape is full');await page.waitForFunction(()=>asgAnatomy().film.whole,null,{timeout:150000});assert.equal(await page.textContent('#skinSay'),'','the tape is ready')
  await page.check('#xray');await page.waitForTimeout(500);assert(await ask(()=>asgAnatomy().inner&&asgSkin().real));await page.uncheck('#xray');await page.waitForTimeout(300);assert(await ask(()=>!asgAnatomy().inner));await page.click('#genes');assert(await ask(()=>!asgSkin().real))
  // Everything back to the stock DNA, and that can be taken back.
  {await page.click('#mutate');await page.waitForTimeout(400);const mine=await code();assert.notEqual(mine,usual);await page.click('#stock');await page.waitForTimeout(400);assert.equal(await code(),usual);await page.click('#undo');await page.waitForTimeout(400);assert.equal(await code(),mine)}

@@ -77,6 +77,9 @@ private:
   void find(std::span<const float> skin);
   void advance(std::span<const float> skin, std::span<const float> from, float dt);
 
+  // mm that a point of the cloth may be away from where on the body it was cut.
+  float leash(int i) const noexcept { return 60 + 4 * lift_[static_cast<std::size_t>(i)]; }
+
   Cloth cloth_;
   std::vector<Root> roots_;
   std::vector<float> start_;                                 // where it is put on, for a cut with a form of its own

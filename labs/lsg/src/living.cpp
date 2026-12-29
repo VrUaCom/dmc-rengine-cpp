@@ -248,6 +248,8 @@ Living grow(std::shared_ptr<const Stock> stock, const dna::Genome& genome, Solve
 }
 
 bool Living::swift(const dna::Genome& genome) const {
+  // A head whose bones have other sizes is laid out as a whole.
+  if (!self_->expressed.limbs.sizes.usual() && std::ranges::any_of(genome.loci(), [](const dna::Locus& l) { return dna::find(l.gene)->region == dna::Region::bones; })) return false;
   const auto same = [](const dna::Genome& a, const dna::Genome& b) {
     return std::ranges::all_of(a.loci(), [&](const dna::Locus& l) { return !Self::packs(l) || dna::find(l.gene)->region == dna::Region::face || std::ranges::find(b.loci(), l) != b.loci().end(); });
   };

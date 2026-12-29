@@ -6,7 +6,7 @@ import {start,split} from './engine-core.js'
 import {called,zones} from './muscle-names.js'
 import {load} from './check-load.mjs'
 import {meat} from './meat.js'
-const {wanted,known,unknown,B,stance,D,JOINTS,away}=await load("export {wanted,known,unknown} from './engine-genes.js';export {B} from './shape.js';export {stance,JOINTS,away} from './stance.js';export {D} from './dna.js'")
+const {wanted,B,stance,D,JOINTS,away}=await load("export {wanted} from './engine-genes.js';export {B} from './shape.js';export {stance,JOINTS,away} from './stance.js';export {D} from './dna.js'")
 const scan=JSON.parse(readFileSync('ada.json')),files=split(gunzipSync(readFileSync('native/living.gz'))),e=await start({...files,scan})
 const fresh=()=>e.wake(files.usual);fresh()
 const {muscles,bones}=e.names();assert(muscles.length>700&&bones.length>250)
@@ -49,9 +49,13 @@ assert.equal(open,0,'bones are closed')
 const broken=files.usual.slice();broken[5000]^=1;assert.throws(()=>e.wake(broken),/damaged/)
 // The bone groups the engine has genes for reach it; the rest is told to be missing.
 {const set=(g,d=0)=>{B.groups=g;D.b_diff=d;return Object.fromEntries(wanted(table))},id=n=>table[n].id
- const a=set({spine:[110,100,100],chest:[90,105,95],pelvis:[100,108,100],thigh:[104,120,120]},30);assert.deepEqual(unknown(),[])
+ const a=set({spine:[110,100,100],chest:[90,105,95],pelvis:[100,108,100],thigh:[104,120,120]},30)
  for(const [n,v] of [['loin.length',1.1],['chest.length',.99],['neck.length',1.1],['chest.width',1.05],['chest.depth',.95],['pelvis.width',1.08],['thigh.length',1.04],['thigh.shaft',1.2],['breast.difference',.3]])assert(Math.abs(a[id(n)]-v)<1e-6,n)
- set({skull:[110,100,100]});assert.equal(unknown().length,1);known(()=>assert.deepEqual(B.groups,{}));set({thigh:[100,140,100]});assert.equal(unknown().length,1);known(()=>assert(B.groups.thigh[1]===B.groups.thigh[2]));set({})}
+ // And so do the other groups and every single bone. A limb that is wider than deep is flatter by that much.
+ const b=set({skull:[110,100,95],hand:[120,100,100],spine:[100,110,100],shank:[100,121,100]});for(const [n,v] of [['head.length',1.1],['head.depth',.95],['hand.length',1.2],['bone sp7.width',1.1],['bone tib.width',1.1],['bone fib.depth',1/1.1],['shank.shaft',1.1]])assert(Math.abs(b[id(n)]-v)<1e-6,n)
+ B.groups={};const ids=[...new Set(bones.filter(n=>/^[a-z]+\d*[LRAB]?$/.test(n)&&!/^(eye|sesam|malleus|incus|stapes|meniscus|thyroid|cricoid)/.test(n)).map(n=>n.replace(/[LRAB]$/,'')))];assert(ids.length>145,ids.length)
+ for(const n of ids){B.bones={[n]:[104,108,95]};assert(wanted(table).some(([i,v])=>v===1.08||Math.abs(v-1.08)<1e-6),'no gene for '+n)}
+ B.bones={}}
 // The man: his own engine and body, the same muscles.
 D.sex='male';const man=JSON.parse(readFileSync('male.json')),he=await start({...files,scan,other:man.v});he.wake(files.man)
 assert.equal(away(),new DataView(files.mould.buffer,files.mould.byteOffset).getFloat32(8,true),'the page moves the man as the mould does')

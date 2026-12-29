@@ -4,7 +4,6 @@ import scan from './ada.json'
 import man from './male.json'
 import {D,scale} from './dna.js'
 import {living} from './engine.js'
-import {unknown} from './engine-genes.js'
 import {stance,away} from './stance.js'
 import {called,sideOf,zones} from './muscle-names.js'
 import {modes,rate} from './motion.js'
@@ -31,11 +30,15 @@ export function anatomy({scene,changed,named,skin,told,cut,graph,firm,fabric}){
  const named_=(o,breath,tempo)=>[body.made,D.sex,o.mode,o.tension,breath,tempo].join('|')+(o.mode==='stand'&&weighed!==body.made?'|even':''),take=()=>named_(pose,pose.breath,1)
  // The movement of «Фізика», for the whole body: taken while there is nothing more urgent.
  let film={of:''};const inner=new T.Group();inner.visible=false;scene.add(inner);let resting=null
- function onward(){const k=film.frames.length,{mode,tempo}=film;told('tape','Записую рух: '+k+' з '+film.count);body.later('film',{film:k,of:film.of,skin:true,pose:stance({mode,moment:k/film.count,tempo,weights:weighed===body.made?heavy:null}),tension:film.tension/100,level:2})}
+ // Every other frame comes first: from those the movement can already be played, and the rest makes it exact meanwhile.
+ const ORDER=[0,1].flatMap(s=>Array.from({length:FRAMES/2},(_,k)=>2*k+s))
+ function onward(){const {mode,tempo,count,got}=film,k=count>1?ORDER[got]:0;told('tape','Записую рух: '+got+' з '+count);body.later('film',{film:k,of:film.of,skin:true,pose:stance({mode,moment:k/count,tempo,weights:weighed===body.made?heavy:null}),tension:film.tension/100,level:2})}
  function filmed(f,{film:k,of}){
-  if(film.of!==of||film.frames?.length!==k)return
-  film.frames.push(note(f));if(k+1<film.count)return onward()
-  const {sections,rays,volumes,lengths}=f;film.reel={frames:film.frames,plain:{sections,rays,volumes:[...volumes],lengths:[...lengths]}};film.frames=null;told(state,'');keepTape(of,film.reel);changed()
+  if(film.of!==of||!film.frames||film.frames[k])return
+  film.frames[k]=note(f);film.got++
+  const {sections,rays,volumes,lengths}=f,all=film.got===film.count,reel=frames=>({frames,plain:{sections,rays,volumes:[...volumes],lengths:[...lengths]}})
+  if(!all){if(film.got===FRAMES/2){film.reel=reel(film.frames.filter((_,i)=>i%2===0));changed()}return onward()}
+  film.reel=reel(film.frames);film.at=null;film.frames=null;told(state,'');keepTape(of,film.reel);changed()
  }
  const keepTape=(of,made)=>pack(made).then(b=>{tapes.set(of,b);if(tapes.size>8)tapes.delete(tapes.keys().next().value)}).catch(()=>{})   // without it the movement is only taken again
  const layers={muscles:true,bones:true,holds:true,webs:true,hidden:false}
@@ -45,8 +48,8 @@ export function anatomy({scene,changed,named,skin,told,cut,graph,firm,fabric}){
  const body=living(scan,man,{say(s,words=''){if(s!==state)since=Date.now();state=s;why=words;speak();if(s==='ready'||s==='pack')look();if(s==='ready')fit()},body:born,show:draw})
 
  function speak(){
-  const missing=unknown(),gone=Math.round((Date.now()-since)/1000)
-  $('engineSay').textContent=(state==='load'?'Завантажую кістки й м’язи…':state==='pack'?'Перераховую м’язи під вашу ДНК, '+gone+' с. Поки видно попереднє тіло.':state==='fail'?'Рушій зупинився: '+why:state==='ready'?list.length+' м’язів, їхніх пучків і зв’язок, '+boneNames.filter(n=>!sheet(n)).length+' кісток, хрящів і зубів. Усе з формул, за вашою ДНК.':'')+(missing.length&&state!=='load'?' Рушій ще не вміє: '+missing.join(', ')+'.':'')
+  const gone=Math.round((Date.now()-since)/1000)
+  $('engineSay').textContent=(state==='load'?'Завантажую кістки й м’язи…':state==='pack'?'Перераховую м’язи під вашу ДНК, '+gone+' с. Поки видно попереднє тіло.':state==='fail'?'Рушій зупинився: '+why:state==='ready'?list.length+' м’язів, їхніх пучків і зв’язок, '+boneNames.filter(n=>!sheet(n)).length+' кісток, хрящів і зубів. Усе з формул, за вашою ДНК.':'')
   told(state,state==='load'?'Завантажую рушій…':state==='pack'?'Рушій рахує тіло, '+gone+' с':state==='fail'?'Рушій зупинився, форма наближена':'')
   $('shellSay').textContent=drive?$('engineSay').textContent:''
   clearTimeout(speak.next);if(state==='pack'&&(group.visible||worn))speak.next=setTimeout(speak,1000)
@@ -274,7 +277,7 @@ export function anatomy({scene,changed,named,skin,told,cut,graph,firm,fabric}){
    if(state!=='ready'||!body.fits())return null
    const of=named_({mode,tension},0,tempo)
    if(film.of!==of){
-    film={of,mode,tempo,tension,frames:[],count:rate(mode)?FRAMES:1,shot:{},reel:null}
+    film={of,mode,tempo,tension,frames:[],got:0,count:rate(mode)?FRAMES:1,shot:{},reel:null}
     const kept=tapes.get(of),mine=film;if(kept)unpack(kept).then(r=>{mine.reel=r;changed()}).catch(onward);else onward()
    }
    if(!film.reel)return null
@@ -304,6 +307,6 @@ export function anatomy({scene,changed,named,skin,told,cut,graph,firm,fabric}){
    b.geometry.computeBoundingSphere();return {text:title(boneNames[bone]),at:group.localToWorld(b.geometry.boundingSphere.center.clone().applyMatrix4(b.matrix))}
   },
   /** For the checks. */
-  report:()=>({tape:{taken:taking?.frames.length??0,ready:reel?.of===take(),rolling:!!rolling,kept:[...tapes.values()].map(b=>b.length)},weighs:heavy?heavy.filter((_,i)=>i%4===0).reduce((a,x)=>a+x,0):0,mode:pose.mode,holds:holds.seen.visible,hiddenHolds:holds.hidden.visible,sinews:holds.known.length,flesh:frame?flesh.geometry.attributes.position.array.reduce((a,x)=>a+Math.abs(x),0)/flesh.geometry.attributes.position.array.length:0,covered:{...over.see},press:over.pressing??0,grip:over.grip,ends:frame&&Array.from(frame.ends),acting:!!drive,shown:group.visible,tied:!!tie,moved:tie?flesh.geometry.attributes.position.array.reduce((m,x,i)=>Math.max(m,Math.abs(x-frame.points[i])),0):0,film:{ready:!!film.reel,taken:film.frames?.length??0},inner:inner.visible,lit,off:tie?tie.part.reduce((s,x)=>s-60*Math.log(x||1e-9),0)/tie.part.length:0,state,still:!body.busy&&!timer&&!playing,why,muscles:list.length,bones:boneNames.length,muscle:list[muscle]?.name,bone:boneNames[bone],length:frame?.lengths[muscle],volume:frame?.volumes[muscle],level:frame?.sections,visible:owner?.length,points:frame?Array.from(frame.points.subarray(0,3000)):[],place:frame?Array.from(frame.places):[]})
+  report:()=>({tape:{taken:taking?.frames.length??0,ready:reel?.of===take(),rolling:!!rolling,kept:[...tapes.values()].map(b=>b.length)},weighs:heavy?heavy.filter((_,i)=>i%4===0).reduce((a,x)=>a+x,0):0,mode:pose.mode,holds:holds.seen.visible,hiddenHolds:holds.hidden.visible,sinews:holds.known.length,flesh:frame?flesh.geometry.attributes.position.array.reduce((a,x)=>a+Math.abs(x),0)/flesh.geometry.attributes.position.array.length:0,covered:{...over.see},press:over.pressing??0,grip:over.grip,ends:frame&&Array.from(frame.ends),acting:!!drive,shown:group.visible,tied:!!tie,moved:tie?flesh.geometry.attributes.position.array.reduce((m,x,i)=>Math.max(m,Math.abs(x-frame.points[i])),0):0,film:{ready:!!film.reel,whole:!!film.reel&&!film.frames,taken:film.got??0},inner:inner.visible,lit,off:tie?tie.part.reduce((s,x)=>s-60*Math.log(x||1e-9),0)/tie.part.length:0,state,still:!body.busy&&!timer&&!playing,why,muscles:list.length,bones:boneNames.length,muscle:list[muscle]?.name,bone:boneNames[bone],length:frame?.lengths[muscle],volume:frame?.volumes[muscle],level:frame?.sections,visible:owner?.length,points:frame?Array.from(frame.points.subarray(0,3000)):[],place:frame?Array.from(frame.places):[]})
  }
 }

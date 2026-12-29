@@ -23,7 +23,7 @@ constexpr std::array kGroups{
   Group{Region::quadriceps, "quadriceps", "quadriceps.muscle", "quadriceps.fat"}, Group{Region::shin, "shin", "shin.muscle", "shin.fat"},
   Group{Region::shoulders, "shoulders", "shoulders.muscle", "shoulders.fat"}, Group{Region::throat, "throat", "throat.muscle", "throat.fat"}};
 
-constexpr Range kLength{.75f, 1.3f, 1}, kShaft{.6f, 1.6f, 1}, kMuscle{.5f, 1.8f, 1}, kFat{.3f, 3, 1}, kBreath{0, 1.5f, 1};
+constexpr Range kLength{.7f, 1.4f, 1}, kShaft{.6f, 1.6f, 1}, kMuscle{.5f, 1.8f, 1}, kFat{.3f, 3, 1}, kBreath{0, 1.5f, 1};
 std::vector<Row> make_rows() {
   using enum Layer; using enum Trait; using enum Unit; using enum Cost;
   std::vector<Row> rows{
@@ -108,6 +108,24 @@ std::vector<Row> make_rows() {
 #define MUSCLE(id, group, name) rows.push_back({{static_cast<GeneId>(id), name, muscle, Region::group, size, ratio, frame, true}, kMuscle});
 #include "muscle_genes.inc"
 #undef MUSCLE
+  constexpr Range kSize{.5f, 2, 1};
+  constexpr std::array traits{length, width, depth};
+  constexpr std::array<std::array<std::string_view, 3>, 5> parts{{{"head.length", "head.width", "head.depth"}, {"lower jaw.length", "lower jaw.width", "lower jaw.depth"},
+    {"girdle.length", "girdle.width", "girdle.depth"}, {"hand.length", "hand.width", "hand.depth"}, {"foot.length", "foot.width", "foot.depth"}}};
+  for (int i = 0; i < 15; ++i)
+    rows.push_back({{static_cast<GeneId>(300 + i), parts[static_cast<std::size_t>(i / 3)][static_cast<std::size_t>(i % 3)], bone, Region::bones, traits[static_cast<std::size_t>(i % 3)], ratio, pack, false}, kSize});
+  rows.push_back({{GeneId::pelvis_length, "pelvis.length", bone, Region::pelvis, length, ratio, pack, false}, kLength});
+  rows.push_back({{GeneId::pelvis_depth, "pelvis.depth", bone, Region::pelvis, depth, ratio, pack, false}, kLength});
+  static const std::vector<std::string> bones = [] {
+    std::vector<std::string> out;
+    for (const auto& k : living::bone_kinds()) for (const char* axis : {".length", ".width", ".depth"}) out.push_back("bone " + std::string(k.name) + axis);
+    return out;
+  }();
+  for (int i = 0; i < static_cast<int>(bones.size()); ++i)
+    if (i % 3 || living::bone_kinds()[static_cast<std::size_t>(i / 3)].long_too)
+      rows.push_back({{size_of(i / 3, i % 3), bones[static_cast<std::size_t>(i)], bone, Region::bones, traits[static_cast<std::size_t>(i % 3)], ratio, pack, false},
+                      living::bone_kinds()[static_cast<std::size_t>(i / 3)].role.part == living::Part::vertebra && i % 3 == 0 ? Range{.7f, 1.4f, 1} : kSize});
+  std::ranges::sort(rows, {}, [](const Row& r) { return r.gene.id; });
   return rows;
 }
 const std::vector<Gene>& table() {
@@ -246,6 +264,23 @@ Expressed express(const Genome& genome, const living::Body& body) {
                 .eye_gap = get(eye_gap), .cheekbone = get(cheekbone_width), .jaw = get(jaw_width), .chin_wide = get(chin_width), .chin_deep = get(chin_depth), .bridge = get(nose_bridge),
                 .eye_size = get(eye_size), .eye_tilt = get(eye_tilt), .nose_length = get(nose_length), .nose_wide = get(nose_width), .nose_deep = get(nose_depth), .cheek = get(cheek_fullness),
                 .mouth_wide = get(mouth_width), .lip_upper = get(lip_upper), .lip_lower = get(lip_lower), .lips = get(lip_depth), .ear_size = get(ear_size), .ear_out = get(ear_out)}};
+  const auto three = [&](GeneId first) {
+    const int id = static_cast<int>(first);
+    const auto one = [&](int i) { return find(static_cast<GeneId>(id + i)) ? get(static_cast<GeneId>(id + i)) : 1.f; };
+    return living::BoneSize{one(0), one(1), one(2)};
+  };
+  auto& trunk = out.limbs.trunk; auto& sizes = out.limbs.sizes;
+  trunk.hip_high = get(pelvis_length); trunk.hip_deep = get(pelvis_depth);
+  sizes.head = three(head_size); sizes.jaw = three(jaw_size); sizes.girdle = three(girdle_size); sizes.hand = three(hand_size); sizes.foot = three(foot_size);
+  for (const auto& l : genome.loci()) if (find(l.gene)->region == Region::bones) {
+    const auto kinds = living::bone_kinds();
+    sizes.bone.resize(kinds.size());
+    for (std::size_t i = 0; i < kinds.size(); ++i) {
+      sizes.bone[i] = three(size_of(static_cast<int>(i), 0));
+      if (kinds[i].role.part == living::Part::vertebra) trunk.taller[kinds[i].role.number] = sizes.bone[i].length - 1;
+    }
+    break;
+  }
   out.tissue = {get(give_fat), get(give_side), get(give_muscle), get(give_skin), get(give_damping), get(firm_breast), get(firm_buttock)};
   out.breath = {get(breath_chest), get(breath_belly)};
   out.muscle = get(muscle_size); out.fat = get(fat_size); out.definition = get(definition); out.bone = get(bone_size); out.tight = get(skin_tension);

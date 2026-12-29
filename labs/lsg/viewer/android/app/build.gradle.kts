@@ -9,8 +9,8 @@ android {
         applicationId = "com.vruacom.rengine.lsg.asg"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.0.0-asg"
+        versionCode = 11
+        versionName = "1.1.0-asg"
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild {
             cmake {

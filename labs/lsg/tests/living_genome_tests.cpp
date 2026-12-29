@@ -122,6 +122,14 @@ int main(int argc, char** argv) {
     }
     assert(touched > 0 && (static_cast<int>(g.id) < 1000 || touched == 1));
   }
+  {  // Single bones: a gene for every one of them, and parts as a whole.
+    Genome one(human());
+    assert(find("bone rib4.width") && find("bone f12.length") && !find("bone fem.length") && find("bone tl13.depth"));
+    one.set(find("bone rib4.width")->id, 1.2f); one.set(find("bone sp7.length")->id, 1.1f); one.set(GeneId::hand_size, 1.3f); one.set(GeneId::pelvis_depth, .9f);
+    const auto made = express(one, body).limbs;
+    assert(near(made.sizes.bone[static_cast<std::size_t>(living::kind_of(living::left(living::Part::rib, 4)))].width, 1.2f) && near(made.trunk.taller[7], .1f));
+    assert(near(made.sizes.hand.length, 1.3f) && near(made.trunk.hip_deep, .9f) && usual.limbs.sizes.usual());
+  }
   const auto grown = express(old, body);
   assert(near(grown.limbs.thigh.length, 1.12f) && near(grown.limbs.trunk.hips, .9f) && near(grown.bone, -1.5f) && near(grown.genes().fat, 1.6f) && near(grown.definition, .4f));
   Genome soft(human());

@@ -11,7 +11,6 @@ import {topology,travel,pathTo,lod,levels,response} from './surface.js'
 import {atlas,muscleGroups} from './atlas.js'
 import {Tissue,padFirm,fatFirm} from './tissue.js'
 import {fatColour} from './shell.js'
-import {known,unknown} from './engine-genes.js'
 import {away} from './stance.js'
 import {people} from './people.js'
 import {faceMap,faceGenes,faces} from './face.js'
@@ -154,7 +153,7 @@ let real=null,came=0,off=new Float32Array(graph.length)         // the frame of 
 function atRest(){if(real){real=null;fine?.learn(fitted.points)}}
 const lit=name=>!!bones[name]&&chosen(bones[name])
 /** The skeleton of formulas, where the engine has the body of this DNA; else the quick one of the page. */
-const formula=()=>inside.skeleton(seeThrough()&&!!fitted&&inside.current()&&!unknown().length&&(!walk||!!real),fitted?.shift,walk?real:null,lit)
+const formula=()=>inside.skeleton(seeThrough()&&!!fitted&&inside.current()&&(!walk||!!real),fitted?.shift,walk?real:null,lit)
 const seeThrough=()=>solid&&layer!==0&&xray&&!($('lab').hidden&&$('dna').hidden)
 function look(){
  film.visible=suited()&&layer===2&&suitMode!=='off'&&wear.worn&&!torn;film.material=stuff[suitMode==='clear'||seeThrough()?'clear':'on'];clothShown.value=film.visible&&film.material===stuff.on?1:0;$('suits').hidden=!suited();$('gap').hidden=suitMode!=='clear'
@@ -262,7 +261,7 @@ function clothe(points,threads){
  clearTimeout(clothe.next)
  const lab=!$('lab').hidden
  if(lab?hit||target||shake:raf){clothe.next=setTimeout(()=>{if(inside.current())clothe(points,threads)},400);return}
- if(unknown().length)known(grow);else grow()
+ grow()
  const low=v=>{let y=Infinity;for(let i=1;i<bind.length;i+=3)y=Math.min(y,v[i]);return y},k=scale(),shift=[0,low(quick)/k-low(points),-away()]
  fitted={sex:D.sex,shift,points,ahead:quick.map((x,i)=>points[i]+shift[i%3]-x/k)}
  fine??=finer(threads);fine.learn(points)
@@ -510,7 +509,7 @@ function step(now){
  const prev=phase
  if(walk)phase+=dt*tempo*rate(mode)
  // The body itself moves as the engine says, in every mode of the page the same. Until its tape is ready the quick skeleton of the page moves it.
- const f=walk&&fitted?.sex===D.sex&&!unknown().length?inside.film({mode,moment:((phase%1)+1)%1,tempo,tension:Math.round(50+45*tension)}):null
+ const f=walk&&fitted?.sex===D.sex?inside.film({mode,moment:((phase%1)+1)%1,tempo,tension:Math.round(50+45*tension)}):null
  if(f&&!real){real=f;came=clock;look()}else if(!f&&real){atRest();look()}
  const mix=f?Math.min(1,(clock-came)/.35):0
  const state=walk?ensureRig().animate(mode,prev,phase,dt,tempo,tension,clock,mix===1):null

@@ -401,7 +401,10 @@ void Garment::find(std::span<const float> skin) {
       }
       return v;
     };
-    const int a = walk(last_[z(i)]), b = walk(roots_[z(i)].a), v = last_[z(i)] = off(a) <= off(b) ? a : b;
+    // Far from where it was cut it does not trust the last place: it may have gone through a limb and hang on the wrong side.
+    const auto& r = roots_[z(i)];
+    const bool lost = norm(at(skin, r.a) * r.u + at(skin, r.b) * r.v + at(skin, r.c) * r.w - p) > .9f * leash(i);
+    const int b = walk(r.a), a = lost ? b : walk(last_[z(i)]), v = last_[z(i)] = off(a) <= off(b) ? a : b;
     float best = 1e18f;
     for (int e = first_[z(v)]; e < first_[z(v + 1)]; ++e) {
       const int t = around_[z(e)];
@@ -481,12 +484,12 @@ void Garment::advance(std::span<const float> skin, std::span<const float> from, 
     const auto& t = touch_[z(i)];
     const int a = region_faces_[z(3 * t.triangle)], b = region_faces_[z(3 * t.triangle + 1)], c = region_faces_[z(3 * t.triangle + 2)];
     Vec p = at(place_, i);
-    if (hold_[z(i)] > 0) {
-      // The band grips the skin it was cut from.
-      const auto& r = roots_[z(i)];
-      const Vec home = at(skin, r.a) * r.u + at(skin, r.b) * r.v + at(skin, r.c) * r.w;
-      p = p + (home - p) * (hold_[z(i)] * (1 - std::exp(-60 * dt)));
-    }
+    const auto& r = roots_[z(i)];
+    const Vec home = at(skin, r.a) * r.u + at(skin, r.b) * r.v + at(skin, r.c) * r.w;
+    // The band grips the skin it was cut from.
+    if (hold_[z(i)] > 0) p = p + (home - p) * (hold_[z(i)] * (1 - std::exp(-60 * dt)));
+    // No garment slides further over the body than its cut has room. This also brings back what a leap of the body tore off.
+    if (const float way = norm(p - home), most = leash(i); way > most) p = home + (p - home) * (most / way);
     const Vec ground = at(skin, a) * t.u + at(skin, b) * t.v + at(skin, c) * t.w;
     const Vec out = unit(at(normal_, a) * t.u + at(normal_, b) * t.v + at(normal_, c) * t.w);
     const float deep = cloth_.thickness - dot(p - ground, out);

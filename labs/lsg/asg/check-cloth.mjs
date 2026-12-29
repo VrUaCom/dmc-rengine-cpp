@@ -25,6 +25,8 @@ for(const man of [false,true]){
   // The body goes 20 mm aside at once: the cloth comes after it, and is with it a second later.
   const aside=skin.map((x,i)=>i%3?x:x+20),was=middle(p);cloth.step(aside,1/60);const lag=was+20-middle(cloth.points());for(let i=0;i<60;i++)cloth.step(aside,1/60);const back=middle(cloth.points())-was-20
   assert(lag>.3,name+' does not lag '+lag);assert(Math.abs(back)<5,name+' stays behind '+back)
+  // Torn right through the body by a leap of it, the cloth finds its place again.
+  if(name==='tight'){const leap=skin.map((x,i)=>x+[0,-250,-350][i%3]);cloth.step(leap,1/60);cloth.step(skin,1/60);for(let i=0;i<90;i++)cloth.step(skin,1/60);assert(cloth.fit().away<away+15,name+' stays torn off '+cloth.fit().away)}
   console.log(man?'man':'woman',name,cloth.count,'points; off the body',away.toFixed(),'mm, drawn',(100*drawn).toFixed()+'%, lags',lag.toFixed(1),'mm,',ms.toFixed(1),'ms a frame')
  }
  assert(far[2]>far[0]+3,'a loose cut stands off more')
