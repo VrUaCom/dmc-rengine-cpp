@@ -64,5 +64,11 @@ assert.deepEqual(he.names(),e.names());assert.equal(he.genes(wanted(table)),fals
 assert(he.meat().every((mm,i)=>Math.abs(mm-meat.male[i])<.26||mm>63))
 const stands=he.show({level:1}),raised=he.show({level:1,pose:stance({arm:80})}),deltoid=muscles.findIndex(m=>m.name==='deltoid middle')
 assert(Math.abs(size(raised.volumes)/size(stands.volumes)-1)<.03&&raised.volumes[deltoid]>.7*stands.volumes[deltoid]&&size(stands.volumes)>size(still.volumes))
+// At the bottom of a deep squat the thigh bone stays under the skin but for the very edge of the fold: most of what looked out once is in.
+{const f=he.show({level:1,skin:true,pose:stance({mode:'deep',moment:.5})}),tri=he.weave().tri,x=f.skin,C=12,cells=new Map(),key=(a,b)=>a*4096+b
+ for(let t=0;t<tri.length;t+=3){const p=[0,1,2].map(i=>3*tri[t+i]),y=p.map(i=>x[i+1]/C),z=p.map(i=>x[i+2]/C+200);for(let a=Math.floor(Math.min(...y));a<=Math.max(...y);a++)for(let b=Math.floor(Math.min(...z));b<=Math.max(...z);b++){const k=key(a,b);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(t)}}
+ const round=(px,py,pz)=>{py+=.0021;pz+=.0013;let n=0;for(const t of cells.get(key(Math.floor(py/C),Math.floor(pz/C+200)))??[]){const [a,b,c]=[0,1,2].map(i=>3*tri[t+i]),Y=[a,b,c].map(i=>x[i+1]-py),Z=[a,b,c].map(i=>x[i+2]-pz),A=Y[1]*Z[2]-Z[1]*Y[2],B=Y[2]*Z[0]-Z[2]*Y[0],D=Y[0]*Z[1]-Z[0]*Y[1];if((A>0&&B>0&&D>0)||(A<0&&B<0&&D<0))if((A*x[a]+B*x[b]+D*x[c])/(A+B+D)>px)n+=A>0?1:-1}return n}
+ let out=0;he.bones(bones.length,5).forEach(({pos},i)=>{if(!bones[i].startsWith('fem'))return;const q=f.places.subarray(12*i,12*i+12);for(let j=0;j<pos.length;j+=3)if(round(...[0,1,2].map(r=>q[4*r]*pos[j]+q[4*r+1]*pos[j+1]+q[4*r+2]*pos[j+2]+q[4*r+3]))<1)out++})
+ assert(out<330,out+' points of the thigh bones out of the skin; it was 405')}
 assert(stands.points.some((x,i)=>Math.abs(x-still.points[i])>30));D.sex='ada'
 console.log(muscles.length,'muscles and',bones.length,'bones of the engine: named, moved, breathing, grown; archive',(readFileSync('native/living.gz').length/1e6).toFixed(2),'MB')

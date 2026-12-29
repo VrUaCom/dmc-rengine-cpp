@@ -86,7 +86,7 @@ export function shell(cut,graph){
    if(see.skin>0)put(skin,()=>0)
    if(see.fat>0)put(fatty,i=>-under(i))
    if(on)wear.follow(p)
-   return {skin:p,normal:N,from:points}
+   return {skin:p,normal:N,from:points,open:Float32Array.from({length:all},(_,i)=>Math.min(1,Math.hypot(W[3*i],W[3*i+1],W[3*i+2]))**3)}
   },
   /** mm below the skin where fat begins, and what lies under both begins a little deeper. */
   under
@@ -109,21 +109,26 @@ export function nearest(p,s,k,low,far){
 }
 /** Flesh goes with the skin over it, and none of it comes out of the fat. p: where it will be, raw: where the engine has it. In a pose it slides
  *  under the skin, so from the point that was over it at rest the way goes on to the nearest one now; edges: the neighbours of each point. */
-export function tuck(p,raw,{skin:s,normal:N,from},{at,part},under,{first,next}){
+export function tuck(p,raw,{skin:s,normal:N,from,open=null},{at,part},under,{first,next}){
  p.set(raw)
- const far=(q,j)=>(p[q]-s[j])**2+(p[q+1]-s[j+1])**2+(p[q+2]-s[j+2])**2
+ const far=(q,j)=>(raw[q]-from[j])**2+(raw[q+1]-from[j+1])**2+(raw[q+2]-from[j+2])**2
  for(let i=0;i<at.length;i++){
-  let v=at[i],j=3*v;const q=3*i;for(let h=0;h<3;h++)p[q+h]+=(s[j+h]-from[j+h])*part[i]
-  let d=far(q,j);if(d>3600)continue
-  for(let step=0;step<10;step++){let best=v;for(let e=first[v];e<first[v+1];e++){const c=far(q,3*next[e]);if(c<d){d=c;best=next[e]}}if(best===v)break;v=best}
+  let v=at[i];const q=3*i;let d=far(q,3*v)
+  if(d<=3600)for(let step=0;step<10;step++){let best=v;for(let e=first[v];e<first[v+1];e++){const c=far(q,3*next[e]);if(c<d){d=c;best=next[e]}}if(best===v)break;v=best}
+  // It goes the way of the skin that lies over it now.
+  for(let h=0;h<3;h++)p[q+h]+=(s[3*v+h]-from[3*v+h])*part[i]
   if(d>900)continue
+  // In a crease (open: 1 on a plain place, 0 in a fold) the walls look at each other, and deeper under one would be through the other.
   // Deep enough for every side the skin has here, or a flat muscle would look out between the points of a crease.
+  // The engine has it inside its own skin, so it never needs more than the fat takes and the skin was pressed in.
+  let gone=0;const pressed=Math.hypot(s[3*v]-from[3*v],s[3*v+1]-from[3*v+1],s[3*v+2]-from[3*v+2])
   for(let turn=0;turn<2;turn++){
    let most=0,way=-1
-   const ask=w=>{const k=3*w,out=(p[q]-s[k])*N[k]+(p[q+1]-s[k+1])*N[k+1]+(p[q+2]-s[k+2])*N[k+2]+under(w)+1;if(out>most){most=out;way=k}}
+   const ask=w=>{const k=3*w,deep=(under(w)+1)*(open?open[w]:1),out=Math.min(deep+pressed-gone,(p[q]-s[k])*N[k]+(p[q+1]-s[k+1])*N[k+1]+(p[q+2]-s[k+2])*N[k+2]+deep);if(out>most){most=out;way=k}}
    ask(v);for(let e=first[v];e<first[v+1];e++){const k=3*next[e],o=3*v;if(N[k]*N[o]+N[k+1]*N[o+1]+N[k+2]*N[o+2]>.5)ask(next[e])}
-   if(way<0||most>25)break
+   if(way<0||most>25*(open?open[v]:1))break
    for(let h=0;h<3;h++)p[q+h]-=most*N[way+h]
+   gone+=most
   }
  }
 }
