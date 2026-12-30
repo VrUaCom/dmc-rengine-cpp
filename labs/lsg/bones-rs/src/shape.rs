@@ -49,7 +49,7 @@ enum Part { Ball { at: V, half: V, axes: [V; 3] }, Rod { path: Vec<(V, f32)>, fl
     Block { at: V, half: V, axes: [V; 3], edge: f32 }, Blade { path: Vec<(V, f32)>, heart: V, thin: f32 }, Drum { at: V, half: V, axes: [V; 3], edge: f32, waist: f32 }, Plate { faces: Vec<[V; 3]>, thick: f32 } }
 
 /// Every piece keeps this far from the middle of a seam, mm: the grid rounds sharp corners by about as much.
-const SEAM: f32 = 0.2;
+const SEAM: f32 = 0.4;
 /// Parts melted into each other, then hollows taken out. Built in the units of a frame.
 #[derive(Clone, Debug)]
 pub struct Solid { frame: Frame, steps: Vec<Step>, home: Option<Home> }

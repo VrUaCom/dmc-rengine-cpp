@@ -165,17 +165,17 @@ const WRIST: [(&str, V, V, f32); 8] = [
 fn hindfoot(f: Frame, h: f32, heel: f32) -> Vec<(&'static str, Solid)> {
     let s = || Solid::new(f); let p = |x: f32, y: f32, z: f32| V(x, y, z * h); let b = |x: f32, y: f32, z: f32| V(x, y * heel, z * h);
     vec![
-        ("talusL", s().ball(p(0.0, 0.0, -0.02), V(0.115, 0.15, 0.12), O, 0.05).block(p(0.0, 0.0, -0.08), V(0.105, 0.115, 0.09), O, 0.9, 0.06).rod(&[(p(-0.02, -0.08, -0.1), 0.085), (p(-0.045, -0.165, -0.15), 0.088)], ACROSS, 1., 0.06)
-            .ball(p(0.0, 0.1, -0.18), V(0.085, 0.08, 0.05), O, 0.08).hollow(p(0.0, 0.02, 0.29), V(0.03, 0.17, 0.05), O, 0.06)),
-        ("calcL", s().rod(&[(b(0.03, 0.27, -0.55), 0.11), (b(0.015, 0.12, -0.46), 0.1), (p(0.025, 0.0, -0.4), 0.105), (p(0.06, -0.12, -0.42), 0.085)], ACROSS, 0.82, 0.05)
-            .block(b(0.03, 0.31, -0.55), V(0.095, 0.075, 0.15), V(-10., 0., 0.), 1., 0.1).ball(p(-0.085, -0.03, -0.33), V(0.065, 0.08, 0.032), O, 0.06)
-            .block(p(0.065, -0.15, -0.43), V(0.075, 0.045, 0.075), O, 0.9, 0.06).ball(b(-0.01, 0.26, -0.8), V(0.055, 0.075, 0.035), O, 0.06).hollow(p(-0.13, 0.08, -0.58), V(0.06, 0.18, 0.09), O, 0.06)),
-        ("navicL", s().block(p(-0.055, -0.285, -0.2), V(0.12, 0.055, 0.095), V(0., 0., -8.), 1., 0.04).ball(p(-0.16, -0.265, -0.3), V(0.04, 0.05, 0.045), O, 0.06)
-            .hollow(p(-0.047, -0.185, -0.15), V(0.095, 0.075, 0.085), O, 0.03)),
-        ("cuboiL", s().block(p(0.105, -0.29, -0.45), V(0.085, 0.105, 0.085), V(0., 0., 12.), 0.7, 0.04).hollow(p(0.1, -0.31, -0.66), V(0.1, 0.025, 0.03), O, 0.03)),
-        ("cune1L", s().block(p(-0.125, -0.4, -0.36), V(0.055, 0.08, 0.11), V(0., 0., 4.), 0.7, 0.04)),
-        ("cune2L", s().block(p(-0.045, -0.385, -0.29), V(0.044, 0.058, 0.085), O, 0.6, 0.04)),
-        ("cune3L", s().block(p(0.03, -0.385, -0.34), V(0.046, 0.074, 0.085), V(0., 0., 6.), 0.6, 0.04)),
+        ("talusL", s().ball(p(0.0, 0.06, -0.02), V(0.115, 0.15, 0.12), O, 0.05).block(p(0.0, 0.05, -0.08), V(0.1, 0.115, 0.09), O, 0.9, 0.06).rod(&[(p(-0.03, 0.0, -0.1), 0.085), (p(-0.075, -0.06, -0.15), 0.088)], ACROSS, 1., 0.06)
+            .ball(p(0.015, 0.16, -0.18), V(0.07, 0.08, 0.05), O, 0.08).ball(p(0.1, 0.05, -0.17), V(0.055, 0.06, 0.055), O, 0.07).hollow(p(0.0, 0.08, 0.29), V(0.03, 0.17, 0.05), O, 0.06)),
+        ("calcL", s().rod(&[(b(0.075, 0.27, -0.48), 0.11), (b(0.065, 0.15, -0.39), 0.1), (p(0.07, 0.06, -0.33), 0.105), (p(0.1, -0.03, -0.35), 0.085)], ACROSS, 0.82, 0.05)
+            .block(b(0.075, 0.31, -0.49), V(0.095, 0.075, 0.15), V(-10., 0., 0.), 1., 0.1).ball(p(-0.045, 0.03, -0.27), V(0.065, 0.08, 0.032), O, 0.06)
+            .block(p(0.105, -0.04, -0.36), V(0.075, 0.045, 0.075), O, 0.9, 0.06).ball(b(0.035, 0.26, -0.74), V(0.055, 0.075, 0.035), O, 0.06).hollow(p(-0.085, 0.13, -0.52), V(0.06, 0.18, 0.09), O, 0.06)),
+        ("navicL", s().block(p(-0.055, -0.165, -0.18), V(0.112, 0.062, 0.095), V(0., 0., -8.), 1., 0.04).ball(p(-0.145, -0.13, -0.27), V(0.035, 0.055, 0.045), O, 0.06)
+            .hollow(p(-0.06, -0.06, -0.14), V(0.1, 0.075, 0.085), O, 0.03)),
+        ("cuboiL", s().block(p(0.115, -0.175, -0.42), V(0.088, 0.118, 0.09), V(0., 0., 12.), 0.7, 0.04).hollow(p(0.11, -0.2, -0.63), V(0.1, 0.025, 0.03), O, 0.03)),
+        ("cune1L", s().block(p(-0.125, -0.3, -0.33), V(0.062, 0.088, 0.115), V(0., 0., 4.), 0.7, 0.04)),
+        ("cune2L", s().block(p(-0.035, -0.29, -0.26), V(0.05, 0.072, 0.09), O, 0.6, 0.04)),
+        ("cune3L", s().block(p(0.045, -0.285, -0.31), V(0.054, 0.09, 0.09), V(0., 0., 6.), 0.6, 0.04)),
     ]
 }
 
@@ -197,12 +197,12 @@ pub fn leg(j: &Joints) -> Bones {
     let high = j.floor(ankle).map_or(0.55, |d| d / foot.unit);
     for (name, solid) in hindfoot(foot, high, heel) { add(name, "foot", solid); }
     for k in 1..=5 {
-        let side = [-0.125, -0.045, 0.03, 0.09, 0.155][k - 1]; let from = [-0.47, -0.435, -0.45, -0.39, -0.35][k - 1]; let level = [-0.4, -0.29, -0.34, -0.45, -0.52][k - 1] * high;
+        let side = [-0.125, -0.045, 0.03, 0.09, 0.155][k - 1]; let from = [-0.395, -0.37, -0.38, -0.31, -0.26][k - 1]; let level = [-0.36, -0.25, -0.3, -0.4, -0.48][k - 1] * high;
         let count = if k == 1 { 2 } else { 3 };
         // The big toe has two bones, the others three; the body bends each at joints of its own.
         let p: Vec<V> = (1..=4).map(|i| toe(k, i.min(if k == 1 { 3 } else { 4 }))).collect::<Result<_, _>>()?;
         // The knuckle lies behind the web of the toes.
-        let base = foot.point(V(side, from, level)); let p = { let mut p = p; p[0] = p[0] - ahead * (0.07 * foot.unit); p }; let w = [0.135, 0.08, 0.08, 0.08, 0.085][k - 1];
+        let base = foot.point(V(side, from, level)); let p = { let mut p = p; let back = if k == 1 { [0.18, 0.11, 0.1, 0.1] } else { [0.135, 0.03, 0., 0.] }; for (q, d) in p.iter_mut().zip(back) { *q = *q - ahead * (d * foot.unit); } p }; let w = [0.135, 0.08, 0.08, 0.08, 0.085][k - 1];
         let mut mt = finger(Frame::along(base, p[0], V(0., 1., 0.)), w, false, false);
         if k == 5 { mt = mt.rod(&[(V(0.06, -0.06, -0.03), 0.065), (V(0.12, 0.05, -0.05), 0.045)], ACROSS, 1., 0.06); }   // the spur at the outer edge
         add(&format!("mt{k}L"), "foot", mt);
@@ -217,6 +217,8 @@ pub fn leg(j: &Joints) -> Bones {
 }
 pub fn arm(j: &Joints) -> Bones {
     let (shoulder, elbow, wrist) = (j.at("l-shoulder")?, j.at("l-elbow")?, j.at("l-hand")?);
+    // The joint of a body lies in the middle of its flesh; the bones lie nearer to the back of the elbow, the side without muscles.
+    let elbow = { let arm = elbow - shoulder; let way = arm.unit(); let up = V(0., 1., 0.); elbow + (up - way * up.dot(way)).unit() * (0.026 * arm.len()) };
     let (little, fore) = (j.at("l-finger-5-1")?, j.at("l-finger-2-1")?);
     let along = (elbow - wrist).unit();
     // The elbow bends to the front in the plane of both halves of the arm.

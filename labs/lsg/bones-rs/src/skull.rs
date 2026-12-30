@@ -17,8 +17,8 @@ fn whole(f: Frame, wide: f32, back: f32, nose: f32) -> Solid {
         // brows and the bridge of the nose
         .rod(&[(V(-0.2, 0.05, 0.015), 0.027), (V(-0.1, 0.092, 0.07), 0.027), (V(0., 0.075, 0.09), 0.033), (V(0.1, 0.092, 0.07), 0.027), (V(0.2, 0.05, 0.015), 0.027)], FRONT, 0.85, 0.08)
         // upper jaw
-        .ball(V(0., -0.2, 0.015), V(0.116, 0.14, 0.1), O, 0.05)
-        .ball(V(0., -0.285, 0.0), V(0.126, 0.05, 0.115), O, 0.04);
+        .ball(V(0., -0.18, 0.015), V(0.116, 0.13, 0.1), O, 0.05)
+        .ball(V(0., -0.262, 0.0), V(0.126, 0.045, 0.115), O, 0.04);
     for q in [1., -1.] {
         s = s
             // the floor of the skull behind the eyes
@@ -83,7 +83,7 @@ fn jaw(f: Frame) -> Solid {
 /// Half an arch of seven teeth: how far along the arch, half-width, half-depth, height of the crown, roots.
 const TEETH: [(f32, f32, f32, f32, i32); 7] = [(0.09, 0.019, 0.016, 0.044, 1), (0.255, 0.0155, 0.0155, 0.04, 1), (0.4, 0.0175, 0.019, 0.046, 1), (0.525, 0.0155, 0.021, 0.036, 1), (0.64, 0.0155, 0.021, 0.034, 2), (0.79, 0.023, 0.0245, 0.032, 2), (0.96, 0.0225, 0.0235, 0.03, 2)];
 fn tooth(f: Frame, i: usize, upper: bool, q: f32) -> Solid {
-    let (t, w, d, high, roots) = TEETH[i]; let high = 1.3 * high; let w = if upper || i > 1 { w } else { w * 0.72 };
+    let (t, w, d, high, roots) = TEETH[i]; let high = if upper { 1.6 } else { 1.35 } * high; let w = if upper || i > 1 { w } else { w * 0.72 };
     // The arch is half an ellipse; the lower one is a little smaller.
     let a = t * 1.42; let (rx, rz) = if upper { (0.118, 0.17) } else { (0.111, 0.16) };
     let at = V(q * rx * a.sin(), 0., -0.075 + rz * a.cos()); let out = V(q * a.sin() / rx, 0., a.cos() / rz).unit();
@@ -122,7 +122,7 @@ pub fn skull(j: &Joints) -> Result<Vec<Named>, String> {
     ];
     for (name, at) in [("par", vec![V(0.14, 0.42, back * 0.5), V(0.27, 0.23, back * 0.42), V(0.31, 0.08, back * 0.69), V(0.22, 0.15, back * 0.9), V(0.14, 0.3, back * 0.88)]), ("temp", vec![V(0.27, -0.01, back * 0.42), V(0.28, -0.12, back * 0.6), V(0.21, -0.1, back * 0.6), V(0.25, -0.085, -0.2)]),
         ("zyg", vec![V(0.2, -0.1, 0.02), V(0.21, 0.0, 0.01), V(0.245, -0.1, -0.1)]), ("max", vec![V(0.08, -0.2, 0.06), V(0.07, -0.09, 0.09), V(0.05, -0.02, 0.09), V(0.09, -0.29, 0.02)]),
-        ("nas", vec![V(0.016, 0.0, 0.135)]), ("lac", vec![V(0.06, -0.03, 0.045)]), ("pal", vec![V(0.05, -0.24, -0.075)])] {
+        ("nas", vec![V(0.016, 0.0, 0.135)]), ("lac", vec![V(0.06, -0.03, 0.045)]), ("pal", vec![V(0.05, -0.16, -0.12), V(0.04, -0.235, -0.09)])] {
         for (mark, q) in ["A", "B"].into_iter().zip(two(&at)) { seeds.push((format!("{name}{mark}"), q)); }
     }
     let points: Vec<&[V]> = seeds.iter().map(|s| s.1.as_slice()).collect();
@@ -132,7 +132,7 @@ pub fn skull(j: &Joints) -> Result<Vec<Named>, String> {
     }
     add("vomer", Solid::new(f).plate(&[[V(0., -0.06, -0.1), V(0., -0.09, 0.02)], [V(0., -0.23, -0.07), V(0., -0.23, 0.08)]], 0.0075, 0.01));
     add("jaw", jaw(f));
-    let y = -0.53; let back_h = j.front(f.point(V(0., y, 0.)).1).map_or(-0.032, |z| ((z - f.at.2) / unit - 0.075).min(-0.032)); add("hyoid", Solid::new(f).rod(&[(V(-0.075, y + 0.035, back_h - 0.138), 0.011), (V(-0.06, y + 0.01, back_h - 0.058), 0.012), (V(-0.028, y, back_h - 0.008), 0.018), (V(0., y, back_h), 0.022), (V(0.028, y, back_h - 0.008), 0.018), (V(0.06, y + 0.01, back_h - 0.058), 0.012), (V(0.075, y + 0.035, back_h - 0.138), 0.011)], FRONT, 0.6, 0.01));
+    let y = -0.53; let back_h = j.front(f.point(V(0., y, 0.)).1).map_or(-0.032, |z| ((z - f.at.2) / unit - 0.15).min(-0.1)); add("hyoid", Solid::new(f).rod(&[(V(-0.075, y + 0.035, back_h - 0.138), 0.011), (V(-0.06, y + 0.01, back_h - 0.058), 0.012), (V(-0.028, y, back_h - 0.008), 0.018), (V(0., y, back_h), 0.022), (V(0.028, y, back_h - 0.008), 0.018), (V(0.06, y + 0.01, back_h - 0.058), 0.012), (V(0.075, y + 0.035, back_h - 0.138), 0.011)], FRONT, 0.6, 0.01));
     for (row, upper) in [("u", true), ("l", false)] { for (first, q) in [(0, 1.), (7, -1.)] { for i in 0..7 { add(&format!("t{row}{}", first + i), tooth(f, i, upper, q)); } } }
     Ok(out)
 }

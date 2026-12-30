@@ -38,7 +38,7 @@ fn smooth(p: &[(V, f32)], many: usize) -> Vec<(V, f32)> {
 /// What the trunk is built on: the line through the middles of the vertebral bodies and the space inside the chest.
 pub struct Trunk { spine: Curve, nape: f32, tall: f32, pub wide: f32 }
 /// Heights of the bodies with their discs as shares of the free spine, from the fifth lumbar up to the axis.
-const LEVELS: [f32; 24] = [0.056, 0.056, 0.0555, 0.0545, 0.053, 0.053, 0.051, 0.0485, 0.0465, 0.0445, 0.043, 0.0415, 0.04, 0.0385, 0.037, 0.0355, 0.0345, 0.031, 0.0285, 0.0275, 0.0275, 0.0275, 0.0335, 0.028];
+const LEVELS: [f32; 24] = [0.053, 0.053, 0.0525, 0.0515, 0.0505, 0.0505, 0.0485, 0.047, 0.0465, 0.046, 0.0455, 0.045, 0.044, 0.0425, 0.041, 0.039, 0.037, 0.031, 0.0285, 0.0275, 0.0275, 0.0275, 0.0335, 0.028];
 
 impl Trunk {
     pub fn of(j: &Joints) -> Result<Trunk, String> {
@@ -47,12 +47,12 @@ impl Trunk {
         let back = |y: f32| j.back(y).ok_or(format!("no back at height {y}"));
         let base = hip.1 + 0.137 * (head.1 - hip.1); let tall = head.1 - base;
         let mut p = vec![];
-        for (t, deep) in [(0.0, 0.146), (0.09, 0.142), (0.2, 0.134), (0.33, 0.116), (0.48, 0.11), (0.62, 0.114), (0.74, 0.122), (0.84, 0.128)] {
+        for (t, deep) in [(0.0, 0.146), (0.09, 0.142), (0.2, 0.128), (0.33, 0.1), (0.48, 0.096), (0.62, 0.111), (0.74, 0.134), (0.84, 0.122)] {
             let y = base + t * tall; p.push(V(0., y, back(y)? + deep * tall));
         }
         // The neck climbs from the chest to the skull, which rests on it under the ear.
         let last = p[p.len() - 1]; let top = V(0., head.1 + 0.012 * tall, head.2 - 0.004 * tall);
-        p.push(last.mix(top, 0.5) + FRONT * (0.002 * tall)); p.push(top);
+        p.push(last.mix(top, 0.5) - FRONT * (0.001 * tall)); p.push(top);
         let spine = Curve::through(&p);
         // The notch between the collar bones lies in front of the disc under the second vertebra of the chest. Necks differ in
         // length far more than chests, so the first vertebra of the chest is found from there, and the neck takes the rest.
@@ -95,15 +95,15 @@ fn vertebra(t: &Trunk, n: usize) -> Solid {
         // Going up the bodies grow narrower and deeper, the tips slope down most in the middle.
         let w = 0.037 - 0.0125 * (1. - (1. - chest).powi(2)) + 0.004 * (chest - 0.8).max(0.) * 5.; let d = 0.029 - 0.0095 * chest;
         let slope = (std::f32::consts::PI * (chest * 0.9 + 0.08)).sin(); let reach = 0.043 + 0.012 * chest;
-        let tip = m(0., -0.3 - 0.85 * slope, -0.09 + 0.007 * slope + 0.004 * chest);
+        let tip = m(0., -0.3 - 0.85 * slope, -0.071 + 0.006 * chest);
         body(s, w, d, h, k)
             .rod(&[(m(0.0145, 0.2, -0.021), r(0.0068)), (m(0.017, 0.16, -0.041), r(0.0075))], UP, 1.2, r(0.007))
             .rod(&[(m(-0.0145, 0.2, -0.021), r(0.0068)), (m(-0.017, 0.16, -0.041), r(0.0075))], UP, 1.2, r(0.007))
             .rod(&[(m(0.016, 0.14, -0.044), r(0.0085)), (m(0.007, -0.05, -0.054), r(0.009)), (m(0., -0.14, -0.059), r(0.008))], FRONT, 0.6, r(0.006))
             .rod(&[(m(-0.016, 0.14, -0.044), r(0.0085)), (m(-0.007, -0.05, -0.054), r(0.009)), (m(0., -0.14, -0.059), r(0.008))], FRONT, 0.6, r(0.006))
-            .rod(&[(m(0., -0.1, -0.055), r(0.0145)), (m(0., -0.2 - 0.45 * slope, -0.074), r(0.0125)), (tip, r(0.0085))], ACROSS, 0.4, r(0.01))
-            .rod(&[(m(0.018, 0.14, -0.043), r(0.0085)), (m(0.034, 0.2, -0.055), r(0.0076)), (m(reach, 0.28, -0.065), r(0.0092))], FRONT, 0.85, r(0.007))
-            .rod(&[(m(-0.018, 0.14, -0.043), r(0.0085)), (m(-0.034, 0.2, -0.055), r(0.0076)), (m(-reach, 0.28, -0.065), r(0.0092))], FRONT, 0.85, r(0.007))
+            .rod(&[(m(0., -0.1, -0.053), r(0.0125)), (m(0., -0.2 - 0.4 * slope, -0.0625), r(0.0112)), (tip, r(0.0078))], ACROSS, 0.38, r(0.01))
+            .rod(&[(m(0.018, 0.14, -0.043), r(0.0085)), (m(0.034, 0.2, -0.055), r(0.0082)), (m(reach - 0.002, 0.27, -0.063), r(0.0085))], FRONT, 0.75, r(0.007))
+            .rod(&[(m(-0.018, 0.14, -0.043), r(0.0085)), (m(-0.034, 0.2, -0.055), r(0.0082)), (m(0.002 - reach, 0.27, -0.063), r(0.0085))], FRONT, 0.75, r(0.007))
             .pair(m(0.0145, 0.42, -0.044), V(r(0.0068), 0.2, r(0.0042)), 0., r(0.006))
             .pair(m(0.0125, -0.36, -0.05), V(r(0.0068), 0.2, r(0.0042)), 0., r(0.006))
             .hollow(m(0., 0.05, -0.0345), V(r(0.0125), 1.2, r(0.0118)), O, r(0.003))
@@ -149,7 +149,7 @@ fn body(s: Solid, w: f32, d: f32, h: f32, k: f32) -> Solid {
 }
 
 fn sacrum(t: &Trunk) -> Solid {
-    let top = t.vertebra(0); let start = top.point(V(0., -0.62, -0.06)); let k = t.tall;
+    let top = t.vertebra(0); let start = top.point(V(0., -0.84, -0.08)); let k = t.tall;
     // It leans back under the last lumbar, then curls forward to the tail.
     let f = Frame { at: start, side: ACROSS, up: V(0., 0.80, 0.6).unit(), front: ACROSS.cross(V(0., 0.80, 0.6).unit()), unit: k, turn: 0., near: 1., far: 1., low: 1. };
     let mut s = Solid::new(f)
@@ -174,20 +174,22 @@ fn sacrum(t: &Trunk) -> Solid {
 
 /// A rib runs out and back from the spine, turns at its angle, goes round the chest and down to the front.
 fn rib(t: &Trunk, j: &Joints, n: usize) -> Result<(Solid, V), String> {
-    let v = t.vertebra(16 - n); let k = t.tall; let u = n as f32 / 11.;
+    let v = t.vertebra(16 - n); let k = t.tall;
     let head = v.at + v.side * (0.02 * k) + v.up * (0.32 * v.unit) - v.front * (0.016 * k);
     let knob = v.at + v.side * (0.05 * k) + v.up * (0.12 * v.unit) - v.front * (0.054 * k);
     // The chest is an egg. Its half-width and depth come from the body itself, less the flesh over the ribs.
-    let drop = [0.085, 0.118, 0.138, 0.152, 0.165, 0.175, 0.192, 0.21, 0.23, 0.246, 0.256, 0.225][n] * k;
-    let wide = [0.105, 0.152, 0.178, 0.196, 0.208, 0.217, 0.222, 0.224, 0.222, 0.214, 0.19, 0.12][n] * k;
-    let deep = [0.11, 0.17, 0.21, 0.24, 0.262, 0.276, 0.282, 0.276, 0.255, 0.226, 0.165, 0.085][n] * k;
-    let end = [2.5, 2.6, 2.66, 2.68, 2.66, 2.62, 2.54, 2.42, 2.25, 2.05, 1.5, 1.0][n];
-    let hind = knob.2 - 0.02 * k * (1. - (u - 0.5).abs()); let middle = V(0., 0., hind + deep / 2. + 0.012 * k);
+    let drop = [0.105, 0.135, 0.133, 0.14, 0.158, 0.16, 0.166, 0.175, 0.2, 0.23, 0.32, 0.385][n] * k;
+    let wide = [0.1, 0.148, 0.167, 0.18, 0.192, 0.198, 0.206, 0.207, 0.21, 0.208, 0.177, 0.145][n] * k;
+    let deep = [0.15, 0.215, 0.238, 0.275, 0.297, 0.318, 0.306, 0.291, 0.255, 0.22, 0.219, 0.105][n] * k;
+    let end = [2.5, 2.7, 2.76, 2.76, 2.66, 2.62, 2.5, 2.32, 2.14, 1.95, 1.5, 1.0][n];
+    // Its angle lies behind the tip of the vertebra, the more the lower the rib; there the drop is steepest.
+    let hind = knob.2 - [0., 0., 0., 0.005, 0.005, 0.006, 0.009, 0.012, 0.016, 0.021, 0.029, 0.028][n] * k - 0.061 * deep; let middle = V(0., 0., hind + deep / 2.);
+    let early = [0.9, 0.95, 0.9, 0.8, 0.68, 0.58, 0.46, 0.42, 0.42, 0.45, 0.6, 0.8][n];
     let mut p = vec![(head, 0.0085), (head.mix(knob, 0.55), 0.0062), (knob, 0.0078)];
     let steps = 9;
     for i in 1..=steps {
         let a = 0.5 + (end - 0.5) * i as f32 / steps as f32;        // from behind (0) round the side to the front (pi)
-        let down = drop * ((a - 0.35) / 2.3).max(0.).powf(0.95);
+        let down = drop * (end - 0.35) / 2.3 * ((a - 0.35) / (end - 0.35)).powf(early);
         let x = wide * a.sin().max(0.).powf(0.82); let z = middle.2 - deep * 0.5 * a.cos() * 1.0;
         let y = knob.1 - down - if n > 0 { 0. } else { 0.004 * k };
         // Never through the skin: stay a finger's breadth of flesh inside.
@@ -228,16 +230,16 @@ fn hip_bone(t: &Trunk, j: &Joints, hip: V) -> Solid {
     let u = 0.215 * t.tall; let sac = t.vertebra(0); let joint = V(0.098 * t.tall, sac.at.1 - 0.06 * t.tall, sac.at.2 - 0.048 * t.tall);
     let f = Frame { at: hip, side: ACROSS, up: UP, front: FRONT, unit: u, turn: 0., near: 1., far: 1., low: 1. };
     let l = |q: V| (q - hip) * (1. / u); let sj = l(joint); let mid = -hip.0 / u;
-    let pubis = V(mid + 0.07, -0.25, 0.38); let seat = V(-0.17, -0.38, -0.22);
+    let pubis = V(mid + 0.07, -0.15, 0.35); let seat = V(-0.28, -0.31, -0.22);
     let heart = V(0.35 * hip.0, 0., 0.5 * (hip.2 + sac.at.2)); let k = |q: V| tuck(j, &f, q, heart, 12.);
     // The crest: an S seen from above, highest over the middle of the wing.
     let row = |p: [V; 6], r: f32| smooth(&p.map(|q| (k(q), r)), 11);
-    let crest = row([V(0.23, 0.52, 0.40), V(0.33, 0.77, 0.24), V(0.25, 1.0, 0.03), V(0.07, 1.02, -0.17), V(sj.0 + 0.1, 0.85, -0.36), V(sj.0 + 0.02, 0.54, -0.45)], 0.047);
-    let middle = row([V(0.13, 0.34, 0.27), V(0.17, 0.52, 0.12), V(0.12, 0.6, -0.04), V(0.0, 0.62, -0.18), V(sj.0 + 0.11, 0.56, -0.32), V(sj.0 + 0.04, 0.42, -0.36)], 0.);
+    let crest = row([V(0.23, 0.54, 0.43), V(0.31, 0.79, 0.33), V(0.2, 1.0, 0.19), V(0.0, 1.04, 0.02), V(sj.0 + 0.04, 0.86, -0.25), V(sj.0 - 0.02, 0.56, -0.38)], 0.047);
+    let middle = row([V(0.13, 0.34, 0.27), V(0.15, 0.52, 0.17), V(0.08, 0.6, 0.04), V(-0.05, 0.62, -0.1), V(sj.0 + 0.08, 0.56, -0.25), V(sj.0 + 0.02, 0.42, -0.32)], 0.);
     let under = row([V(0.12, 0.18, 0.24), V(0.08, 0.2, 0.1), V(0.02, 0.24, -0.04), V(-0.05, 0.29, -0.14), V(sj.0 + 0.09, 0.35, -0.21), V(sj.0 + 0.05, 0.31, -0.26)], 0.);
     let base = row([V(0.12, 0.03, 0.2), V(0.07, 0.04, 0.1), V(0.0, 0.08, 0.0), V(-0.07, 0.14, -0.1), V(-0.09, 0.23, -0.17), V(sj.0 + 0.05, 0.29, -0.24)], 0.);
     let points = |r: &[(V, f32)]| -> [V; 11] { std::array::from_fn(|i| r[i].0) };
-    let ring = smooth(&[(V(-0.06, -0.12, -0.12), 0.16), (V(-0.12, -0.26, -0.2), 0.135), (seat, 0.13), (V(-0.28, -0.46, -0.06), 0.1), (V(0.6 * mid, -0.44, 0.1), 0.075), (pubis + V(0.02, -0.1, -0.05), 0.085)], 14);
+    let ring = smooth(&[(V(-0.1, -0.1, -0.12), 0.16), (V(-0.18, -0.21, -0.2), 0.135), (seat, 0.13), (V(-0.4, -0.36, -0.09), 0.1), (V(0.68 * mid, -0.33, 0.08), 0.075), (pubis + V(0.02, -0.1, -0.05), 0.085)], 14);
     Solid::new(f)
         // the wing: a bent plate between crest, front spine and the sacrum
         .plate(&[points(&crest), points(&middle), points(&under), points(&base)], 0.034, 0.06)
@@ -248,17 +250,17 @@ fn hip_bone(t: &Trunk, j: &Joints, hip: V) -> Solid {
         .rod(&[(sj + V(0.03, -0.12, 0.03), 0.1), (V(-0.05, 0.28, 0.03), 0.13), (V(-0.05, 0.1, 0.05), 0.18)], ACROSS, 0.9, 0.12)
         .ball(V(0.03, 0.2, 0.11), V(0.13, 0.2, 0.12), V(-18., 0., -12.), 0.14)
         // the block around the socket
-        .ball(V(-0.03, 0.0, 0.), V(0.185, 0.235, 0.23), O, 0.12)
+        .ball(V(-0.085, 0.0, 0.), V(0.17, 0.225, 0.225), O, 0.12)
         // front bridge to the middle, down to the seat bone and back up
-        .rod(&[(V(-0.05, 0.02, 0.14), 0.13), (V(0.5 * mid, -0.05, 0.31), 0.09), (pubis + V(0.03, 0.08, 0.), 0.09)], FRONT, 0.9, 0.1)
+        .rod(&[(V(-0.05, 0.02, 0.14), 0.13), (V(0.5 * mid, 0.01, 0.29), 0.09), (pubis + V(0.03, 0.08, 0.), 0.09)], FRONT, 0.9, 0.1)
         .ball(pubis, V(0.06, 0.16, 0.085), V(-35., 0., 0.), 0.08)
         .ball(pubis + V(0.09, 0.0, -0.03), V(0.12, 0.14, 0.07), V(-30., -20., 0.), 0.06)
         .rod(&ring, FRONT, 1., 0.07)
         .ball(seat + V(0.02, 0.02, -0.02), V(0.09, 0.14, 0.11), V(-18., 0., 0.), 0.08)
-        .rod(&[(V(-0.09, -0.1, -0.24), 0.06), (V(-0.17, -0.17, -0.33), 0.024)], UP, 1., 0.07)
+        .rod(&[(V(-0.13, -0.08, -0.24), 0.06), (V(-0.24, -0.13, -0.34), 0.024)], UP, 1., 0.07)
         .hollow(O, V(0.158, 0.158, 0.158), O, 0.012)
         .hollow(V(0.13, 0., 0.02), V(0.13, 0.145, 0.145), O, 0.02)
-        .hollow(V(0.4 * mid, -0.24, 0.09), V(0.165, 0.12, 0.12), V(0., -40., 0.), 0.05)
+        .hollow(V(0.5 * mid, -0.17, 0.09), V(0.165, 0.105, 0.12), V(0., -40., 0.), 0.05)
 }
 
 /// The shoulder blade on the back of the ribs, its socket under the collar bone.
@@ -266,20 +268,20 @@ fn blade(t: &Trunk, j: &Joints, shoulder: V) -> Solid {
     let k = t.tall; let f = Frame { at: shoulder, side: V(0.89, 0., 0.456).unit(), up: UP, front: V(-0.456, 0., 0.89).unit(), unit: 0.23 * k, turn: 0., near: 1., far: 1., low: 1. };
     // Points of the plate: inner edge, upper corner, lower corner; `side` runs from the inner edge to the socket.
     let heart = V(0., 0., t.vertebra(11).at.2 + 0.05 * k); let g = |q: V| tuck(j, &f, q, heart, 9.);
-    let (up, low, root, neck) = (V(-0.6, 0.3, -0.06), V(-0.52, -0.92, -0.12), V(-0.76, 0.02, -0.1), V(-0.24, -0.03, -0.03));
+    let (up, low, root, neck) = (V(-0.68, 0.2, -0.04), V(-0.62, -0.95, -0.09), V(-0.86, 0.0, -0.07), V(-0.24, -0.03, -0.03));
     let (up, low, root) = (g(up), g(low), g(root));
     Solid::new(f)
-        .plate(&[[up, V(-0.42, 0.24, -0.1), V(-0.24, 0.1, -0.04)], [root, V(-0.52, -0.02, -0.13), neck], [g(V(-0.74, -0.38, -0.2)), g(V(-0.54, -0.36, -0.17)), g(V(-0.33, -0.3, -0.09))], [low + V(-0.09, 0.08, 0.), low, low + V(0.09, 0.09, 0.02)]], 0.017, 0.03)
-        .rod(&[(up, 0.027), (g(V(-0.76, 0.12, -0.15)), 0.023), (root, 0.023), (g(V(-0.74, -0.38, -0.2)), 0.023), (g(V(-0.62, -0.8, -0.22)), 0.028), (low, 0.04)], FRONT, 0.8, 0.03)
-        .rod(&[(low, 0.045), (g(V(-0.33, -0.44, -0.12)), 0.042), (V(-0.22, -0.15, -0.05), 0.055)], FRONT, 0.8, 0.04)
+        .plate(&[[up, V(-0.42, 0.24, -0.1), V(-0.24, 0.1, -0.04)], [root, V(-0.52, -0.02, -0.1), neck], [g(V(-0.86, -0.4, -0.15)), g(V(-0.62, -0.38, -0.13)), g(V(-0.37, -0.32, -0.07))], [low + V(-0.09, 0.08, 0.), low, low + V(0.09, 0.09, 0.02)]], 0.017, 0.03)
+        .rod(&[(up, 0.027), (g(V(-0.82, 0.1, -0.09)), 0.023), (root, 0.023), (g(V(-0.86, -0.4, -0.15)), 0.023), (g(V(-0.73, -0.83, -0.17)), 0.028), (low, 0.04)], FRONT, 0.8, 0.03)
+        .rod(&[(low, 0.045), (g(V(-0.39, -0.46, -0.09)), 0.042), (V(-0.22, -0.15, -0.05), 0.055)], FRONT, 0.8, 0.04)
         // the neck and the shallow socket
         .rod(&[(V(-0.27, -0.03, -0.03), 0.07), (V(-0.2, -0.03, -0.01), 0.09)], FRONT, 0.8, 0.06)
         .ball(V(-0.185, -0.03, 0.), V(0.04, 0.14, 0.1), O, 0.05)
         .hollow(O, V(0.17, 0.17, 0.17), O, 0.01)
         // the ridge behind and the roof over the shoulder
-        .rod(&[(root + V(0.02, 0.01, -0.02), 0.022), (V(-0.54, 0.07, -0.21), 0.03), (V(-0.32, 0.18, -0.25), 0.04), (V(-0.14, 0.3, -0.22), 0.052)], FRONT, 0.9, 0.05)
-        .plate(&[[root + V(0.03, 0.0, -0.01), V(-0.52, 0.02, -0.14), V(-0.3, 0.04, -0.07)], [root + V(0.03, 0.02, -0.03), V(-0.54, 0.06, -0.21), V(-0.33, 0.17, -0.25)]], 0.015, 0.03)
-        .rod(&[(V(-0.14, 0.31, -0.22), 0.066), (V(-0.05, 0.325, -0.13), 0.1), (V(-0.03, 0.33, 0.02), 0.082)], UP, 0.48, 0.04)
+        .rod(&[(root + V(0.02, 0.01, -0.02), 0.022), (V(-0.56, 0.05, -0.15), 0.03), (V(-0.37, 0.11, -0.2), 0.04), (V(-0.2, 0.2, -0.2), 0.052)], FRONT, 0.9, 0.05)
+        .plate(&[[root + V(0.03, 0.0, -0.01), V(-0.52, 0.01, -0.1), V(-0.3, 0.04, -0.05)], [root + V(0.03, 0.02, -0.03), V(-0.56, 0.04, -0.15), V(-0.35, 0.13, -0.2)]], 0.015, 0.03)
+        .rod(&[(V(-0.19, 0.21, -0.2), 0.066), (V(-0.12, 0.235, -0.12), 0.095), (V(-0.1, 0.25, 0.01), 0.078)], UP, 0.48, 0.04)
         // the beak in front
         .rod(&[(V(-0.22, 0.09, 0.02), 0.052), (V(-0.21, 0.17, 0.1), 0.044), (V(-0.13, 0.13, 0.22), 0.036)], UP, 1., 0.05)
 }
@@ -291,24 +293,27 @@ pub fn trunk(j: &Joints) -> Result<Vec<Named>, String> {
     add("sac".into(), "trunk", sacrum(&t)); add("iliumL".into(), "trunk", hip_bone(&t, j, hip)); add("scL".into(), "girdle", blade(&t, j, shoulder));
     let (stern, plate) = breast_bone(&t, j)?; add("stern".into(), "trunk", stern);
     // The collar bone goes from the corner of the breast bone to the roof over the shoulder.
-    let unit = 0.23 * t.tall(); add("clL".into(), "girdle", crate::limbs::collar(plate.point(V(0.16, 0.06, -0.01)), shoulder + V(-0.14 * unit, 0.335 * unit, 0.02 * unit)));
+    let unit = 0.23 * t.tall(); add("clL".into(), "girdle", crate::limbs::collar(plate.point(V(0.16, 0.06, -0.01)), shoulder + V(-0.21 * unit, 0.255 * unit, 0.01 * unit)));
     for n in 0..12 {
         let (s, last) = rib(&t, j, n)?; add(format!("rib{n}L"), "trunk", s);
         // Cartilage: seven ribs reach the breast bone.
         if n < 7 {
-            let k = t.tall(); let y = [-0.06, -0.3, -0.42, -0.54, -0.66, -0.75, -0.82, -0.9, -1.0, -1.12][n.min(9)];
-            let goal = plate.point(V([0.17, 0.12, 0.11, 0.12, 0.13, 0.13, 0.11, 0.17, 0.3, 0.48][n], y, -0.005));
+            let k = t.tall(); let y = [-0.06, -0.28, -0.46, -0.63, -0.77, -0.85, -0.91][n];
+            let goal = plate.point(V([0.17, 0.12, 0.11, 0.12, 0.13, 0.13, 0.11][n], y, -0.005));
             let f = Frame { at: last, side: ACROSS, up: UP, front: FRONT, unit: k, turn: 0., near: 1., far: 1., low: 1. }; let l = |q: V| (q - last) * (1. / k);
-            let bend = last.mix(goal, 0.45) + UP * (-0.012 * k * (n as f32 / 4.).min(1.6)) + FRONT * (0.008 * k);
-            add(format!("cost{n}L"), "trunk", Solid::new(f).rod(&[(O, 0.0125), (l(bend), 0.0125), (l(goal), 0.0112)], FRONT, 0.66, 0.004));
+            let bend = last.mix(goal, 0.42) + UP * ([0., -0.005, -0.01, -0.015, -0.02, -0.026, -0.042][n] * k) + FRONT * ([0.008, 0.008, 0.008, 0.008, 0.012, 0.018, 0.022][n] * k);
+            add(format!("cost{n}L"), "trunk", Solid::new(f).rod(&[(l(bend).unit() * 0.011, 0.0112), (l(bend), 0.0118), (l(goal), 0.011)], FRONT, 0.66, 0.004));
         }
     }
-    // Discs fill the room between two bodies.
-    for n in 0..23 {
-        let (a, b) = (t.vertebra(n), t.vertebra(n + 1)); let (p, q) = (a.point(V(0., 0.4, 0.)), b.point(V(0., -0.4, 0.))); let k = t.tall();
-        let up = (b.at - a.at).unit(); let f = Frame { at: p.mix(q, 0.5), side: ACROSS, up, front: ACROSS.cross(up), unit: k, turn: 0., near: 1., far: 1., low: 1. }; let u = (n as f32 / 22.).min(1.);
+    // Discs fill the room between two bodies: from the axis (0) down to the sacrum (22). The head turns on its two highest
+    // vertebrae without one.
+    for disc in 0..23 {
+        let low = t.vertebra(0); let k = t.tall(); let n = 21usize.saturating_sub(disc);
+        let (p, q, up) = if disc == 22 { (low.point(V(0., -0.66, -0.03)), low.point(V(0., -0.4, 0.)), low.up.mix(V(0., 0.8, 0.6), 0.5).unit()) }
+            else { let (a, b) = (t.vertebra(n), t.vertebra(n + 1)); (a.point(V(0., 0.4, 0.)), b.point(V(0., -0.4, 0.)), (b.at - a.at).unit()) };
+        let f = Frame { at: p.mix(q, 0.5), side: ACROSS, up, front: ACROSS.cross(up), unit: k, turn: 0., near: 1., far: 1., low: 1. }; let u = (n as f32 / 22.).min(1.);
         let (w, d) = if n < 5 { (0.042, 0.026) } else if n < 17 { (0.034 - 0.013 * u, 0.0235 - 0.006 * u) } else { (0.024, 0.0145) };
-        add(format!("disc{n}"), "trunk", Solid::new(f).drum(O, V(w, (0.5 * (q - p).len() / k - 0.0006).max(0.0025), d), 0.0022, -0.05));
+        add(format!("disc{disc}"), "trunk", Solid::new(f).drum(O, V(w, (0.5 * (q - p).len() / k - 0.0006).max(0.0025), d), 0.0022, -0.05));
     }
     Ok(out)
 }
