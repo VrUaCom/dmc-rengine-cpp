@@ -42,8 +42,7 @@ function trunk(rig,g,p,height){
  const b=pelvis(g,p),root=rig.center.clone().add(V(b.side*rig.leg,height,0))
  return transform(rig.center,root,rot(Y,b.turn).multiply(rot(Z,b.tilt)).multiply(rot(X,g.lean*.4)))
 }
-/** Quiet standing. The line of weight falls 47 mm before the ankles and wanders there by 18 mm, as measured on people:
- https://www.frontiersin.org/articles/10.3389/fphys.2019.00625/pdf. weights: of the parts, from the engine. The hips go where that asks for. */
+/** Quiet standing. The line of weight falls 47 mm before the ankles and wanders there by 18 mm. weights: of the parts, from the engine. The hips go where that asks for. */
 export function stand(rig,phase=0,weights=null){
  const by=new Vector3(),t=phase*tau,goal=V(4*sin(t),0,rig.sides[0].A.z+(47+7*sin(2*t)+2*sin(5*t))*rig.leg);let p=pose(rig,'stand',phase,1,by)
  if(weights)for(let i=0;i<5;i++){const c=weight(p.mats,weights);by.x+=goal.x-c.x;by.z+=goal.z-c.z;p=pose(rig,'stand',phase,1,by)}

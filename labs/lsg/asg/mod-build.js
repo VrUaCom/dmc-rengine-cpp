@@ -39,8 +39,8 @@ export function refit(b,news){
  for(const s of order){if(moved.has(s.at))continue;moved.set(s.at,at);const next=order.filter(q=>q.at===s.at).map(q=>news.get(q.i)).find(Boolean),part=next??b.subarray(s.at,s.at+s.size);parts.push([at,part]);at+=next?pad(part.length,2048):part.length}
  const out=join(parts,at),d=view(out);all.forEach((s,i)=>{if(s.size)d.setUint32(8+4*i,moved.get(s.at),true)});return out
 }
-/** Smoother meshes: every triangle becomes n×n smaller ones on a curved patch that follows the normals of its corners
- (Vlachos and others, Curved PN Triangles, 2001). Edges meet as before: what an edge does depends on its two ends alone. Where a crease is sharp it stays. */
+/** Smoother meshes: every triangle becomes n×n smaller ones on a curved patch that follows the normals of its corners.
+ Edges meet as before: what an edge does depends on its two ends alone. Where a crease is sharp it stays. */
 export function finer(meshes,n){
  const corner=new Map(),key=(p,v)=>p[3*v]+','+p[3*v+1]+','+p[3*v+2]
  const read=meshes.map(m=>{const f=s=>new Float32Array(s.slice().buffer),[P,N,U,J,W]=m.streams;return {P:f(P),N:f(N),U:new Int16Array(U.slice().buffer),J,W:new Uint16Array(W.slice().buffer)}})

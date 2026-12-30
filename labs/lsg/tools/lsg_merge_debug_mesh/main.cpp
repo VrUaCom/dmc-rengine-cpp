@@ -67,7 +67,7 @@ int main(int argc, char** argv) {
   const auto joint_index_count = joints.indices.size();
 
   for (auto& vertex : joints.vertices) {
-    vertex.region_id = 255u;  // Reserved RMS0 diagnostic region: MakeHuman joint marker geometry.
+    vertex.region_id = 255u;  // Reserved RMS0 diagnostic region: joint marker geometry.
   }
 
   body.vertices.insert(body.vertices.end(), joints.vertices.begin(), joints.vertices.end());

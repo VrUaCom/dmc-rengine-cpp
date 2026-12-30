@@ -12,7 +12,7 @@ The prototype now establishes the deterministic LSG contract and one shared Wind
 - three checked-in development JSON profiles compile to compact canonical binary genomes; generated microdetail remains zero bytes on disk. Male Base and Female Base own the two shared carriers; Character 2 (**Ada**) references the Female carrier and adds only her own Human/Face/Skin DNA. No duplicate Ada body/eye carrier is packaged.
 - shared PCG-style integer hash contract in C++ and GLSL. The 64-bit genome seed is folded deterministically into the 32-bit Vulkan seed key so the high half is not silently discarded.
 - shared `SkinPhenotype` decoder consumes Skin/MicroDetail/Physiology DNA for every profile; semantic `BodyRegion` labels no longer phase-shift procedural noise or create material seams.
-- stable object-space cell/Worley-like pore field with deterministic position, radius, depth and orientation bias; no pore texture is stored on disk.
+- stable object-space cell/cellular pore field with deterministic position, radius, depth and orientation bias; no pore texture is stored on disk.
 - pixel-footprint detail scheduler (`MACRO`, `MESO`, `MICRO`, `MICRO_HIGH`) driven from world/object-space derivatives rather than camera distance alone.
 - band-limited meso variation, roughness response and low-frequency vascular variation.
 - shared skin material library: pigment transport (melanin/haemoglobin/carotene), surface coat/oil/hydration, pores/follicles/freckles/wrinkles, physiology response, dielectric GGX and bounded real-time subsurface transport. The active GPU skin state is one 80-byte UBO shared by the renderer path; there are no per-character skin shader binaries.
@@ -56,7 +56,7 @@ body.change(other);                          // те саме тіло з інш
 - **Шкіра над плечем** не сідає на кістку: `JointSkin::flesh()` лишає їй товщину, яку м'якоть мала в спокої.
 - **Рівні** `full`, `reduced`, `coarse`, `skinning` вибирає `level_for` за розміром на екрані.
 
-Обмеження: задні краї складок у паху та під коліном заходять в інший бік тіла, бо шкіра ще не стикається сама з собою. Перевірка перетинів у тестах бере центр і радіус м'яза, а не готову сітку. Рівень `full` ще повільний для гри. Інерції та дихання немає. Кістки походять з BodyParts3D, CC BY 4.0: `asg/skeleton.LICENSE.md`.
+Обмеження: задні краї складок у паху та під коліном заходять в інший бік тіла, бо шкіра ще не стикається сама з собою. Перевірка перетинів у тестах бере центр і радіус м'яза, а не готову сітку. Рівень `full` ще повільний для гри. Інерції та дихання немає. Ліцензія даних скелета: `asg/skeleton.LICENSE.md`.
 
 ### Кістки як форма: довжина й товщина ніг і рук
 
@@ -151,7 +151,7 @@ solver.enclose(link, skin, &flow);                           // останнє �
 - **Фасція як програма** (`muscle_fascia.cpp`, числа в `Body::fascia`): пам'ятає, як м'язи лежали в спокої, і тягне їх назад, ніколи не вздовж м'яза. `taut` не дає м'язу зім'ятися, `sheet` тримає пучки одного листа поруч, `tie` не дає сусідам розійтися в згині.
 - **Кріплення** (`muscle_root.cpp`): кожне волокно на кінці м'яза має своє місце на кістці, на широкому сухожилку або на сусідньому м'язі. Кінці шляхів стоять на поверхні кістки, а не поруч із нею.
 - **Сухожилля як програма** (`sinew.cpp`): шість типів: сухожилок, спільний сухожилок (п'ятковий, триголового, чотириголового), апоневроз, зв'язка, кільце-утримувач (зап'ясток, долоня, гомілковостоп) і плівка між пучками одного м'яза. Програма знає, що з чим з'єднане, де лежить у позі й наскільки розтягнене. Вона нічого не малює: місця питає той, хто дивиться.
-- **Вага і стійка** (`balance.cpp`): важить кожну частину тіла за об'ємом її кісток, м'язів і решти під шкірою. Природна стійка (`stand` у `asg/motion.js`) ставить стопи під таз і веде таз туди, де лінія ваги падає на 47 мм перед щиколотками, з живим похитуванням ([виміри на людях](https://www.frontiersin.org/articles/10.3389/fphys.2019.00625/pdf)).
+- **Вага і стійка** (`balance.cpp`): важить кожну частину тіла за об'ємом її кісток, м'язів і решти під шкірою. Природна стійка (`stand` у `asg/motion.js`) ставить стопи під таз і веде таз туди, де лінія ваги падає на 47 мм перед щиколотками, з живим похитуванням.
 - **Міст у DMC Rengine** (`bridge/`, вимикач `-DDMC_RENGINE_LIVING_BODY=ON` у кореневому CMake): `bake()` робить з живого тіла `modviz::CharacterPrototype`: точки, нормалі, трикутники, 58 вузлів і по три впливи на вершину з сумою 31. Це межі шкіри MOD, і декодер гри читає кожну вершину. Вузлів 58, а не 70, бо номер кістки там стоїть у байті помноженим на 4, тож хребет іде через ланку. Файлу MOD міст не пише.
 - **Глибока фасція** (`envelope()`): натягнута плівка під жиром довкола всього тіла. Лежить на м'язах, перекидається через борозни між ними. Тонка всюди (0.4 мм), товста там, де каже `Body::sheets`: поперек, бік стегна, піхва прямого м'яза живота, підошва, долоня, зап'ястя, гомілковостоп. Де вона товща, там рельєф м'якший.
 - **Широкі м'язи** - листи, а не шнури: `joins()` дає поверхню між сусідніми пучками одного м'яза (`Muscle::fan`).

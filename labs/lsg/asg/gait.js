@@ -1,6 +1,6 @@
 // Walking and running from the angles of the joints over one stride, the way they go in people: thigh against the upright,
 // bend of the knee, foot against the shin (toes up is plus), in degrees. 0 is the moment the foot meets the ground.
-// The curves are typical ones, drawn by hand after what gait studies describe; they are not a recording of a person.
+// The curves are drawn by hand; they are not a recording of a person.
 import {roll} from './flex.js'
 const {sin,cos,max,min,sqrt,PI}=Math,rad=PI/180,clip=x=>max(0,min(1,x)),smooth=x=>clip(x)**2*(3-2*clip(x))
 /** A smooth closed curve through [time, value]; value and slope in time. */
