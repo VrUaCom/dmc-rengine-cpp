@@ -71,7 +71,7 @@ pub fn look(p: V, n: V, v: V, l: V, axis: V, ends: f32, seed: u32, pix: f32) -> 
     let deep = (p - at).dot(n).max(0.); let mut lit = 1.;
     if deep > 0. {
         let up = l.dot(n); lit = 0.;
-        if up > 0.02 { let o = at + l * (deep / up); for (c, r) in rooms.into_iter().flatten() { lit = f32::max(lit, step(-0.08, 0.08, (r - (o - c).len()) / r)); } }
+        if up > 0.02 { let o = at + l * (deep / up); for (c, r) in rooms.into_iter().zip(see).filter(|q| q.1 > 0.).filter_map(|q| q.0) { lit = f32::max(lit, step(-0.08, 0.08, (r - (o - c).len()) / r)); } }
     }
     let far = 0.4 * wide + 0.4 * wear + 0.2 * hold; let mut tone = V(0.85, 0.755, 0.585).mix(V(0.93, 0.88, 0.785), step(0.2, 0.75, far));
     tone = tone.mix(V(0.71, 0.55, 0.36), 0.5 * grip * (1. - hold)) * (0.965 + 0.07 * fibre); tone = tone.mix(times(tone, V(0.78, 0.62, 0.52)), 0.55 * bed).mix(V(0.25, 0.17, 0.11), 0.6 * line);

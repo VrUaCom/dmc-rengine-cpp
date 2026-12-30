@@ -251,6 +251,7 @@ export function anatomy({scene,changed,named,skin,told,cut,graph,firm,fabric}){
  bar()
 
  return {
+  groups:[bones,inner],
   group,
   /** What a view shows: groups of muscles, or all of them, or bones alone. */
   open({groups=null,muscles=true}={}){

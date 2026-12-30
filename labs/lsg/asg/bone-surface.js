@@ -22,11 +22,17 @@ export function grain(geometry,id,kind='bone'){
  }
  geometry.setAttribute('grain',new BufferAttribute(out,4))
 }
+/** Nearer bones first, so that what they hide is not worked out: all bones share one place at rest, and three.js sorts by that place. */
+export function nearFirst(renderer,at=new Vector3()){
+ renderer.setOpaqueSort((a,b)=>a.groupOrder-b.groupOrder||a.renderOrder-b.renderOrder||(a.object.userData.far??a.z)-(b.object.userData.far??b.z)||a.id-b.id)
+ return (camera,groups)=>{for(const group of groups)if(group.visible)for(const m of group.children)if(m.isMesh&&m.visible){
+  m.geometry.boundingSphere??m.geometry.computeBoundingSphere();m.userData.far=at.copy(m.geometry.boundingSphere.center).applyMatrix4(m.matrixWorld).project(camera).z}}
+}
 /** Lets a standard material draw it. The colour of the material stays for what is no bone. */
 export function living(material){
  material.onBeforeCompile=s=>{
   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 grain;varying vec4 vGrain;varying vec3 vRest,vRestN,vLook;')
-   .replace('#include <project_vertex>','#include <project_vertex>\nvGrain=grain;vRest=position;vRestN=normal;{mat4 back=inverse(modelViewMatrix);vLook=isOrthographic?mat3(back)*vec3(0.,0.,-1.):position-back[3].xyz;}')
+   .replace('#include <project_vertex>','#include <project_vertex>\nvGrain=grain;vRest=position;vRestN=normal;vLook=(projectionMatrix[2][3]==0.?vec3(0.,0.,-1.):mvPosition.xyz+vec3(0.,0.,projectionMatrix[3][3]/projectionMatrix[2][3]))*mat3(modelViewMatrix);')
   s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec4 vGrain;varying vec3 vRest,vRestN,vLook;uniform mat3 normalMatrix;\n'+formulas)
    .replace('#include <color_fragment>',`#include <color_fragment>
 BoneMatter bone;bool isBone=dot(vGrain.xyz,vGrain.xyz)>.25;

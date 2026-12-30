@@ -3,7 +3,7 @@ import {modes,rate,makeRig,pose,stand,prepare,ripple,transmission} from './motio
 import {anatomy} from './anatomy.js'
 import {meat} from './meat.js'
 import {solver} from './solver.js'
-import {grain,living as surfaced} from './bone-surface.js'
+import {grain,living as surfaced,nearFirst} from './bone-surface.js'
 import {skeleton as scanned,normals as shade,drive,credit} from './bones.js'
 import {landmarks} from './flex.js'
 import * as genes from './shape.js'
@@ -28,7 +28,7 @@ import {Lens} from './lens.js'
 import {workshop} from './workshop.js'
 const $=s=>document.getElementById(s),host=$('view'),V=(...v)=>new T.Vector3(...v),P=a=>V(...a),pi=Math.PI,rad=pi/180,{sin,cos}=Math
 import {renderer} from './cpu.js'
-const r=renderer()
+const r=renderer(),sortBones=nearFirst(r)
 r.setPixelRatio(Math.min(2,devicePixelRatio));host.prepend(r.domElement)
 const scene=new T.Scene(),camera=new Lens(),ctl=new OrbitControls(camera,r.domElement)
 ctl.minZoom=.22;ctl.maxZoom=9;ctl.screenSpacePanning=true
@@ -206,7 +206,7 @@ function update(){
 }
 function render(){
  stance()
- showLOD();fine?.follow();drape();if(marker.visible)marker.quaternion.copy(camera.quaternion);guest.draw(()=>r.render(scene,camera))
+ showLOD();fine?.follow();drape();if(marker.visible)marker.quaternion.copy(camera.quaternion);sortBones(camera,inside.groups);guest.draw(()=>r.render(scene,camera))
  const mark=solid||guest.open?null:inside.mark(),l=$('label');l.hidden=!mark;if(!mark)return
  l.textContent=mark.text;const p=mark.at.project(camera),x=(p.x+1)*host.clientWidth/2,y=(1-p.y)*host.clientHeight/2
  l.hidden=x<0||y<0||x>host.clientWidth||y>host.clientHeight

@@ -30,16 +30,17 @@ BoneMatter boneMatter(vec3 p,vec3 n,vec3 v,vec3 l,vec3 axis,float ends,uint seed
   float k=SEEN(.5); float fibre=.5;
   if(k>0.){ vec4 f=boneNoise(q/.5,seed+14u); fibre=mix(.5,f.w,k); vec3 s=f.xyz/.5; s+=dot(s,axis)*axis*(-.86); g+=s*.026*k*(1.-.6*ends); }
   // Beds of the small vessels: lines where a slow noise passes its middle value.
-  vec4 way=boneNoise(w/15.+boneNoise(p/5.,seed+15u).xyz*.09,seed+16u); way.xyz=way.xyz*BONE_TURN; float off=(way.w-.5)*15./max(length(way.xyz),.25),bed=0.;
-  k=SEEN(.8)*smoothstep(.45,.62,boneNoise(w.zxy/10.,seed+19u).w)*smoothstep(.3,.55,wear.w);
-  if(k>0.&&abs(off)<.45){ float x=off/.45,y=1.-x*x; bed=y*y*k; g+=way.xyz/max(length(way.xyz),.25)*(4.*x*y*.17/.45)*k; }
+  float bed=0.; k=SEEN(.8)*smoothstep(.3,.55,wear.w); if(k>0.) k*=smoothstep(.45,.62,boneNoise(w.zxy/10.,seed+19u).w);
+  if(k>0.){ vec4 way=boneNoise(w/15.+boneNoise(p/5.,seed+15u).xyz*.09,seed+16u); way.xyz=way.xyz*BONE_TURN; float off=(way.w-.5)*15./max(length(way.xyz),.25);
+   if(abs(off)<.45){ float x=off/.45,y=1.-x*x; bed=y*y*k; g+=way.xyz/max(length(way.xyz),.25)*(4.*x*y*.17/.45)*k; } }
   // Hairlines of dry bone.
   float line=0.; k=SEEN(.16); if(k>0.){ vec4 w=boneNoise(q/6.+vec3(hold.w*.12),seed+17u); float x=abs(w.w-.5)*6./max(length(w.xyz),.3); line=(1.-smoothstep(.02,.1,x))*k*smoothstep(.55,.7,boneNoise(p/7.,seed+18u).w); }
   vec3 m=normalize(n-(g-n*dot(g,n)));
   // The rooms: where the surface cuts one, the look goes in and meets its far wall. One equation, no steps.
   vec4 room[3]; float seen[3];
   seen[0]=SEEN(1.); seen[1]=SEEN(.45); seen[2]=SEEN(.16);
-  room[0]=boneRoom(p,11.,.45,1.5,.45,seed+21u); room[1]=boneRoom(p+3.1,2.4,.12,.75,mix(.22,.85,ends),seed+22u); room[2]=boneRoom(p-1.7,.85,.05,.24,mix(.4,.9,ends),seed+23u);
+  room[0]=room[1]=room[2]=vec4(0.);
+  if(seen[0]>0.) room[0]=boneRoom(p,11.,.45,1.5,.45,seed+21u); if(seen[1]>0.) room[1]=boneRoom(p+3.1,2.4,.12,.75,mix(.22,.85,ends),seed+22u); if(seen[2]>0.) room[2]=boneRoom(p-1.7,.85,.05,.24,mix(.4,.9,ends),seed+23u);
   room[1].xyz-=3.1; room[2].xyz+=1.7;
   vec3 at=p,wall=m; float part=0.;
   for(int turn=0;turn<2;turn++) for(int i=0;i<3;i++) if(room[i].w>0.&&seen[i]>0.){
