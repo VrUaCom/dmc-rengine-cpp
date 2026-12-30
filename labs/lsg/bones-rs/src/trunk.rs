@@ -27,6 +27,14 @@ impl Curve {
     pub fn way(&self, t: f32) -> V { (self.at((t + 0.01).min(1.)) - self.at((t - 0.01).max(0.))).unit() }
 }
 
+/// Points with radii along a smooth curve through the given ones.
+fn smooth(p: &[(V, f32)], many: usize) -> Vec<(V, f32)> {
+    let c = Curve::through(&p.iter().map(|q| q.0).collect::<Vec<_>>()); let mut mark = vec![0f32]; for w in p.windows(2) { mark.push(mark[mark.len() - 1] + (w[1].0 - w[0].0).len()); }
+    let all = mark[mark.len() - 1];
+    (0..many).map(|i| { let t = i as f32 / (many - 1) as f32; let k = mark.partition_point(|m| *m < t * all).clamp(1, p.len() - 1); let s = ((t * all - mark[k - 1]) / (mark[k] - mark[k - 1])).clamp(0., 1.);
+        (c.at(t), p[k - 1].1 + (p[k].1 - p[k - 1].1) * s) }).collect()
+}
+
 /// What the trunk is built on: the line through the middles of the vertebral bodies and the space inside the chest.
 pub struct Trunk { spine: Curve, nape: f32, tall: f32, pub wide: f32 }
 /// Heights of the bodies with their discs as shares of the free spine, from the fifth lumbar up to the axis.
@@ -107,7 +115,7 @@ fn vertebra(t: &Trunk, n: usize) -> Solid {
             s = s.rod(&[(m(q * 0.017, 0.06, -0.01), r(0.0052)), (m(q * 0.0255, 0.04, -0.019), r(0.0085)), (m(q * 0.0245, 0.02, -0.027), r(0.0078))], UP, 1., r(0.006))
                 .rod(&[(m(q * 0.023, 0.04, -0.028), r(0.0068)), (m(q * 0.011, 0.02, -0.042), r(0.0065)), (m(0., 0., -0.048), r(0.0065))], FRONT, 0.6, r(0.006))
                 .rod(&[(m(q * 0.021, 0.0, -0.006), r(0.0055)), (m(q * (0.031 + 0.006 * last), -0.04, -0.009 - 0.01 * last), r(0.0062))], UP, 1., r(0.007))
-                .rod(&[(m(0., -0.02, -0.046), r(0.0062)), (m(q * (0.0045 - 0.004 * last), -0.12 - 0.2 * last, -0.062 - 0.02 * last - 0.006 * (1. - u)), r(0.0052))], UP, 1., r(0.006));
+                .rod(&[(m(0., -0.02, -0.046), r(0.0062)), (m(q * (0.0045 - 0.004 * last), -0.6 - 0.25 * last, -0.062 - 0.02 * last - 0.006 * (1. - u)), r(0.0052))], UP, 1., r(0.006));
         }
         // the hole beside the body, for the vessel to the head
         s.hollow(m(0., 0.05, -0.0255), V(r(0.0155), 1.4, r(0.0108)), O, r(0.003))
@@ -215,14 +223,19 @@ fn hip_bone(t: &Trunk, j: &Joints, hip: V) -> Solid {
     let u = 0.215 * t.tall; let sac = t.vertebra(0); let joint = V(0.098 * t.tall, sac.at.1 - 0.06 * t.tall, sac.at.2 - 0.048 * t.tall);
     let f = Frame { at: hip, side: ACROSS, up: UP, front: FRONT, unit: u, turn: 0., near: 1., far: 1., low: 1. };
     let l = |q: V| (q - hip) * (1. / u); let sj = l(joint); let mid = -hip.0 / u;
-    let crest_back = sj + V(-0.03, 0.2, -0.25); let spine_front = V(0.24, 0.56, 0.38); let top = V(0.34, 0.92, -0.14);
-    let pubis = V(mid + 0.06, -0.2, 0.4); let seat = V(-0.12, -0.42, -0.14);
+    let pubis = V(mid + 0.06, -0.2, 0.4); let seat = V(-0.13, -0.44, -0.17);
     let heart = V(0.35 * hip.0, 0., 0.5 * (hip.2 + sac.at.2)); let k = |q: V| tuck(j, &f, q, heart, 12.);
-    let (crest_back, spine_front, top) = (k(crest_back), k(spine_front), k(top));
+    // The crest: an S seen from above, highest over the middle of the wing.
+    let row = |p: [V; 6], r: f32| smooth(&p.map(|q| (k(q), r)), 11);
+    let crest = row([V(0.24, 0.54, 0.40), V(0.35, 0.80, 0.24), V(0.36, 1.0, -0.02), V(0.2, 1.07, -0.28), sj + V(0.18, 0.42, -0.27), sj + V(-0.02, 0.2, -0.26)], 0.047);
+    let middle = row([V(0.13, 0.34, 0.27), V(0.17, 0.52, 0.12), V(0.15, 0.6, -0.06), V(0.05, 0.64, -0.2), sj + V(0.14, 0.12, -0.14), sj + V(0.03, 0.05, -0.12)], 0.);
+    let under = row([V(0.03, 0.12, 0.19), V(0.04, 0.2, 0.06), V(0.02, 0.24, -0.07), V(-0.05, 0.27, -0.15), sj + V(0.12, -0.16, -0.06), sj + V(0.05, -0.17, 0.0)], 0.);
+    let points = |r: &[(V, f32)]| -> [V; 11] { std::array::from_fn(|i| r[i].0) };
+    let ring = smooth(&[(V(-0.05, -0.12, -0.12), 0.15), (V(-0.09, -0.29, -0.19), 0.118), (seat, 0.122), (V(-0.27, -0.49, 0.0), 0.08), (V(0.62 * mid, -0.42, 0.17), 0.062), (pubis + V(0.02, -0.1, -0.05), 0.078)], 14);
     Solid::new(f)
         // the wing: a bent plate between crest, front spine and the sacrum
-        .plate(&[[spine_front, k(V(0.32, 0.82, 0.12)), top, crest_back], [V(0.13, 0.36, 0.27), k(V(0.17, 0.52, 0.08)), k(V(0.12, 0.55, -0.2)), sj + V(0.03, 0.06, -0.09)], [V(0.03, 0.12, 0.19), V(0.04, 0.18, 0.02), k(V(0.0, 0.16, -0.2)), sj + V(0.05, -0.17, 0.02)]], 0.038, 0.06)
-        .rod(&[(spine_front + V(0., -0.05, 0.02), 0.05), (k(V(0.31, 0.77, 0.17)), 0.052), (k(V(0.35, 0.9, -0.0)), 0.048), (top, 0.046), (k(top.mix(crest_back, 0.55) + V(0.0, 0.1, -0.02)), 0.05), (crest_back, 0.07)], ACROSS, 0.95, 0.08)
+        .plate(&[points(&crest), points(&middle), points(&under)], 0.034, 0.06)
+        .rod(&crest, ACROSS, 0.95, 0.07)
         .ball(sj + V(0.035, -0.02, -0.02), V(0.07, 0.17, 0.12), V(-20., 0., 0.), 0.1)
         .ball(V(0.09, 0.3, 0.25), V(0.045, 0.07, 0.05), O, 0.1)
         // the block around the socket
@@ -230,9 +243,8 @@ fn hip_bone(t: &Trunk, j: &Joints, hip: V) -> Solid {
         // front bridge to the middle, down to the seat bone and back up
         .rod(&[(V(-0.05, 0.02, 0.14), 0.13), (V(0.5 * mid, -0.02, 0.34), 0.092), (pubis + V(0.02, 0.06, 0.), 0.095)], FRONT, 0.9, 0.1)
         .ball(pubis, V(0.055, 0.18, 0.085), V(-22., 0., 0.), 0.08)
-        .rod(&[(pubis + V(0.02, -0.1, -0.05), 0.08), (V(0.6 * mid, -0.4, 0.17), 0.07), (seat + V(-0.03, -0.02, 0.1), 0.085)], ACROSS, 0.75, 0.06)
-        .rod(&[(V(-0.05, -0.12, -0.12), 0.15), (V(-0.09, -0.27, -0.17), 0.125), (seat, 0.135)], FRONT, 1., 0.1)
-        .ball(seat + V(0.02, 0.02, -0.02), V(0.1, 0.17, 0.12), V(-18., 0., 0.), 0.08)
+        .rod(&ring, FRONT, 1., 0.07)
+        .ball(seat + V(0.02, 0.02, -0.02), V(0.09, 0.14, 0.11), V(-18., 0., 0.), 0.08)
         .rod(&[(V(-0.09, -0.1, -0.24), 0.06), (V(-0.17, -0.17, -0.33), 0.024)], UP, 1., 0.07)
         .hollow(O, V(0.158, 0.158, 0.158), O, 0.012)
         .hollow(V(0.13, 0., 0.02), V(0.13, 0.145, 0.145), O, 0.02)
@@ -241,10 +253,10 @@ fn hip_bone(t: &Trunk, j: &Joints, hip: V) -> Solid {
 
 /// The shoulder blade on the back of the ribs, its socket under the collar bone.
 fn blade(t: &Trunk, j: &Joints, shoulder: V) -> Solid {
-    let k = t.tall; let f = Frame { at: shoulder, side: V(0.8, 0., 0.6).unit(), up: UP, front: V(-0.6, 0., 0.8), unit: 0.23 * k, turn: 0., near: 1., far: 1., low: 1. };
+    let k = t.tall; let f = Frame { at: shoulder, side: V(0.89, 0., 0.456).unit(), up: UP, front: V(-0.456, 0., 0.89).unit(), unit: 0.23 * k, turn: 0., near: 1., far: 1., low: 1. };
     // Points of the plate: inner edge, upper corner, lower corner; `side` runs from the inner edge to the socket.
     let heart = V(0., 0., t.vertebra(11).at.2 + 0.05 * k); let g = |q: V| tuck(j, &f, q, heart, 9.);
-    let (up, low, root, neck) = (V(-0.62, 0.3, -0.12), V(-0.5, -0.92, -0.2), V(-0.78, 0.02, -0.16), V(-0.24, -0.03, -0.03));
+    let (up, low, root, neck) = (V(-0.6, 0.3, -0.06), V(-0.52, -0.92, -0.12), V(-0.76, 0.02, -0.1), V(-0.24, -0.03, -0.03));
     let (up, low, root) = (g(up), g(low), g(root));
     Solid::new(f)
         .plate(&[[up, V(-0.42, 0.24, -0.1), V(-0.24, 0.1, -0.04)], [root, V(-0.52, -0.02, -0.13), neck], [g(V(-0.74, -0.38, -0.2)), g(V(-0.54, -0.36, -0.17)), g(V(-0.33, -0.3, -0.09))], [low + V(-0.09, 0.08, 0.), low, low + V(0.09, 0.09, 0.02)]], 0.022, 0.03)

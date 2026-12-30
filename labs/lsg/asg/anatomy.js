@@ -1,4 +1,5 @@
 // The «Анатомія» screen: bones and muscles of the C++ engine, for the DNA of the page.
+import {grain,living as surfaced} from './bone-surface.js'
 import * as T from 'three'
 import scan from './ada.json'
 import man from './male.json'
@@ -20,7 +21,7 @@ const sheet=name=>name.startsWith('intercostals')
 /** skin(points,weave): the skin of the present DNA, while worn; told(state,words): how far the engine is. scene: where the body goes. changed(): draw again. named(id): the scanned bone of that name, if any. */
 export function anatomy({scene,changed,named,skin,told,cut,graph,firm,fabric}){
  const group=new T.Group(),bones=new T.Group();group.add(bones);group.visible=false;scene.add(group)
- const plain=new T.MeshStandardMaterial({color:0xe4ddca,roughness:.5,metalness:.05,side:T.DoubleSide}),hot=new T.MeshStandardMaterial({color:0xffaf47,emissive:0x642608,roughness:.5,side:T.DoubleSide})
+ const plain=surfaced(new T.MeshStandardMaterial({color:0xe4ddca,roughness:.5,metalness:0,side:T.DoubleSide})),hot=new T.MeshStandardMaterial({color:0xffaf47,emissive:0x642608,roughness:.5,side:T.DoubleSide})
  const flesh=new T.Mesh(new T.BufferGeometry(),new T.MeshStandardMaterial({vertexColors:true,roughness:.55,metalness:.03,side:T.DoubleSide}));flesh.frustumCulled=false;group.add(flesh)
  const holds=roots(SINEW);group.add(holds.seen,holds.hidden,holds.webs,holds.rings)
  const over=shell({...cut,fabric,openings:()=>D.sex==='male'?3:5},graph);group.add(over.group);let clad='',pressed=new Map(),covers=null,heavy=null,weighed='',raf=0
@@ -64,7 +65,7 @@ export function anatomy({scene,changed,named,skin,told,cut,graph,firm,fabric}){
   list=names.muscles;boneNames=names.bones;frame=null
   for(const m of bones.children)m.geometry.dispose();bones.clear();inner.clear();floor=Infinity
   meshes.forEach(({pos,tri},i)=>{
-   const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setIndex(new T.BufferAttribute(tri,1));g.computeVertexNormals()
+   const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setIndex(new T.BufferAttribute(tri,1));g.computeVertexNormals();grain(g,boneNames[i],kindOf(boneNames[i]))
    const m=new T.Mesh(g,plain);m.matrixAutoUpdate=false;m.userData.bone=i;m.visible=!sheet(boneNames[i]);bones.add(m);
    const own=new T.Mesh(g,plain);own.matrixAutoUpdate=false;own.visible=m.visible;inner.add(own);for(let k=1;k<pos.length;k+=3)floor=Math.min(floor,pos[k])
   })
@@ -74,6 +75,7 @@ export function anatomy({scene,changed,named,skin,told,cut,graph,firm,fabric}){
   fill()
  }
  const EXTRA={cricoid:'Перснеподібний хрящ',thyroid:'Щитоподібний хрящ',windpipe:'Трахея',meniscus:'Меніск',sesam:'Сесамоподібна кістка',malleus:'Молоточок',incus:'Коваделко',stapes:'Стремінце',eye:'Око'}
+ const kindOf=n=>{const k=named(n)?.scan.kind;return k==='bone'||/^(sesam|malleus|incus|stapes)/.test(n)?'bone':k==='tooth'?'tooth':/^eye/.test(n)?'plain':'soft'}
  const title=n=>named(n)?.name??(EXTRA[/^[a-z]+/.exec(n)?.[0]]?EXTRA[/^[a-z]+/.exec(n)[0]]+n.replace(/^[a-z]+/,'').replace(/ ?(\d+)/,' $1').replace(/L$/,' · Л').replace(/R$/,' · П'):n)
  const visible=i=>only&&muscle>=0?i===muscle:shown?shown.includes(list[i].group):zone==='all'||list[i].group===zone
  const label=i=>(called(list[i].name)??list[i].name)+' · '+sideOf(list[i].name)

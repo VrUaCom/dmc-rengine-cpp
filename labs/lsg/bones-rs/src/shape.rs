@@ -48,6 +48,8 @@ enum Part { Ball { at: V, half: V, axes: [V; 3] }, Rod { path: Vec<(V, f32)>, fl
     /// A rod whose flat side faces away from `heart` everywhere; a drum; a bent plate of triangles.
     Block { at: V, half: V, axes: [V; 3], edge: f32 }, Blade { path: Vec<(V, f32)>, heart: V, thin: f32 }, Drum { at: V, half: V, axes: [V; 3], edge: f32, waist: f32 }, Plate { faces: Vec<[V; 3]>, thick: f32 } }
 
+/// Every piece keeps this far from the middle of a seam, mm: the grid rounds sharp corners by about as much.
+const SEAM: f32 = 0.2;
 /// Parts melted into each other, then hollows taken out. Built in the units of a frame.
 #[derive(Clone, Debug)]
 pub struct Solid { frame: Frame, steps: Vec<Step>, home: Option<Home> }
@@ -233,7 +235,7 @@ impl Solid {
         if let Some(h) = &self.home {
             let near = |q: &[V]| q.iter().map(|s| (*s, (p - *s).dot(p - *s))).min_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
             let (a, b) = (near(&h.own), near(&h.others));
-            d = -melt(-d, -(a.1 - b.1) / (2. * (a.0 - b.0).len().max(1.)), 0.8);
+            d = -melt(-d, -(a.1 - b.1) / (2. * (a.0 - b.0).len().max(1.)) - SEAM, 0.8);
         }
         d
     }

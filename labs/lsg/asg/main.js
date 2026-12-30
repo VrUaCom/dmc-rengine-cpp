@@ -3,6 +3,7 @@ import {modes,rate,makeRig,pose,stand,prepare,ripple,transmission} from './motio
 import {anatomy} from './anatomy.js'
 import {meat} from './meat.js'
 import {solver} from './solver.js'
+import {grain,living as surfaced} from './bone-surface.js'
 import {skeleton as scanned,normals as shade,drive,credit} from './bones.js'
 import {landmarks} from './flex.js'
 import * as genes from './shape.js'
@@ -31,7 +32,7 @@ const r=renderer()
 r.setPixelRatio(Math.min(2,devicePixelRatio));host.prepend(r.domElement)
 const scene=new T.Scene(),camera=new Lens(),ctl=new OrbitControls(camera,r.domElement)
 ctl.minZoom=.22;ctl.maxZoom=9;ctl.screenSpacePanning=true
-const mat=(color,opt={})=>new T.MeshStandardMaterial({color,roughness:.48,metalness:.1,side:T.DoubleSide,...opt}),base=mat(0xe4ddca),hot=mat(0xffaf47,{emissive:0x642608}),gristle=mat(0xa9c4c6,{roughness:.7}),enamel=mat(0xfbfaf4,{roughness:.25}),flat=(color,opt={})=>new T.MeshBasicMaterial({color,...opt})
+const mat=(color,opt={})=>new T.MeshStandardMaterial({color,roughness:.48,metalness:.1,side:T.DoubleSide,...opt}),base=surfaced(mat(0xe4ddca,{metalness:0})),hot=mat(0xffaf47,{emissive:0x642608}),gristle=mat(0xa9c4c6,{roughness:.7}),enamel=mat(0xfbfaf4,{roughness:.25}),flat=(color,opt={})=>new T.MeshBasicMaterial({color,...opt})
 const lights=new T.Group(),lamps=[];scene.add(lights)
 {const a=new T.HemisphereLight(0xfff8ee,0x697a96,1.35);scene.add(a);lamps.push([a,1.35])}
 for(let [x,y,z,c,p] of [[-1,2,2,0xffeee0,2.1],[2,1,-2,0x72dbff,3],[-1,-1,1,0x9dacff,.55]]){let a=new T.DirectionalLight(c,p);a.position.set(x,y,z);lights.add(a,a.target);lamps.push([a,p])}
@@ -53,7 +54,7 @@ let family='chest',gene=''
 const tint=b=>chosen(b)?hot:b.scan.kind==='bone'?base:b.scan.kind==='tooth'?enamel:gristle
 function bone(scan){
  const g=new T.BufferGeometry()
- g.setAttribute('position',new T.BufferAttribute(scan.pos,3));g.setAttribute('normal',new T.BufferAttribute(scan.nor,3));g.setIndex(new T.BufferAttribute(scan.tri,1))
+ g.setAttribute('position',new T.BufferAttribute(scan.pos,3));g.setAttribute('normal',new T.BufferAttribute(scan.nor,3));g.setIndex(new T.BufferAttribute(scan.tri,1));grain(g,scan.id,scan.kind==='bone'?'bone':scan.kind==='tooth'?'tooth':'soft')
  const B={id:scan.id,name:scan.name,scan}
  B.obj=put(skeleton,g,tint(B));B.obj.userData.id=B.id;B.obj.matrixAutoUpdate=false
  bones[B.id]=B;boneList.push(B)

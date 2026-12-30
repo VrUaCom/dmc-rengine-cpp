@@ -201,7 +201,8 @@ pub fn leg(j: &Joints) -> Bones {
         let count = if k == 1 { 2 } else { 3 };
         // The big toe has two bones, the others three; the body bends each at joints of its own.
         let p: Vec<V> = (1..=4).map(|i| toe(k, i.min(if k == 1 { 3 } else { 4 }))).collect::<Result<_, _>>()?;
-        let base = foot.point(V(side, from, level)); let w = [0.135, 0.08, 0.08, 0.08, 0.085][k - 1];
+        // The knuckle lies behind the web of the toes.
+        let base = foot.point(V(side, from, level)); let p = { let mut p = p; p[0] = p[0] - ahead * (0.07 * foot.unit); p }; let w = [0.135, 0.08, 0.08, 0.08, 0.085][k - 1];
         let mut mt = finger(Frame::along(base, p[0], V(0., 1., 0.)), w, false, false);
         if k == 5 { mt = mt.rod(&[(V(0.06, -0.06, -0.03), 0.065), (V(0.12, 0.05, -0.05), 0.045)], ACROSS, 1., 0.06); }   // the spur at the outer edge
         add(&format!("mt{k}L"), "foot", mt);
