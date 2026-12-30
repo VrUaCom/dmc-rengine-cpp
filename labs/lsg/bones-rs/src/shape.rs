@@ -233,6 +233,8 @@ impl Solid {
             else { if d < least - k { continue } d = melt(d, part.distance(p), *k); }
         }
         if let Some(h) = &self.home {
+            // Seams wind like the teeth of two saws that grew into each other.
+            let w = |k| 2. * crate::matter::noise(p * 0.15, k).0 + 1.1 * crate::matter::noise(p * 0.33, k + 3).0 - 1.55; let p = p + V(w(71), w(72), w(73)) * 1.9;
             let near = |q: &[V]| q.iter().map(|s| (*s, (p - *s).dot(p - *s))).min_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
             let (a, b) = (near(&h.own), near(&h.others));
             d = -melt(-d, -(a.1 - b.1) / (2. * (a.0 - b.0).len().max(1.)) - SEAM, 0.8);
