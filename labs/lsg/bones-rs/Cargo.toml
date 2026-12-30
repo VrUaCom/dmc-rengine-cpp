@@ -1,0 +1,10 @@
+[package]
+name = "lsg-bones"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "The skeleton of the living body as formulas, grown from the joints of a body"
+publish = false
+
+[profile.release]
+debug = false
