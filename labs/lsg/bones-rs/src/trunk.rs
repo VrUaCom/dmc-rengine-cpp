@@ -176,11 +176,11 @@ fn sacrum(t: &Trunk) -> Solid {
 fn rib(t: &Trunk, j: &Joints, n: usize) -> Result<(Solid, V), String> {
     let v = t.vertebra(16 - n); let k = t.tall;
     let head = v.at + v.side * (0.02 * k) + v.up * (0.32 * v.unit) - v.front * (0.016 * k);
-    let knob = v.at + v.side * (0.05 * k) + v.up * (0.12 * v.unit) - v.front * (0.054 * k);
+    let knob = v.at + v.side * (0.05 * k) + v.up * (0.12 * v.unit) - v.front * ([0.034, 0.042].get(n).copied().unwrap_or(0.054) * k);
     // The chest is an egg. Its half-width and depth come from the body itself, less the flesh over the ribs.
     let drop = [0.105, 0.135, 0.133, 0.14, 0.158, 0.16, 0.166, 0.175, 0.2, 0.23, 0.32, 0.385][n] * k;
     let wide = [0.1, 0.148, 0.167, 0.18, 0.192, 0.198, 0.206, 0.207, 0.21, 0.208, 0.177, 0.145][n] * k;
-    let deep = [0.15, 0.215, 0.238, 0.275, 0.297, 0.318, 0.306, 0.291, 0.255, 0.22, 0.219, 0.105][n] * k;
+    let deep = [0.135, 0.196, 0.238, 0.275, 0.297, 0.318, 0.306, 0.291, 0.255, 0.22, 0.219, 0.105][n] * k;
     let end = [2.5, 2.7, 2.76, 2.76, 2.66, 2.62, 2.5, 2.32, 2.14, 1.95, 1.5, 1.0][n];
     // Its angle lies behind the tip of the vertebra, the more the lower the rib; there the drop is steepest.
     let hind = knob.2 - [0., 0., 0., 0.005, 0.005, 0.006, 0.009, 0.012, 0.016, 0.021, 0.029, 0.028][n] * k - 0.061 * deep; let middle = V(0., 0., hind + deep / 2.);

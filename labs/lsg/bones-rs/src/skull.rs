@@ -18,7 +18,7 @@ fn whole(f: Frame, wide: f32, back: f32, nose: f32) -> Solid {
         .rod(&[(V(-0.2, 0.05, 0.015), 0.027), (V(-0.1, 0.092, 0.07), 0.027), (V(0., 0.075, 0.09), 0.033), (V(0.1, 0.092, 0.07), 0.027), (V(0.2, 0.05, 0.015), 0.027)], FRONT, 0.85, 0.08)
         // upper jaw
         .ball(V(0., -0.18, 0.015), V(0.116, 0.13, 0.1), O, 0.05)
-        .ball(V(0., -0.262, 0.0), V(0.126, 0.045, 0.115), O, 0.04);
+        .ball(V(0., -0.247, 0.0), V(0.126, 0.042, 0.115), O, 0.04);
     for q in [1., -1.] {
         s = s
             // the floor of the skull behind the eyes
@@ -67,7 +67,7 @@ fn whole(f: Frame, wide: f32, back: f32, nose: f32) -> Solid {
 /// The jaw: one bent plate from hinge to hinge, thicker at its lower edge.
 fn jaw(f: Frame) -> Solid {
     let low = [V(0., -0.485, 0.088), V(0.055, -0.482, 0.074), V(0.105, -0.465, 0.0), V(0.146, -0.428, -0.1), V(0.176, -0.37, -0.215)];
-    let high = [V(0., -0.395, 0.09), V(0.05, -0.394, 0.075), V(0.1, -0.385, 0.0), V(0.13, -0.37, -0.08), V(0.17, -0.31, -0.2)];
+    let high = [V(0., -0.418, 0.09), V(0.05, -0.416, 0.075), V(0.1, -0.402, 0.0), V(0.13, -0.372, -0.08), V(0.17, -0.31, -0.2)];
     let row = |p: &[V; 5]| -> [V; 9] { std::array::from_fn(|i| if i < 4 { let q = p[4 - i]; V(-q.0, q.1, q.2) } else { p[i - 4] }) };
     let round = |p: &[V; 5], r: f32| row(p).map(|q| (q, r));
     let mut s = Solid::new(f).plate(&[row(&low), row(&high)], 0.019, 0.02).rod(&round(&low, 0.0225), UP, 1., 0.03).rod(&round(&high, 0.024)[1..8], UP, 1., 0.02)
@@ -87,7 +87,8 @@ fn tooth(f: Frame, i: usize, upper: bool, q: f32) -> Solid {
     // The arch is half an ellipse; the lower one is a little smaller.
     let a = t * 1.42; let (rx, rz) = if upper { (0.118, 0.17) } else { (0.111, 0.16) };
     let at = V(q * rx * a.sin(), 0., -0.075 + rz * a.cos()); let out = V(q * a.sin() / rx, 0., a.cos() / rz).unit();
-    let bite = -0.345; let way = if upper { 1. } else { -1. };
+    // The bite curves up towards the back teeth.
+    let bite = -0.33 + 0.034 * t * t; let way = if upper { 1. } else { -1. };
     let to = |x: f32, y: f32, z: f32| { let side = V(out.2, 0., -out.0); at + side * x + out * z + UP * (bite + way * y) };
     let turn = out.0.atan2(out.2).to_degrees(); let front = i < 3;
     let mut s = Solid::new(f).ball(to(0., high * 0.55, 0.), V(w * 0.94, high * 0.52, d * 0.94), V(0., turn, 0.), 0.012);
