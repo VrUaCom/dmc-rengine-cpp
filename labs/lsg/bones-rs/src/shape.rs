@@ -46,7 +46,7 @@ impl Frame {
 #[derive(Clone, Debug)]
 enum Part { Ball { at: V, half: V, axes: [V; 3] }, Rod { path: Vec<(V, f32)>, flat: V, thin: f32 },
     /// A rod whose flat side faces away from `heart` everywhere; a drum; a bent plate of triangles.
-    Blade { path: Vec<(V, f32)>, heart: V, thin: f32 }, Drum { at: V, half: V, axes: [V; 3], edge: f32, waist: f32 }, Plate { faces: Vec<[V; 3]>, thick: f32 } }
+    Block { at: V, half: V, axes: [V; 3], edge: f32 }, Blade { path: Vec<(V, f32)>, heart: V, thin: f32 }, Drum { at: V, half: V, axes: [V; 3], edge: f32, waist: f32 }, Plate { faces: Vec<[V; 3]>, thick: f32 } }
 
 /// Parts melted into each other, then hollows taken out. Built in the units of a frame.
 #[derive(Clone, Debug)]
@@ -68,6 +68,10 @@ impl Part {
                 let g = V(n.0 / half.0, n.1 / half.1, n.2 / half.2).len();
                 let k = n.len();
                 if g < 1e-9 { -half.0.min(half.1).min(half.2) } else { k * (k - 1.) / g }
+            }
+            Part::Block { at, half, axes, edge } => {
+                let d = p - *at; let q = V(d.dot(axes[0]).abs() - half.0 + edge, d.dot(axes[1]).abs() - half.1 + edge, d.dot(axes[2]).abs() - half.2 + edge);
+                V(q.0.max(0.), q.1.max(0.), q.2.max(0.)).len() + q.0.max(q.1).max(q.2).min(0.) - edge
             }
             Part::Drum { at, half, axes, edge, waist } => {
                 let d = p - *at; let (x, y, z) = (d.dot(axes[0]), d.dot(axes[1]), d.dot(axes[2]));
@@ -130,7 +134,7 @@ impl Solid {
         let around = |p: &mut dyn Iterator<Item = (V, f32)>| { let q: Vec<_> = p.collect(); let c = q.iter().fold(V(0., 0., 0.), |s, x| s + x.0) * (1. / q.len() as f32);
             (c, q.iter().map(|x| (x.0 - c).len() + x.1).fold(0., f32::max)) };
         let (heart, reach) = match &part {
-            Part::Ball { at, half, .. } => (*at, half.0.max(half.1).max(half.2)), Part::Drum { at, half, .. } => (*at, half.len()),
+            Part::Ball { at, half, .. } => (*at, half.0.max(half.1).max(half.2)), Part::Drum { at, half, .. } | Part::Block { at, half, .. } => (*at, half.len()),
             Part::Plate { faces, thick } => around(&mut faces.iter().flatten().map(|p| (*p, *thick))),
             Part::Rod { path, .. } | Part::Blade { path, .. } => around(&mut path.iter().copied()),
         };
@@ -183,6 +187,11 @@ impl Solid {
             *part = Part::Blade { path: std::mem::take(path), heart: V(0., 0., deep), thin };
         }
         self
+    }
+    /// A block with soft edges; `edge` is a share of its smallest half size.
+    pub fn block(mut self, at: V, half: V, lean: V, edge: f32, k: f32) -> Solid {
+        let Part::Ball { at, half, axes } = self.ball_part(at, half, lean) else { unreachable!() };
+        self.step(Part::Block { at, half, axes, edge: edge * half.0.min(half.1).min(half.2) }, k * self.frame.unit, false); self
     }
     pub fn hollow(mut self, at: V, half: V, lean: V, k: f32) -> Solid {
         let p = self.ball_part(at, half, lean); self.step(p, k * self.frame.unit, true); self
@@ -247,7 +256,7 @@ impl Solid {
             match part {
                 Part::Ball { at, half, axes } => grow(*at, [f.side, f.up, f.front].map(|d|
                     ((d.dot(axes[0]) * half.0).powi(2) + (d.dot(axes[1]) * half.1).powi(2) + (d.dot(axes[2]) * half.2).powi(2)).sqrt())),
-                Part::Drum { at, half, axes, .. } => grow(*at, [f.side, f.up, f.front].map(|d| (0..3).map(|i| (d.dot(axes[i]) * half.part(i)).abs()).sum())),
+                Part::Drum { at, half, axes, .. } | Part::Block { at, half, axes, .. } => grow(*at, [f.side, f.up, f.front].map(|d| (0..3).map(|i| (d.dot(axes[i]) * half.part(i)).abs()).sum())),
                 Part::Plate { faces, thick } => for q in faces.iter().flatten() { grow(*q, [*thick; 3]) },
                 Part::Rod { path, .. } | Part::Blade { path, .. } => for (c, r) in path { grow(*c, [*r; 3]) },
             }

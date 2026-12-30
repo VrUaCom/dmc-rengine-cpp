@@ -10,10 +10,10 @@ const ACROSS: V = V(1., 0., 0.);
 fn whole(f: Frame, wide: f32, back: f32, nose: f32) -> Solid {
     let mut s = Solid::new(f)
         // the vault: forehead, crown, back of the head
-        .ball(V(0., 0.21, back * 0.45), V(wide, 0.246, 0.52 * -back + 0.035), V(-4., 0., 0.), 0.05)
-        .ball(V(0., 0.15, -0.03), V(wide * 0.8, 0.17, 0.135), O, 0.16)
-        .ball(V(0., 0.12, back * 0.8), V(wide * 0.84, 0.17, 0.16), O, 0.14)
-        .ball(V(0., -0.015, back * 0.66), V(wide * 0.78, 0.115, 0.23), V(8., 0., 0.), 0.08)
+        .ball(V(0., 0.215, back * 0.5), V(wide, 0.258, 0.49 * -back + 0.015), V(-1., 0., 0.), 0.05)
+        .ball(V(0., 0.205, -0.085), V(wide * 0.88, 0.225, 0.19), O, 0.17)
+        .ball(V(0., 0.13, back * 0.78), V(wide * 0.9, 0.19, 0.17), O, 0.14)
+        .ball(V(0., -0.03, back * 0.68), V(wide * 0.8, 0.13, 0.22), V(8., 0., 0.), 0.1)
         // brows and the bridge of the nose
         .rod(&[(V(-0.2, 0.05, 0.02), 0.03), (V(-0.1, 0.088, 0.075), 0.034), (V(0., 0.07, 0.092), 0.036), (V(0.1, 0.088, 0.075), 0.034), (V(0.2, 0.05, 0.02), 0.03)], FRONT, 0.85, 0.05)
         // upper jaw
@@ -21,11 +21,15 @@ fn whole(f: Frame, wide: f32, back: f32, nose: f32) -> Solid {
         .ball(V(0., -0.285, 0.0), V(0.126, 0.05, 0.115), O, 0.04);
     for q in [1., -1.] {
         s = s
+            // the floor of the skull behind the eyes
+            .ball(V(q * 0.13, -0.03, -0.17), V(0.075, 0.095, 0.11), O, 0.06)
             // rim of the eye and the cheek
-            .rod(&[(V(q * 0.2, 0.045, 0.01), 0.026), (V(q * 0.205, -0.04, 0.005), 0.025), (V(q * 0.168, -0.112, 0.035), 0.034), (V(q * 0.085, -0.108, 0.07), 0.026), (V(q * 0.05, -0.02, 0.078), 0.026), (V(q * 0.055, 0.05, 0.085), 0.026)], FRONT, 0.95, 0.03)
-            .ball(V(q * 0.172, -0.125, 0.02), V(0.052, 0.045, 0.042), V(0., q * -20., 0.), 0.05)
+            .rod(&[(V(q * 0.21, 0.055, 0.0), 0.024), (V(q * 0.218, -0.03, -0.01), 0.021), (V(q * 0.185, -0.108, 0.02), 0.026), (V(q * 0.095, -0.115, 0.066), 0.021), (V(q * 0.046, -0.02, 0.078), 0.02), (V(q * 0.055, 0.055, 0.085), 0.022)], FRONT, 0.95, 0.03)
+            .ball(V(q * 0.185, -0.125, 0.012), V(0.04, 0.036, 0.034), V(0., q * -20., 0.), 0.05)
+            // the cheek slopes into the upper jaw
+            .plate(&[[V(q * 0.195, -0.14, 0.0), V(q * 0.14, -0.14, 0.05), V(q * 0.08, -0.12, 0.075)], [V(q * 0.145, -0.2, -0.005), V(q * 0.12, -0.205, 0.045), V(q * 0.075, -0.2, 0.08)]], 0.012, 0.03)
             // the lump behind the ear
-            .ball(V(q * 0.21, -0.09, -0.35), V(0.036, 0.075, 0.05), V(-14., 0., q * -8.), 0.05)
+            .ball(V(q * 0.205, -0.115, -0.325), V(0.032, 0.066, 0.045), V(-14., 0., q * -8.), 0.05)
             // wings behind the upper jaw
             .rod(&[(V(q * 0.06, -0.09, -0.12), 0.024), (V(q * 0.068, -0.2, -0.1), 0.02), (V(q * 0.07, -0.265, -0.085), 0.014)], FRONT, 0.7, 0.03)
             .ball(V(q * 0.045, -0.128, -0.39), V(0.028, 0.026, 0.05), V(0., q * 22., 0.), 0.02)
@@ -34,13 +38,14 @@ fn whole(f: Frame, wide: f32, back: f32, nose: f32) -> Solid {
     }
     s = s.ball(V(0., -0.215, 0.118), V(0.012, 0.018, 0.016), O, 0.02)
         // inside: the room of the brain, floor falling in steps to the back
-        .hollow(V(0., 0.216, back * 0.45), V(wide - 0.03, 0.218, 0.52 * -back + 0.005), V(-4., 0., 0.), 0.03)
+        .hollow(V(0., 0.219, back * 0.5), V(wide - 0.03, 0.23, 0.49 * -back - 0.015), V(-1., 0., 0.), 0.03)
+        .hollow(V(0., 0.205, -0.085), V(wide * 0.88 - 0.03, 0.195, 0.158), O, 0.05)
         .hollow(V(0., 0.045, back * 0.68), V(wide * 0.7, 0.115, 0.19), V(8., 0., 0.), 0.05)
         .hollow(V(0., -0.08, back * 0.62), V(0.066, 0.1, 0.078), O, 0.012)
         // the pear-shaped opening of the nose and the way back
-        .hollow(V(0., -0.135, 0.12), V(0.05, 0.085, 0.09), V(12., 0., 0.), 0.012).hollow(V(0., -0.14, -0.02), V(0.05, 0.078, 0.15), O, 0.02);
+        .hollow(V(0., -0.128, 0.12), V(0.053, 0.072, 0.09), V(12., 0., 0.), 0.012).hollow(V(0., -0.14, -0.02), V(0.05, 0.078, 0.15), O, 0.02);
     for q in [1., -1.] {
-        s = s.hollow(V(q * 0.126, -0.022, 0.04), V(0.07, 0.066, 0.1), V(0., q * 18., q * -8.), 0.016)
+        s = s.hollow(V(q * 0.13, -0.022, 0.04), V(0.079, 0.074, 0.1), V(0., q * 18., q * -8.), 0.016)
             .hollow(V(q * 0.095, -0.012, -0.05), V(0.04, 0.04, 0.08), V(0., q * 22., 0.), 0.02)
             // behind the arch and the hollow of the temple
             .hollow(V(q * 0.205, -0.09, -0.12), V(0.032, 0.12, 0.09), O, 0.02)
@@ -57,16 +62,16 @@ fn whole(f: Frame, wide: f32, back: f32, nose: f32) -> Solid {
 
 /// The jaw: one bent plate from hinge to hinge, thicker at its lower edge.
 fn jaw(f: Frame) -> Solid {
-    let low = [V(0., -0.485, 0.105), V(0.055, -0.482, 0.09), V(0.115, -0.462, 0.01), V(0.166, -0.435, -0.1), V(0.192, -0.4, -0.19)];
-    let high = [V(0., -0.395, 0.09), V(0.05, -0.394, 0.075), V(0.103, -0.385, -0.005), V(0.142, -0.375, -0.085), V(0.186, -0.33, -0.19)];
+    let low = [V(0., -0.485, 0.105), V(0.055, -0.482, 0.09), V(0.105, -0.462, 0.015), V(0.144, -0.43, -0.08), V(0.168, -0.375, -0.175)];
+    let high = [V(0., -0.395, 0.09), V(0.05, -0.394, 0.075), V(0.1, -0.385, 0.0), V(0.13, -0.37, -0.08), V(0.17, -0.31, -0.185)];
     let row = |p: &[V; 5]| -> [V; 9] { std::array::from_fn(|i| if i < 4 { let q = p[4 - i]; V(-q.0, q.1, q.2) } else { p[i - 4] }) };
     let round = |p: &[V; 5], r: f32| row(p).map(|q| (q, r));
     let mut s = Solid::new(f).plate(&[row(&low), row(&high)], 0.02, 0.02).rod(&round(&low, 0.028), UP, 1., 0.03).rod(&round(&high, 0.024)[1..8], UP, 1., 0.02)
         .ball(V(0., -0.478, 0.12), V(0.045, 0.03, 0.022), O, 0.04);
     for q in [1., -1.] {
-        s = s.plate(&[[V(q * 0.186, -0.42, -0.215), V(q * 0.178, -0.42, -0.15), V(q * 0.162, -0.41, -0.085)], [V(q * 0.2, -0.3, -0.24), V(q * 0.192, -0.29, -0.17), V(q * 0.176, -0.3, -0.105)], [V(q * 0.21, -0.18, -0.255), V(q * 0.2, -0.215, -0.19), V(q * 0.186, -0.185, -0.13)]], 0.016, 0.03)
+        s = s.plate(&[[V(q * 0.17, -0.385, -0.185), V(q * 0.16, -0.4, -0.13), V(q * 0.148, -0.4, -0.08)], [V(q * 0.188, -0.29, -0.225), V(q * 0.176, -0.285, -0.16), V(q * 0.162, -0.3, -0.1)], [V(q * 0.21, -0.18, -0.255), V(q * 0.2, -0.215, -0.19), V(q * 0.178, -0.185, -0.13)]], 0.014, 0.03)
             .ball(V(q * 0.21, -0.145, -0.265), V(0.036, 0.02, 0.021), V(0., q * 14., 0.), 0.03)
-            .rod(&[(V(q * 0.18, -0.23, -0.125), 0.017), (V(q * 0.19, -0.135, -0.13), 0.011)], ACROSS, 0.7, 0.02);
+            .rod(&[(V(q * 0.17, -0.23, -0.12), 0.016), (V(q * 0.182, -0.135, -0.13), 0.011)], ACROSS, 0.7, 0.02);
     }
     s
 }
@@ -74,7 +79,7 @@ fn jaw(f: Frame) -> Solid {
 /// Half an arch of seven teeth: how far along the arch, half-width, half-depth, height of the crown, roots.
 const TEETH: [(f32, f32, f32, f32, i32); 7] = [(0.09, 0.019, 0.016, 0.044, 1), (0.255, 0.0155, 0.0155, 0.04, 1), (0.4, 0.0175, 0.019, 0.046, 1), (0.525, 0.0155, 0.021, 0.036, 1), (0.64, 0.0155, 0.021, 0.034, 2), (0.79, 0.023, 0.0245, 0.032, 2), (0.96, 0.0225, 0.0235, 0.03, 2)];
 fn tooth(f: Frame, i: usize, upper: bool, q: f32) -> Solid {
-    let (t, w, d, high, roots) = TEETH[i]; let w = if upper || i > 1 { w } else { w * 0.72 };
+    let (t, w, d, high, roots) = TEETH[i]; let high = 1.3 * high; let w = if upper || i > 1 { w } else { w * 0.72 };
     // The arch is half an ellipse; the lower one is a little smaller.
     let a = t * 1.42; let (rx, rz) = if upper { (0.118, 0.17) } else { (0.111, 0.16) };
     let at = V(q * rx * a.sin(), 0., -0.075 + rz * a.cos()); let out = V(q * a.sin() / rx, 0., a.cos() / rz).unit();
@@ -94,12 +99,12 @@ pub fn skull(j: &Joints) -> Result<Vec<Named>, String> {
     let near: Vec<V> = j.skin().iter().flatten().copied().filter(|p| p.1 > head.1 - 60. && p.0.abs() < 110.).collect();
     let crown = near.iter().map(|p| p.1).fold(f32::MIN, f32::max);
     let hind = near.iter().filter(|p| p.1 > eye.1 - 10.).map(|p| p.2).fold(f32::MAX, f32::min);
-    let side = near.iter().filter(|p| p.1 > eye.1 + 55. && p.2 < eye.2 - 40.).map(|p| p.0).fold(0., f32::max);
+    let side = near.iter().filter(|p| p.1 > eye.1 + 42. && p.2 < eye.2 - 40.).map(|p| p.0).fold(0., f32::max);
     // Eyes stand half-way between chin and crown; six millimetres of scalp lie over the vault.
     let unit = 2. * (crown - eye.1); let mut f = Frame { at: V(0., eye.1, eye.2 - 0.02 * unit), side: ACROSS, up: UP, front: FRONT, unit, turn: 0., near: 1., far: 1., low: 1. };
-    let (wide, back) = ((side - 5.) / unit, (hind + 11. - f.at.2) / unit);
-    // The lower face ends seven millimetres above the skin of the chin; the root of the nose lies five under it.
-    if let Some(y) = j.chin(eye.1 - 0.345 * unit) { f.low = ((eye.1 - y - 7.) / (0.508 * unit)).clamp(0.8, 1.15); }
+    let (wide, back) = ((side - 4.) / unit, (hind + 11. - f.at.2) / unit);
+    // The lower face ends eleven millimetres above the skin of the chin; the root of the nose lies five under it.
+    if let Some(y) = j.chin(eye.1 - 0.345 * unit) { f.low = ((eye.1 - y - 11.) / (0.508 * unit)).clamp(0.8, 1.15); }
     let nose = j.front(eye.1 + 0.01 * unit).map_or(0., |z| ((z - 5. - f.at.2) / unit - 0.134).clamp(-0.05, 0.));
     let s = whole(f, wide, back, nose); let mut out = vec![];
     let mut add = |name: &str, solid: Solid| out.push(Named { name: name.into(), part: "skull", solid });
