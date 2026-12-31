@@ -171,6 +171,10 @@ All lore names are fictional branding and never replace technical identity, evid
 - [Naming system](docs/brand/naming-system.md)
 - [Brand glossary](docs/brand/glossary.md)
 
+## Your files
+
+**Work with copies of the game's files, never with the originals, and keep a checked backup.** The writers of this library create files wherever they are told to. Your files, their loss and their overwriting are your responsibility: [terms of use and disclaimer](TERMS.md) ([українською](TERMS.uk.md)).
+
 ## Legal and repository policy
 
 This repository does not contain Capcom game binaries, proprietary game assets, extracted archives, copyrighted resource blobs, leaked source code or unauthorized distributions. Users must provide legally obtained game files locally.

@@ -8,6 +8,8 @@ The project is pre-1.0 and may change APIs rapidly. Historical research is recor
 
 ### Added
 
+- Terms of use and disclaimer (`TERMS.md`, English and Ukrainian);
+
 #### Core and build
 
 - C++20/CMake core library and CLI;
