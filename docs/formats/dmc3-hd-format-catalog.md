@@ -1,6 +1,6 @@
 # DMC3 HD Format and Resource-Purpose Catalog
 
-**Snapshot:** 2026-08-27  
+**Snapshot:** 2026-08-27, stage families and player numbers updated 2027-01-01  
 **Reconciliation base:** `main@f886f27e62ec9a05b6829df7fd074981a06a4b49`  
 **Canonical analysis EXE SHA-256:** `e454272ed0fb0247fcbcf300e5d55d7a3e96d50b89b9ffaff81bb978dcbdd082`  
 **Scope:** all DMC3-HD resource families currently observed/named in the project corpus, canonical executable, current C++ product code or preserved reverse evidence.
@@ -85,7 +85,7 @@ A known purpose is not a complete schema. A parser is not proof of complete orig
 | `SCM` | stage/scene mesh geometry and model data | `EXE_CONFIRMED` typed classifier/fixup + corpus | recognized | full mesh/material/ownership schema open |
 | `MOD` | actor/object/model resource | `EXE_CONFIRMED` typed classifier/fixup + corpus | recognized | complete schema/variants/writer contract open |
 | `HITS` | spatial collision: bounds + 3-D grid -> cell triangle refs -> triangle/plane records | `EXE_CONFIRMED` + `DATA_CONFIRMED` | `structural` | raw flag semantics incomplete; `0x18060001` is not a universal delimiter |
-| `DCA` | mini-demo/cinematic camera data; paired spatial channels correlate with camera eye/world position and look-at target | `DATA_CONFIRMED`, purpose `HIGH_CONFIDENCE` | `structural` | 0x10 header + 0x410 records are structural; exact field semantics open |
+| `DCA` | camera flights of a stage: points of the eye and target, angle, roll, length | `EXE_CONFIRMED` + `DATA_CONFIRMED` | `structural`; read by DMC Native Reader | 0x10 header + 0x410 records; +0x400 number of points, +0x404 length |
 
 ## 4. Texture, effect and render families
 
@@ -98,7 +98,7 @@ A known purpose is not a complete schema. A parser is not proof of complete orig
 | `EFM` | effect-system typed resource with dedicated post-load fixup | `EXE_CONFIRMED` | runtime-only | exact fields/product module open |
 | `SHW` | self-contained closed shadow-hull mesh geometry with positions, u32 triangles, exact u16 adjacency and per-vertex transform-matrix selectors | `EXE_CONFIRMED` + `DATA_CONFIRMED` | runtime-only | selected matrix-palette ownership and guarded parser remain open |
 | `MRP` | primary model/render/effect-side typed resource-manager companion | identity `EXE_CONFIRMED`; purpose `HIGH_CONFIDENCE` | runtime-only | exact acronym expansion and fields remain open |
-| `SEF` | stage/effect companion | `DATA_CONFIRMED`; purpose `HIGH_CONFIDENCE` | research-only | direct consumer/schema requires reacquisition |
+| `SEF` | screen effects of a stage, 15 kinds of records | `EXE_CONFIRMED` + `DATA_CONFIRMED` | research-only; read by DMC Native Reader | records are copied at `0x14031F050`; kind 6 is in no file seen and the HD game draws nothing for it |
 | `EFE` | effect-system companion label | `DATA_CONFIRMED`, exact purpose `RESEARCH_REQUIRED` | research-only | no direct original consumer recovered |
 | `EFW` | effect-system companion label | `DATA_CONFIRMED`, exact purpose `RESEARCH_REQUIRED` | research-only | no direct original consumer recovered |
 
@@ -160,7 +160,7 @@ The original motion/control manager at `0x1402E01A0` assigns:
 | `MOT`, `MOT2`..`MOT6` | motion/animation resources and corpus variants | base `MOT` `EXE_CONFIRMED`; variants `DATA_CONFIRMED` | research-only | exact variant ABI/bindings remain open |
 | `MCV` | motion companion/control/curve resource | identity/subsystem `EXE_CONFIRMED`; purpose `HIGH_CONFIDENCE` | runtime-only | exact field semantics and MOT relationship open |
 | `CAM` | camera resource/track family | `EXE_CONFIRMED` manager registration + corpus | recognized | full camera schema/writer contract open |
-| `HID`, `HID2`, `HID3` | hide/visibility-control family | base `HID` `EXE_CONFIRMED`; variants `DATA_CONFIRMED`; purpose `HIGH_CONFIDENCE` | research-only | track schema/variant ABI open |
+| `HID`, `HID2`, `HID3` | hide/visibility control: which parts of a model are hidden and when | base `HID` `EXE_CONFIRMED` + `DATA_CONFIRMED`; variants `DATA_CONFIRMED` | research-only; read by DMC Native Reader | variant ABI open |
 | `CLT` | cloth/deformation simulation companion used by primary and motion/control managers | identity `EXE_CONFIRMED`; purpose `HIGH_CONFIDENCE` | runtime-only | exact binary schema open |
 | `C1D` | one-dimensional cloth-simulation companion | identity `EXE_CONFIRMED`; purpose `HIGH_CONFIDENCE` | runtime-only | exact binary schema open |
 | `TSC` | motion/control-manager companion | identity/subsystem `EXE_CONFIRMED` | runtime-only | exact semantic role/schema `RESEARCH_REQUIRED` |
@@ -183,13 +183,31 @@ LIG/CAM/EVE/POS/ITM/STE/DCA
 |---|---|---|---|---|
 | `LIG` | stage lighting data | `DATA_CONFIRMED` | `structural` | full field semantics/variant relation open |
 | `LIG2` | stage lighting record resource; 0x20 header + 0x30 records | identifier `EXE_CONFIRMED` + `DATA_CONFIRMED` | `structural` | record field semantics open |
-| `EVE` | spatial event/trigger volumes: polygon corners + height + raw id/type/tag | geometry `DATA_CONFIRMED` | research-only | not mission bytecode; id/type/tag semantics open |
-| `POS` | stage position/placement/transform companion | corpus purpose `HIGH_CONFIDENCE` | research-only | exact record schema/direct consumer open |
+| `EVE` | zones of a stage: polygon corners + height + what the zone does | `EXE_CONFIRMED` + `DATA_CONFIRMED` | research-only; read by DMC Native Reader | not mission bytecode; distance fog of kind 2 is used at `0x1402E9DD0` |
+| `POS` | places where the player appears, with the angles of the player and the camera | `EXE_CONFIRMED` + `DATA_CONFIRMED` | research-only; read by DMC Native Reader | no writer contract |
 | `ITM` | static item placement: item ID + X/Y/Z + Y rotation | `EXE_CONFIRMED` + `DATA_CONFIRMED`; bounded game experiments exist | recognized | persistence/behavior comes from EXE/EventTbl |
-| `STE` | scene/effect transform records | `DATA_CONFIRMED`; purpose `HIGH_CONFIDENCE` | research-only | exact record semantics/direct consumer open; short EXE ASCII hits were false positives |
-| `EST` | stage dependency/control payload candidate | `CANDIDATE` with direct StageCfg slot-9 consumer correlation | research-only | do not claim universal `slot9 == EST` without independent raw mapping |
+| `STE` | placement records of effects in a stage | `EXE_CONFIRMED` + `DATA_CONFIRMED` | research-only; read by DMC Native Reader | no writer contract |
+| `EST` | enemy waves: programs for each difficulty, 14 commands | `EXE_CONFIRMED` + `DATA_CONFIRMED` | research-only; read by DMC Native Reader | what an enemy does with its "kind" differs by enemy and is known for some only |
 | stage `TXT` | stage script/config text; StageSet/room/door/effect configuration | `EXE_CONFIRMED` parser/token evidence | `structural` | individual token semantics partially open |
-| `EventTblNN.bin` | mission/event control bytecode: conditions, inventory changes, dynamic spawns, mission flow | load/scan `EXE_CONFIRMED`, semantics `HIGH_CONFIDENCE` | research-only | full header/opcode/branch semantics open |
+| `EventTblNN.bin` | mission script: 141 commands for conditions, items, spawns, the course of a mission | `EXE_CONFIRMED` | research-only; read by DMC Native Reader | the Reader was checked on a made-up file only |
+
+### Numbers of a player archive (no magic)
+
+Two flat tables of `f32` in `pl???.pac`. The player keeps slots 9, 10 and 11 at `+0x3DE8`, `+0x3DF0` and `+0x3DF8`.
+
+| Slot | Purpose | Numbers | Read by the game |
+|---|---|---:|---:|
+| 9 | shared by all moves: blocking, dodges, tricks, aim help, limits of the Release gauge | 224 | 197 |
+| 11, Dante | numbers of his moves | 448 | 376 |
+| 11, Vergil | a list of his own; the same offset means something else | 168 | 142 |
+
+For the other numbers no code was found that reads them. Evidence: `EXE_CONFIRMED`, static analysis; not verified in the running game.
+`ff&A` at the start of slot 9 is not a magic: it is the first number, 10.4. The charge step of Artemis is in slot 9
+(`+0x164` = 40 frames, `+0x168` = 20 in Gunslinger), not at the same offsets of slot 11.
+
+The names, and the state of every format DMC Native Reader takes:
+[FORMATS.md](https://github.com/VrUaCom/DMC-Native-Reader/blob/main/docs/port/FORMATS.md),
+[slots 9 to 11](https://github.com/VrUaCom/DMC-Native-Reader/blob/main/docs/research/dmc3-player-bin-slots-exe.md).
 
 ### EVE structural boundary
 
@@ -376,12 +394,10 @@ TSB       exact fields and cross-links
 BD        exact fields and cross-links
 EFE       exact consumer/schema
 EFW       exact consumer/schema
-POS       exact record schema/consumer
-STE       exact record schema/consumer
-EST       exact header/identity/universal slot map
+EST       what each enemy does with its "kind"
 MRP       exact field semantics
 MCV       exact field semantics
-HID*      exact track schema/variant ABI
+HID*      variant ABI
 TSC       exact semantic role/schema
 CLT/C1D   exact binary schemas
 ```
@@ -395,7 +411,7 @@ High-value clean C++ gaps:
 - add explicit descriptors/modules for direct-runtime `EFM`, `SHW`, `MRP`, `CLT`, `C1D`, `MCV`, `HID`, `TSC`;
 - preserve `SPUMAPDT` parser evidence before implementing an audio-bank module;
 - migrate evidence-backed ITM semantics without introducing a second resource resolver;
-- continue POS/STE/EST exact consumer reverse;
+- bring the POS/STE/EST/SEF field rules over from DMC Native Reader;
 - distinguish every `.ukn` by bytes/context;
 - preserve ADX -> OGG and SFD -> WMV logical/physical translation;
 - keep capability-only media formats separate from shipped-resource claims.
