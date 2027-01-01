@@ -5,7 +5,7 @@ export const colour=(g,l=62,a=1)=>`hsla(${HUE[g.group]},72%,${l}%,${a})`
 /** pick(gene): another gene is in the middle; change(gene,value,done): it was pulled sideways. */
 export function helix(canvas,{pick,change}){
  const ctx=canvas.getContext('2d'),calm=matchMedia('(prefers-reduced-motion:reduce)').matches,GAP=25,TURN=.44
- let at=0,goal=0,busy=0,hold=null,chosen=0
+ let at=0,goal=0,busy=0,last=0,hold=null,chosen=0
  const clamp=i=>Math.max(0,Math.min(chain.length-1,i))
  function draw(){
   const ratio=Math.min(2.5,devicePixelRatio||1),W=canvas.clientWidth,H=canvas.clientHeight;if(!W||!H)return
@@ -40,9 +40,9 @@ export function helix(canvas,{pick,change}){
  }
  function tell(){const i=clamp(Math.round(at));if(i!==chosen){chosen=i;pick(chain[i])}}
  function step(){
-  const d=goal-at;at=calm||Math.abs(d)<.004?goal:at+d*.22;tell();draw();busy=at===goal?0:requestAnimationFrame(step)
+  const d=goal-at,now=performance.now(),k=1-.78**(Math.min(200,now-last)*.06);last=now;at=calm||Math.abs(d)<.004?goal:at+d*k;tell();draw();busy=at===goal?0:requestAnimationFrame(step)
  }
- function go(i,quick=false){goal=clamp(i);if(quick||!canvas.clientWidth){cancelAnimationFrame(busy);busy=0;at=goal;tell();draw()}else if(!busy)busy=requestAnimationFrame(step)}
+ function go(i,quick=false){goal=clamp(i);if(quick||!canvas.clientWidth){cancelAnimationFrame(busy);busy=0;at=goal;tell();draw()}else if(!busy){last=performance.now();busy=requestAnimationFrame(step)}}
  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);hold={x:e.clientX,y:e.clientY,at:goal,was:read(chain[chosen]),way:'',id:e.pointerId}}
  canvas.onpointermove=e=>{
   if(!hold||e.pointerId!==hold.id)return

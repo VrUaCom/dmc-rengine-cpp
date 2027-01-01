@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
 #include <map>
 #include <stdexcept>
 #include <utility>
@@ -51,6 +52,32 @@ std::array<float, 3> nearest(Vec p, Vec a, Vec b, Vec c) {
   if (!(sum > 1e-12f)) return {1, 0, 0};
   return {va / sum, vb / sum, vc / sum};
 }
+// What was cut may fall apart, as hands hang at the height of the hips. The garment is the largest connected piece.
+template <class Roots>
+std::vector<int> largest(Roots& all, const std::vector<int>& faces, const std::vector<int>& source, std::vector<char>& cover) {
+  std::vector<int> piece(all.size());
+  for (std::size_t i = 0; i < piece.size(); ++i) piece[i] = count(i);
+  const auto top = [&](int i) { while (piece[z(i)] != i) i = piece[z(i)] = piece[z(piece[z(i)])]; return i; };
+  for (std::size_t t = 0; t < faces.size(); t += 3) { piece[z(top(faces[t]))] = top(faces[t + 1]); piece[z(top(faces[t + 2]))] = top(faces[t + 1]); }
+  std::map<int, int> sizes;
+  for (std::size_t t = 0; t < faces.size(); t += 3) ++sizes[top(faces[t])];
+  if (sizes.empty()) throw std::invalid_argument("garment: nothing to cut");
+  const int keep = std::ranges::max_element(sizes, {}, &std::pair<const int, int>::second)->first;
+  std::vector<int> renamed(all.size(), -1);
+  Roots roots;
+  std::vector<int> kept;
+  for (std::size_t t = 0; t < faces.size(); t += 3) {
+    if (top(faces[t]) != keep) continue;
+    cover[z(source[t / 3])] = 1;
+    for (std::size_t k = 0; k < 3; ++k) {
+      int& to = renamed[z(faces[t + k])];
+      if (to < 0) { to = count(roots.size()); roots.push_back(all[z(faces[t + k])]); }
+      kept.push_back(to);
+    }
+  }
+  all = std::move(roots);
+  return kept;
+}
 }  // namespace
 
 LegCut shorts_cut() { return {}; }
@@ -61,6 +88,16 @@ LegCut leggings_cut() {
   return c;
 }
 
+struct Garment::Seam {
+  std::function<float(int)> room, hold;                      // for a corner of the cloth: mm to the body, and 0..1 how firmly it holds on to it
+  std::function<float(int)> height;                          // for a vertex of the skin: mm inside the edge
+  std::function<bool(int)> covered;                          // ... whether nothing of it is ever seen
+  std::function<float(int)> press;                           // ... mm that it is drawn deeper
+  std::span<const float> form{};
+  float snug{}, waistband{};
+  int smooth{24}, openings{3};
+  bool level{true}, fine{true};                              // level: an edge keeps its height
+};
 Garment Garment::legwear(std::span<const float> skin, std::span<const int> tri, const LegCut& cut) {
   if (skin.size() % 3 != 0 || tri.size() % 3 != 0 || !(cut.waist > cut.hem + 2 * cut.band) || !(cut.band >= 0) || !(cut.ease >= 0) || !(cut.flare >= 0) || !(cut.snug >= 0 && cut.snug <= .3f) || !(cut.grip >= 0 && cut.grip <= 1) ||
       !(cut.cloth.weight > 0 && cut.cloth.stretch > 0 && cut.cloth.bend > 0 && cut.cloth.thickness > 0))
@@ -108,27 +145,95 @@ Garment Garment::legwear(std::span<const float> skin, std::span<const int> tri, 
   }
   if (faces.empty()) throw std::invalid_argument("garment: no skin between waist and hem");
 
-  // Hands may hang at the same height. The garment is the largest connected piece.
-  std::vector<int> piece(g.roots_.size());
-  for (std::size_t i = 0; i < piece.size(); ++i) piece[i] = count(i);
-  const auto top = [&](int i) { while (piece[z(i)] != i) i = piece[z(i)] = piece[z(piece[z(i)])]; return i; };
-  for (std::size_t t = 0; t < faces.size(); t += 3) { piece[z(top(faces[t]))] = top(faces[t + 1]); piece[z(top(faces[t + 2]))] = top(faces[t + 1]); }
-  std::map<int, int> sizes;
-  for (std::size_t t = 0; t < faces.size(); t += 3) ++sizes[top(faces[t])];
-  const int keep = std::ranges::max_element(sizes, {}, &std::pair<const int, int>::second)->first;
-  std::vector<int> renamed(g.roots_.size(), -1);
-  std::vector<Root> roots;
   std::vector<char> cover(tri.size() / 3);
-  std::vector<int> kept;
-  for (std::size_t t = 0; t < faces.size(); t += 3) {
-    if (top(faces[t]) != keep) continue;
-    cover[z(source[t / 3])] = 1;
+  auto kept = largest(g.roots_, faces, source, cover);
+  const auto high = [&g, skin](int i) { const auto& r = g.roots_[z(i)]; return skin[z(3 * r.a + 1)] * r.u + skin[z(3 * r.b + 1)] * r.v + skin[z(3 * r.c + 1)] * r.w; };
+  Seam seam;
+  seam.room = [&](int i) { const float down = (cut.waist - high(i)) / (cut.waist - cut.hem); return cut.cloth.thickness + cut.ease * std::min(1.f, 3 * down) + cut.flare * down * down; };
+  seam.hold = [&](int i) { return std::max(cut.grip, std::clamp((high(i) - cut.waist + cut.band) / std::max(1.f, .25f * cut.band), 0.f, 1.f)); };
+  seam.covered = [&](int v) { const float y = skin[z(3 * v + 1)]; return y > cut.hem + 45 && y < cut.waist - 15; };
+  seam.press = [&](int v) { const float y = skin[z(3 * v + 1)]; return 5 * std::clamp(std::min(y - cut.hem + 6, cut.waist - y) / 14, 0.f, 1.f); };
+  seam.snug = cut.snug; seam.waistband = .06f;
+  g.sew(skin, tri, std::move(kept), cover, seam);
+  return g;
+}
+
+Garment Garment::suit(std::span<const float> skin, std::span<const int> tri, std::span<const float> inside, std::span<const float> form, int openings, const SuitCut& cut) {
+  if (skin.size() % 3 != 0 || tri.size() % 3 != 0 || inside.size() * 3 != skin.size() || !(form.empty() || form.size() == skin.size()) || openings < 1 || !(cut.ease >= 0) || !(cut.snug >= 0 && cut.snug <= .3f) || !(cut.hem >= 0) ||
+      !(cut.cloth.weight > 0 && cut.cloth.stretch > 0 && cut.cloth.bend > 0 && cut.cloth.thickness > 0))
+    throw std::invalid_argument("garment: wrong cut");
+  const int n = count(inside.size());
+  for (const int i : tri) if (i < 0 || i >= n) throw std::invalid_argument("garment: wrong triangle");
+  Garment g;
+  g.cloth_ = cut.cloth;
+  g.skin_faces_.assign(tri.begin(), tri.end());
+  // Along the line where `inside` is 0. A vertex on the line itself counts as inside.
+  std::vector<int> index(z(n), -1);
+  std::map<Link, int> crossing;
+  std::vector<int> faces, source;
+  for (std::size_t t = 0; t + 2 < tri.size(); t += 3) {
+    std::vector<int> outline;
     for (std::size_t k = 0; k < 3; ++k) {
-      int& to = renamed[z(faces[t + k])];
-      if (to < 0) { to = count(roots.size()); roots.push_back(g.roots_[z(faces[t + k])]); }
-      kept.push_back(to);
+      const int a = tri[t + k], b = tri[t + (k + 1) % 3];
+      const bool in = inside[z(a)] >= 0;
+      if (in) {
+        if (index[z(a)] < 0) { index[z(a)] = count(g.roots_.size()); g.roots_.push_back({a, a, a, 1, 0, 0}); }
+        outline.push_back(index[z(a)]);
+      }
+      if (in == (inside[z(b)] >= 0)) continue;
+      const Link e = link(a, b);
+      const auto [it, fresh] = crossing.try_emplace(e, count(g.roots_.size()));
+      if (fresh) {
+        // Not nearer to a vertex than a tenth, or the cloth gets triangles without a width.
+        const float s = std::clamp(inside[z(e.first)] / (inside[z(e.first)] - inside[z(e.second)]), .1f, .9f);
+        g.roots_.push_back({e.first, e.second, e.second, 1 - s, s, 0});
+      }
+      outline.push_back(it->second);
     }
+    for (std::size_t k = 2; k < outline.size(); ++k) { faces.insert(faces.end(), {outline[0], outline[k - 1], outline[k]}); source.push_back(count(t / 3)); }
   }
+  std::vector<char> cover(tri.size() / 3);
+  auto kept = largest(g.roots_, faces, source, cover);
+  const auto deep = [&g, inside](int i) { const auto& r = g.roots_[z(i)]; return inside[z(r.a)] * r.u + inside[z(r.b)] * r.v + inside[z(r.c)] * r.w; };
+  Seam seam;
+  seam.room = [&](int i) { return cut.cloth.thickness + cut.ease * std::clamp(deep(i) / 45, 0.f, 1.f); };
+  const auto high = [&g, skin](int i) { const auto& r = g.roots_[z(i)]; return skin[z(3 * r.a + 1)] * r.u + skin[z(3 * r.b + 1)] * r.v + skin[z(3 * r.c + 1)] * r.w; };
+  seam.hold = [&](int i) { return cut.hem > 0 && high(i) > cut.hangs ? std::clamp((cut.hem - deep(i)) / (.5f * cut.hem), 0.f, 1.f) : 0.f; };
+  seam.covered = [&](int v) { return inside[z(v)] > 30; };
+  seam.press = [&](int v) { return 5 * std::clamp(inside[z(v)] / 14, 0.f, 1.f); };
+  seam.form = form; seam.snug = cut.snug; seam.smooth = form.empty() ? 24 : 4; seam.openings = openings; seam.level = false; seam.fine = cut.fine;
+  g.sew(skin, tri, std::move(kept), cover, seam);
+  return g;
+}
+
+float Garment::drawn() const {
+  std::vector<float> all;
+  for (const auto& t : ties_) if (t.thread && t.length > 2) all.push_back(norm(at(place_, t.b) - at(place_, t.a)) / t.length - 1);
+  if (all.empty()) return 0;
+  const auto most = all.begin() + static_cast<std::ptrdiff_t>(all.size() * 19 / 20);
+  std::nth_element(all.begin(), most, all.end());
+  return *most;
+}
+std::vector<float> Garment::taken(std::span<const float> skin) const {
+  if (3 * skin.size() != now_.size()) throw std::invalid_argument("garment: another skin");
+  std::vector<float> out;
+  for (const auto& r : roots_) out.push_back(skin[z(r.a)] * r.u + skin[z(r.b)] * r.v + skin[z(r.c)] * r.w);
+  return out;
+}
+float Garment::away() const {
+  float most = 0;
+  for (int i = 0; i < count(touch_.size()); ++i) {
+    const auto& t = touch_[z(i)];
+    const Vec p = at(before_, region_faces_[z(3 * t.triangle)]) * t.u + at(before_, region_faces_[z(3 * t.triangle + 1)]) * t.v + at(before_, region_faces_[z(3 * t.triangle + 2)]) * t.w;
+    most = std::max(most, norm(at(place_, i) - p));
+  }
+  return most;
+}
+
+void Garment::sew(std::span<const float> skin, std::span<const int> tri, std::vector<int> kept, const std::vector<char>& cover, const Seam& seam) {
+  Garment& g = *this;
+  const int n = count(skin.size() / 3);
+  std::vector<Root> roots = std::move(g.roots_);
   // Every triangle becomes four: cloth folds finer than skin.
   std::map<Link, int> half;
   const auto middle = [&](int a, int b) {
@@ -145,7 +250,8 @@ Garment Garment::legwear(std::span<const float> skin, std::span<const int> tri, 
     }
     return it->second;
   };
-  for (std::size_t t = 0; t < kept.size(); t += 3) {
+  if (!seam.fine) g.faces_ = kept;
+  else for (std::size_t t = 0; t < kept.size(); t += 3) {
     const int a = kept[t], b = kept[t + 1], c = kept[t + 2], d = middle(a, b), e = middle(b, c), f = middle(c, a);
     g.faces_.insert(g.faces_.end(), {a, d, f, d, b, e, f, e, c, d, e, f});
   }
@@ -168,13 +274,14 @@ Garment Garment::legwear(std::span<const float> skin, std::span<const int> tri, 
   std::vector<char> rim(z(m));
   for (const auto& [e, k] : used) if (k == 1) { loop[z(end(e.first))] = end(e.second); rim[z(e.first)] = rim[z(e.second)] = 1; }
   for (int i = 0; i < m; ++i) g.openings_ += rim[z(i)] && end(i) == i;
-  if (g.openings_ != 3) throw std::invalid_argument("garment: the cut must leave one waist and two legs open");
+  if (g.openings_ != seam.openings) throw std::invalid_argument("garment: the cut has other openings than it should");
 
   // The pattern: a smooth shape that spans hollows of the body instead of following them.
   std::vector<std::vector<int>> next(z(m));
   for (const auto& [e, k] : used) { next[z(e.first)].push_back(e.second); next[z(e.second)].push_back(e.first); }
   std::vector<float> shape(z(3 * m)), even;
-  for (int i = 0; i < m; ++i) { const auto& r = g.roots_[z(i)]; put(shape, i, at(skin, r.a) * r.u + at(skin, r.b) * r.v + at(skin, r.c) * r.w); }
+  const auto cut_to = seam.form.empty() ? skin : seam.form;
+  for (int i = 0; i < m; ++i) { const auto& r = g.roots_[z(i)]; put(shape, i, at(cut_to, r.a) * r.u + at(cut_to, r.b) * r.v + at(cut_to, r.c) * r.w); }
   const std::vector<float> body = shape;
   std::vector<float> out(shape.size());
   const auto smooth = [&](int passes) {
@@ -184,21 +291,20 @@ Garment Garment::legwear(std::span<const float> skin, std::span<const int> tri, 
         Vec sum{}; int k = 0;
         for (const int o : next[z(i)]) if (!rim[z(i)] || rim[z(o)]) { sum = sum + at(shape, o); ++k; }
         put(even, i, at(shape, i) * .4f + sum * (.6f / static_cast<float>(std::max(1, k))));
-        if (rim[z(i)]) even[z(3 * i + 1)] = body[z(3 * i + 1)];
+        if (rim[z(i)] && seam.level) even[z(3 * i + 1)] = body[z(3 * i + 1)];
       }
       shape.swap(even);
     }
   };
-  smooth(24);
+  smooth(seam.smooth);
   add_normals(shape, g.faces_, out);
   g.lift_.resize(z(m)); g.hold_.resize(z(m));
   for (int i = 0; i < m; ++i) {
     const Vec p = at(shape, i), q = at(body, i), side = unit(at(out, i));
-    const float down = (cut.waist - q.y) / (cut.waist - cut.hem);
-    const float room = cut.cloth.thickness + cut.ease * std::min(1.f, 3 * down) + cut.flare * down * down;
+    const float room = seam.room(i);
     put(shape, i, p + side * (std::max(0.f, dot(q - p, side)) + room));
     g.lift_[z(i)] = room;
-    g.hold_[z(i)] = std::max(cut.grip, std::clamp((q.y - cut.waist + cut.band) / std::max(1.f, .25f * cut.band), 0.f, 1.f));
+    g.hold_[z(i)] = seam.hold(i);
   }
   smooth(4);
 
@@ -206,16 +312,16 @@ Garment Garment::legwear(std::span<const float> skin, std::span<const int> tri, 
   for (std::size_t t = 0; t < g.faces_.size(); t += 3) {
     const Vec a = at(shape, g.faces_[t]);
     const float area = .5f * norm(cross(at(shape, g.faces_[t + 1]) - a, at(shape, g.faces_[t + 2]) - a));
-    for (std::size_t k = 0; k < 3; ++k) g.mass_[z(g.faces_[t + k])] += area * 1e-6f * cut.cloth.weight / 3;
+    for (std::size_t k = 0; k < 3; ++k) g.mass_[z(g.faces_[t + k])] += area * 1e-6f * g.cloth_.weight / 3;
   }
   for (float& w : g.mass_) w = std::max(w, 1e-7f);
   for (const auto& [e, k] : used) {
     const float band = std::min(g.hold_[z(e.first)], g.hold_[z(e.second)]);
     // The waistband is sewn from elastic: a little short, so it grips.
-    g.ties_.push_back({e.first, e.second, norm(at(shape, e.first) - at(shape, e.second)) * (1 - std::max(cut.snug, .06f * band)), 1 / cut.cloth.stretch});
+    g.ties_.push_back({e.first, e.second, norm(at(shape, e.first) - at(shape, e.second)) * (1 - std::max(seam.snug, seam.waistband * band)), 1 / g.cloth_.stretch, true});
     if (k == 2) {
       const auto& o = across[e];
-      g.ties_.push_back({o[0], o[1], norm(at(shape, o[0]) - at(shape, o[1])), 1 / cut.cloth.bend});
+      g.ties_.push_back({o[0], o[1], norm(at(shape, o[0]) - at(shape, o[1])), 1 / g.cloth_.bend, false});
     }
   }
 
@@ -253,20 +359,20 @@ Garment Garment::legwear(std::span<const float> skin, std::span<const int> tri, 
   g.hidden_.assign(tri.size() / 3, 0);
   for (std::size_t t = 0; t < cover.size(); ++t) {
     bool inside = cover[t] != 0;
-    for (std::size_t k = 0; k < 3; ++k) { const float y = skin[z(3 * tri[3 * t + k] + 1)]; inside = inside && y > cut.hem + 45 && y < cut.waist - 15; }
+    for (std::size_t k = 0; k < 3; ++k) inside = inside && seam.covered(tri[3 * t + k]);
     g.hidden_[t] = inside;
   }
   std::vector<char> under(z(n));
   for (std::size_t t = 0; t < cover.size(); ++t) if (cover[t]) for (std::size_t k = 0; k < 3; ++k) under[z(tri[3 * t + k])] = 1;
   for (const int v : g.region_) {
-    const float y = skin[z(3 * v + 1)];
-    g.tuck_.push_back(under[z(v)] ? 5 * std::clamp(std::min(y - cut.hem + 6, cut.waist - y) / 14, 0.f, 1.f) : 0.f);
+    g.tuck_.push_back(under[z(v)] ? seam.press(v) : 0.f);
   }
-  g.place_ = shape; g.speed_.assign(shape.size(), 0); g.old_ = shape;
+  g.place_ = shape;
+  if (!seam.form.empty()) g.start_ = shape;
+  g.speed_.assign(shape.size(), 0); g.old_ = shape;
   g.normal_.assign(z(3 * n), 0); g.now_.assign(z(3 * n), 0); g.before_.assign(z(3 * n), 0);
   g.skin_.assign(z(3 * n), 0);
   g.last_.resize(z(m)); g.touch_.resize(z(m));
-  return g;
 }
 
 std::vector<float> Garment::normals() const {
@@ -295,7 +401,10 @@ void Garment::find(std::span<const float> skin) {
       }
       return v;
     };
-    const int a = walk(last_[z(i)]), b = walk(roots_[z(i)].a), v = last_[z(i)] = off(a) <= off(b) ? a : b;
+    // Far from where it was cut it does not trust the last place: it may have gone through a limb and hang on the wrong side.
+    const auto& r = roots_[z(i)];
+    const bool lost = norm(at(skin, r.a) * r.u + at(skin, r.b) * r.v + at(skin, r.c) * r.w - p) > .9f * leash(i);
+    const int b = walk(r.a), a = lost ? b : walk(last_[z(i)]), v = last_[z(i)] = off(a) <= off(b) ? a : b;
     float best = 1e18f;
     for (int e = first_[z(v)]; e < first_[z(v + 1)]; ++e) {
       const int t = around_[z(e)];
@@ -349,6 +458,8 @@ void Garment::dress(std::span<const float> skin) {
     put(place_, i, at(skin, r.a) * r.u + at(skin, r.b) * r.v + at(skin, r.c) * r.w + side * lift_[z(i)]);
     last_[z(i)] = r.a;
   }
+  // Sewn to a form, it is put on as it was cut: from the outside it finds the skin, and no crease catches it.
+  if (!start_.empty()) place_ = start_;
   std::fill(speed_.begin(), speed_.end(), 0.f);
 }
 
@@ -373,12 +484,12 @@ void Garment::advance(std::span<const float> skin, std::span<const float> from, 
     const auto& t = touch_[z(i)];
     const int a = region_faces_[z(3 * t.triangle)], b = region_faces_[z(3 * t.triangle + 1)], c = region_faces_[z(3 * t.triangle + 2)];
     Vec p = at(place_, i);
-    if (hold_[z(i)] > 0) {
-      // The band grips the skin it was cut from.
-      const auto& r = roots_[z(i)];
-      const Vec home = at(skin, r.a) * r.u + at(skin, r.b) * r.v + at(skin, r.c) * r.w;
-      p = p + (home - p) * (hold_[z(i)] * (1 - std::exp(-60 * dt)));
-    }
+    const auto& r = roots_[z(i)];
+    const Vec home = at(skin, r.a) * r.u + at(skin, r.b) * r.v + at(skin, r.c) * r.w;
+    // The band grips the skin it was cut from.
+    if (hold_[z(i)] > 0) p = p + (home - p) * (hold_[z(i)] * (1 - std::exp(-60 * dt)));
+    // No garment slides further over the body than its cut has room. This also brings back what a leap of the body tore off.
+    if (const float way = norm(p - home), most = leash(i); way > most) p = home + (p - home) * (most / way);
     const Vec ground = at(skin, a) * t.u + at(skin, b) * t.v + at(skin, c) * t.w;
     const Vec out = unit(at(normal_, a) * t.u + at(normal_, b) * t.v + at(normal_, c) * t.w);
     const float deep = cloth_.thickness - dot(p - ground, out);

@@ -6,7 +6,7 @@ import {start,split} from './engine-core.js'
 import {called,zones} from './muscle-names.js'
 import {load} from './check-load.mjs'
 import {meat} from './meat.js'
-const {wanted,stance,D,JOINTS,away}=await load("export {wanted} from './engine-genes.js';export {stance,JOINTS,away} from './stance.js';export {D} from './dna.js'")
+const {wanted,B,stance,D,JOINTS,away}=await load("export {wanted} from './engine-genes.js';export {B} from './shape.js';export {stance,JOINTS,away} from './stance.js';export {D} from './dna.js'")
 const scan=JSON.parse(readFileSync('ada.json')),files=split(gunzipSync(readFileSync('native/living.gz'))),e=await start({...files,scan})
 const fresh=()=>e.wake(files.usual);fresh()
 const {muscles,bones}=e.names();assert(muscles.length>700&&bones.length>250)
@@ -47,6 +47,15 @@ const surfaces=e.bones(bones.length,5);let open=0
 for(const {pos,tri} of surfaces){assert(tri.length&&pos.every(Number.isFinite));const edge=new Map();for(let t=0;t<tri.length;t+=3)for(let k=0;k<3;k++){const a=tri[t+k],b=tri[t+(k+1)%3],key=a<b?a+','+b:b+','+a;edge.set(key,(edge.get(key)??0)+(a<b?1:-1))}for(const n of edge.values())if(n)open++}
 assert.equal(open,0,'bones are closed')
 const broken=files.usual.slice();broken[5000]^=1;assert.throws(()=>e.wake(broken),/damaged/)
+// The bone groups the engine has genes for reach it; the rest is told to be missing.
+{const set=(g,d=0)=>{B.groups=g;D.b_diff=d;return Object.fromEntries(wanted(table))},id=n=>table[n].id
+ const a=set({spine:[110,100,100],chest:[90,105,95],pelvis:[100,108,100],thigh:[104,120,120]},30)
+ for(const [n,v] of [['loin.length',1.1],['chest.length',.99],['neck.length',1.1],['chest.width',1.05],['chest.depth',.95],['pelvis.width',1.08],['thigh.length',1.04],['thigh.shaft',1.2],['breast.difference',.3]])assert(Math.abs(a[id(n)]-v)<1e-6,n)
+ // And so do the other groups and every single bone. A limb that is wider than deep is flatter by that much.
+ const b=set({skull:[110,100,95],hand:[120,100,100],spine:[100,110,100],shank:[100,121,100]});for(const [n,v] of [['head.length',1.1],['head.depth',.95],['hand.length',1.2],['bone sp7.width',1.1],['bone tib.width',1.1],['bone fib.depth',1/1.1],['shank.shaft',1.1]])assert(Math.abs(b[id(n)]-v)<1e-6,n)
+ B.groups={};const ids=[...new Set(bones.filter(n=>/^[a-z]+\d*[LRAB]?$/.test(n)&&!/^(eye|sesam|malleus|incus|stapes|meniscus|thyroid|cricoid)/.test(n)).map(n=>n.replace(/[LRAB]$/,'')))];assert(ids.length>145,ids.length)
+ for(const n of ids){B.bones={[n]:[104,108,95]};assert(wanted(table).some(([i,v])=>v===1.08||Math.abs(v-1.08)<1e-6),'no gene for '+n)}
+ B.bones={}}
 // The man: his own engine and body, the same muscles.
 D.sex='male';const man=JSON.parse(readFileSync('male.json')),he=await start({...files,scan,other:man.v});he.wake(files.man)
 assert.equal(away(),new DataView(files.mould.buffer,files.mould.byteOffset).getFloat32(8,true),'the page moves the man as the mould does')
@@ -55,5 +64,11 @@ assert.deepEqual(he.names(),e.names());assert.equal(he.genes(wanted(table)),fals
 assert(he.meat().every((mm,i)=>Math.abs(mm-meat.male[i])<.26||mm>63))
 const stands=he.show({level:1}),raised=he.show({level:1,pose:stance({arm:80})}),deltoid=muscles.findIndex(m=>m.name==='deltoid middle')
 assert(Math.abs(size(raised.volumes)/size(stands.volumes)-1)<.03&&raised.volumes[deltoid]>.7*stands.volumes[deltoid]&&size(stands.volumes)>size(still.volumes))
+// At the bottom of a deep squat the fascia bridges the hip: the trochanter is covered whole, and only deep in the groin the fold still touches the shaft.
+{const f=he.show({level:1,skin:true,pose:stance({mode:'deep',moment:.5})}),tri=he.weave().tri,x=f.skin,C=12,cells=new Map(),key=(a,b)=>a*4096+b
+ for(let t=0;t<tri.length;t+=3){const p=[0,1,2].map(i=>3*tri[t+i]),y=p.map(i=>x[i+1]/C),z=p.map(i=>x[i+2]/C+200);for(let a=Math.floor(Math.min(...y));a<=Math.max(...y);a++)for(let b=Math.floor(Math.min(...z));b<=Math.max(...z);b++){const k=key(a,b);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(t)}}
+ const round=(px,py,pz)=>{py+=.0021;pz+=.0013;let n=0;for(const t of cells.get(key(Math.floor(py/C),Math.floor(pz/C+200)))??[]){const [a,b,c]=[0,1,2].map(i=>3*tri[t+i]),Y=[a,b,c].map(i=>x[i+1]-py),Z=[a,b,c].map(i=>x[i+2]-pz),A=Y[1]*Z[2]-Z[1]*Y[2],B=Y[2]*Z[0]-Z[2]*Y[0],D=Y[0]*Z[1]-Z[0]*Y[1];if((A>0&&B>0&&D>0)||(A<0&&B<0&&D<0))if((A*x[a]+B*x[b]+D*x[c])/(A+B+D)>px)n+=A>0?1:-1}return n}
+ let out=0,top=0;he.bones(bones.length,5).forEach(({pos},i)=>{if(!bones[i].startsWith('fem'))return;const q=f.places.subarray(12*i,12*i+12);for(let j=0;j<pos.length;j+=3)if(round(...[0,1,2].map(r=>q[4*r]*pos[j]+q[4*r+1]*pos[j+1]+q[4*r+2]*pos[j+2]+q[4*r+3]))<1){out++;if(pos[j+1]>850)top++}})
+ assert(out<90&&top===0,out+' points of the thigh bones out of the skin, '+top+' of them at the trochanter; it was 405')}
 assert(stands.points.some((x,i)=>Math.abs(x-still.points[i])>30));D.sex='ada'
 console.log(muscles.length,'muscles and',bones.length,'bones of the engine: named, moved, breathing, grown; archive',(readFileSync('native/living.gz').length/1e6).toFixed(2),'MB')

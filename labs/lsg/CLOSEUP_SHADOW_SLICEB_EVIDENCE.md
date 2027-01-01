@@ -37,8 +37,7 @@ limitation. Region/normal views are corroboration, not pixel-matched proof.
    and bias, while Shadow Visibility and Compare use the smooth mesh normal.
    Thus diagnostic visibility and actual shaded visibility can disagree.
 
-Filtering depth comparisons rather than averaging depth is retained; see the
-[NVIDIA GPU Gems discussion of PCF and slope/bias limitations](https://developer.nvidia.com/gpugems/gpugems3/part-ii-light-and-shadows/chapter-8-summed-area-variance-shadow-maps).
+Filtering depth comparisons rather than averaging depth is retained.
 
 ## Implemented scope
 

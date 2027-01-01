@@ -116,7 +116,25 @@ ENTRY(show) int show(const float* pose, float depth, float effort, float tension
   return static_cast<int>(points.size() / 3);
 }
 // Where the last fibres of the muscles end: muscles x 2 ends x rays x 3 numbers.
-ENTRY(fibre_points) const float* fibre_points() { ends = fibre_ends(roots, frame.muscles, frame.bones, rays); return &ends.data()->x; }
+// A fold of the skin can close between a muscle and its hold: no fibre is drawn through the air there, it ends at the flesh.
+ENTRY(fibre_points) const float* fibre_points() {
+  ends = fibre_ends(roots, frame.muscles, frame.bones, rays);
+  if (frame.skin.empty()) return &ends.data()->x;
+  const Shell shell(frame.skin, frame.triangles);
+  const int own = sections * rays + 2;
+  for (int e = 0; e < 2 * static_cast<int>(frame.muscles.size()); ++e) {
+    const float* flesh = points.data() + 3 * ((e / 2) * own + (e % 2 ? (sections - 1) * rays : 0));
+    Vec* hold = ends.data() + e * rays;
+    const auto from = [&](int j) { return Vec{flesh[3 * j], flesh[3 * j + 1], flesh[3 * j + 2]}; };
+    const auto part = [](Vec a, Vec b, float t) { return Vec{std::lerp(a.x, b.x, t), std::lerp(a.y, b.y, t), std::lerp(a.z, b.z, t)}; };
+    bool crossed = false;
+    for (int j = 0; j < rays && !crossed; j += 2)
+      if (shell.inside(from(j)) && shell.inside(hold[j]))
+        for (const float t : {.25f, .5f, .75f}) crossed = crossed || !shell.inside(part(from(j), hold[j], t));
+    if (crossed) for (int j = 0; j < rays; ++j) hold[j] = from(j);
+  }
+  return &ends.data()->x;
+}
 // The sinews of the level shown last, a line each: kind, the ends they join, the bone. An end is twice the muscle, and one more for its far end.
 ENTRY(sinew_list) const char* sinew_list() {
   text.clear();

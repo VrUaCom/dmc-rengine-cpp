@@ -35,7 +35,7 @@ int main(int argc, char** argv) {
   assert(held.size() == 2 * usual.muscles.size());
 
   struct Try { const char *name, *beside; BoneGene gene; };
-  for (const Try& t : {Try{"femL", nullptr, {}}, Try{"femL", nullptr, {1.15f, 1, 1}}, Try{"femL", nullptr, {.85f, 1, 1}}, Try{"femL", nullptr, {1, 1.4f, 1}}, Try{"femL", nullptr, {1.1f, .8f, 1.15f}},
+  for (const Try& t : {Try{"femL", nullptr, {}}, Try{"femL", nullptr, {1.15f, 1, 1}}, Try{"femL", nullptr, {.7f, 1, 1}}, Try{"femL", nullptr, {1, 1.4f, 1}}, Try{"femL", nullptr, {1.1f, .8f, 1.15f}},
                        Try{"tibL", "fibL", {1.15f, 1.3f, 1}}, Try{"tibL", "fibL", {.85f, .8f, 1}}, Try{"hL", nullptr, {1.15f, 1.3f, 1}}, Try{"hL", nullptr, {.85f, .8f, 1}},
                        Try{"ulL", "radL", {1.2f, 1.2f, 1}}, Try{"ulL", "radL", {.8f, .8f, 1}}}) {
     const Bone& main = named(usual, t.name);
@@ -62,7 +62,7 @@ int main(int argc, char** argv) {
   }
 
   // The trunk: the map goes there and back, muscles stay on ribs, spine and pelvis, and the bones keep their neighbours.
-  for (const TrunkGenes& g : {TrunkGenes{}, TrunkGenes{1.3f, 1.3f, 1.3f, 1.3f, 1.3f, 1.3f}, TrunkGenes{.75f, .75f, .75f, .75f, .75f, .75f}, TrunkGenes{1.1f, .9f, 1.2f, .8f, 1.2f, 1.25f}}) {
+  for (const TrunkGenes& g : {TrunkGenes{}, TrunkGenes{1.4f, 1.4f, 1.4f, 1.4f, 1.4f, 1.4f}, TrunkGenes{.7f, .7f, .7f, .7f, .7f, .7f}, TrunkGenes{1.1f, .9f, 1.2f, .8f, 1.2f, 1.25f}}) {
     const Trunk trunk(g);
     for (float x = -200; x <= 200; x += 25) for (float y = 850; y <= 1650; y += 25) for (float w = -200; w <= 120; w += 20) {
       const Vec p{x, y, w}, q = trunk.apply(p), twin = trunk.apply({-x, y, w});
@@ -91,6 +91,58 @@ int main(int argc, char** argv) {
     assert(count > 60 && sum < .8f * static_cast<float>(count) && most < 4 && drift < .45f);
   }
 
+  // The pelvis alone and single vertebrae.
+  TrunkGenes low{}; low.hip_high = 1.2f; low.hip_deep = .85f; low.taller[2] = .3f; low.taller[21] = -.25f;
+  const Trunk odd(low);
+  for (float y = 850; y <= 1650; y += 12.5f) for (float w = -200; w <= 120; w += 20) {
+    const Vec p{70, y, w};
+    assert(apart(odd.undo(odd.apply(p)), p) < .03f && odd.apply({70, y + 1, w}).y > odd.apply(p).y + .2f);
+  }
+  assert(apart(odd.apply(Places{}.hip), Places{}.hip) < 2 && odd.apply({0, 1100, -70}).y > 1115);
+
+  // Every bone alone: only it changes its size, as much as its gene says, and what holds on to it stays on.
+  const auto kinds = bone_kinds();
+  for (std::size_t k = 0; k < kinds.size(); ++k) {
+    assert(kind_of(kinds[k].role) == static_cast<int>(k) && kind_of(kinds[k].other) == static_cast<int>(k));
+    SizeGenes g; g.bone.resize(kinds.size());
+    g.bone[k] = {kinds[k].long_too ? 1.2f : 1, 1.15f, .9f};
+    const Sizes sizes(usual, g);
+    for (std::size_t i = 0; i < usual.bones.size(); ++i) {
+      const Bone& b = usual.bones[i];
+      const bool mine = b.role == kinds[k].role || b.role == kinds[k].other;
+      assert(!mine || sizes.changes(i));
+      for (const Vec d : {Vec{9, 4, -7}, Vec{-6, 12, 3}, Vec{2, -15, 8}}) {
+        const Vec p{b.middle.x + d.x, b.middle.y + d.y, b.middle.z + d.z};
+        assert(apart(sizes.undo(i, sizes.bone(i, p)), p) < .02f);
+        const Vec q = sizes.soft(b.joint, p), twin = sizes.soft(b.joint, {-p.x, p.y, p.z});
+        assert(std::isfinite(q.x + q.y + q.z) && apart(q, p) < 45);
+        if (b.role.flank == Flank::middle && b.joint < 35) assert(apart({-twin.x, twin.y, twin.z}, q) < 4);   // the spine is not quite even
+      }
+    }
+  }
+  {
+    // A hand and a foot with one longer link: the links after it go out with it and nothing else does.
+    SizeGenes g; g.bone.resize(kinds.size());
+    g.bone[static_cast<std::size_t>(kind_of(left(Part::finger, 1, 1)))].length = 1.4f;
+    g.bone[static_cast<std::size_t>(kind_of(middle(Part::vault)))].width = 1.1f;
+    g.girdle.length = 1.15f; g.head = {1.1f, 1.1f, 1.1f};
+    Limbs limbs; limbs.sizes = g;
+    const Figure figure(usual, limbs);
+    const Body now = figure.body();
+    const auto way = [&](const char* name) { return apart(named(now, name).middle, named(usual, name).middle); };
+    const auto gone = [&](const char* name) { const Vec a = named(now, name).middle, b = named(usual, name).middle; return Vec{a.x - b.x, a.y - b.y, a.z - b.z}; };
+    const float girdle = apart(figure.places().shoulder, usual.at.shoulder);
+    std::printf("shoulder %.1f mm out; a longer finger %.1f more; forehead %.1f up\n", static_cast<double>(girdle), static_cast<double>(apart(gone("f13L"), gone("f23L"))), static_cast<double>(gone("front").y));
+    assert(girdle > 18 && girdle < 28 && std::abs(way("f23L") - girdle) < .1f && std::abs(way("hR") - girdle) < .1f && apart(gone("f13L"), gone("f23L")) > 9 && apart(gone("f13L"), gone("f23L")) < 16 && gone("front").y > 8 && way("sp5") < .1f && way("femL") < .1f);
+    float sum = 0; int count = 0;
+    for (std::size_t i = 0; i < held.size(); ++i) if (held[i].above < 3) {
+      const Point& end = held[i].end ? now.muscles[static_cast<std::size_t>(held[i].muscle)].path.back() : now.muscles[static_cast<std::size_t>(held[i].muscle)].path.front();
+      sum += std::abs(std::abs(now.bones[static_cast<std::size_t>(held[i].bone)].distance(end.rest)) - held[i].above); ++count;
+    }
+    std::printf("%d ends of muscles move off the bone by %.2f mm\n", count, static_cast<double>(sum / static_cast<float>(count)));
+    assert(count > 300 && sum < 1.f * static_cast<float>(count));
+  }
+
   // The bone in short against the scan.
   const LongBone brief(femur);
   double whole = 0, common = 0, both = 0;
@@ -105,12 +157,23 @@ int main(int argc, char** argv) {
   const Scan scan = read_scan({text.data(), text.size()}, {reinterpret_cast<const std::uint8_t*>(bones.data()), bones.size()}, {reinterpret_cast<const std::uint8_t*>(weights.data()), weights.size()});
   const auto &skin = scan.skin; const auto &tri = scan.triangles; const auto &index = scan.index; const auto &share = scan.weight;
   struct Build { const char* name; Limbs limbs; float fat{1}, tight{1}; };
-  const std::array<Build, 9> builds{Build{"long and strong", {{1.12f, 1.15f, 1.05f}, {1.1f, 1.15f, 1}, {1.12f, 1.2f, 1}, {1.12f, 1.2f, 1}}}, Build{"short", {{.88f, 1, 1}, {.88f, 1, 1}, {.88f, 1, 1}, {.88f, 1, 1}}},
+  const auto sized = [&](float more, float less) {
+    Limbs l; auto& s = l.sizes; s.bone.resize(kinds.size());
+    s.head = {more, less, more}; s.jaw = {less, more, more}; s.girdle = {more, less, more}; s.hand = {more, more, less}; s.foot = {more, less, more};
+    const auto set = [&](Role r, BoneSize z) { s.bone[static_cast<std::size_t>(kind_of(r))] = z; };
+    set(left(Part::rib, 5), {1, more, less}); set(left(Part::rib, 8), {1, less, more}); set(middle(Part::breastbone), {less, more, 1}); set(left(Part::finger, 1, 2), {more, more, more});
+    set(left(Part::blade), {less, more, 1}); set(left(Part::femur), {1, more, less}); set(left(Part::fibula), {less, more, more}); set(left(Part::toe, 0, 1), {more, 1, 1}); set(middle(Part::sacrum), {more, less, 1});
+    l.trunk.hip_high = less; l.trunk.hip_deep = more;
+    for (std::size_t i = 0; i < 24; ++i) { l.trunk.taller[i] = i % 2 ? more - 1 : less - 1; set(middle(Part::vertebra, static_cast<int>(i)), {1, more, less}); }
+    return l;
+  };
+  const std::array<Build, 11> builds{Build{"long and strong", {{1.12f, 1.15f, 1.05f}, {1.1f, 1.15f, 1}, {1.12f, 1.2f, 1}, {1.12f, 1.2f, 1}}}, Build{"short", {{.88f, 1, 1}, {.88f, 1, 1}, {.88f, 1, 1}, {.88f, 1, 1}}},
                           Build{"thick thigh bones", {{1, 1.5f, 1.1f}, {}, {}, {}}},
                           Build{"long trunk, wide chest", {{}, {}, {}, {}, {1.12f, 1.12f, 1.12f, 1.15f, 1.12f, 1.1f}}}, Build{"short trunk, wide hips", {{.95f, 1, 1}, {}, {1.05f, 1, 1}, {}, {.88f, .88f, .85f, .88f, .92f, 1.2f}}},
                           Build{"a big belly in loose skin", {{}, {}, {}, {}, {}, 1}, 2, 0}, Build{"taut skin", {{}, {}, {}, {}, {}, .3f}, .5f, 2},
     Build{"full forms", {{}, {}, {}, {}, {}, 0, {{2.2f, 1.2f, 1.2f, 10, -20, 15, 10, .5f, .6f, 0}, {1, 1.6f, 1.2f, 0, 20, 10, 0, .6f, .5f, 15}, {32, 30, 25, 25}}}},
-    Build{"flat forms", {{}, {}, {}, {}, {}, 0, {{.1f, .6f, .8f, -10, 20, -15, -10, -1, 0, 0}, {1, .7f, .8f, 0, -20, -10, 0, -1, 0, -20}, {-8, -30, -30, -25}}}}};
+    Build{"flat forms", {{}, {}, {}, {}, {}, 0, {{.1f, .6f, .8f, -10, 20, -15, -10, -1, 0, 0}, {1, .7f, .8f, 0, -20, -10, 0, -1, 0, -20}, {-8, -30, -30, -25}}}},
+    Build{"large single bones", sized(1.18f, .92f)}, Build{"small single bones", sized(.85f, 1.1f)}};
   // A number after the three files runs one of them alone.
   const std::size_t only = argc > 4 ? static_cast<std::size_t>(std::atoi(argv[4])) : builds.size();
   for (std::size_t which = 0; which < builds.size(); ++which) {

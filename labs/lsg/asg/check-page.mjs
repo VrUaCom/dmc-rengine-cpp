@@ -13,10 +13,16 @@ async function visit(width,height){
  const drag=async(dx,dy)=>{const b=await box(),x=b.x+b.width/2,y=b.y+b.height/2;await page.mouse.move(x,y);await page.mouse.down();for(let i=1;i<=6;i++)await page.mouse.move(x+dx*i/6,y+dy*i/6);await page.mouse.up();await page.waitForTimeout(500)}
  // «Форма» shows the skin of the engine, with more points than the scan has.
  const dressed=()=>page.waitForFunction(()=>asgSkin().fine&&asgSkin().fits,null,{timeout:60000});await dressed();assert(await ask(()=>asgSkin().points)>20000)
+ // It stands there as people do; as it was scanned only when that is wanted.
+ {const stands=on=>page.waitForFunction(on=>asgSkin().stands===on,on,{timeout:60000});await stands(true);await page.uncheck('#natural');await stands(false);await page.check('#natural');await stands(true)}
  const usual=await code(),tall=await ask(()=>asgStrand.height())
  // The suit on the usual body: worn, clear over the mannequin, off; the choice is kept.
  assert.equal(await page.getAttribute('[data-suit=on]','aria-pressed'),'true');assert(await page.isHidden('#gap'))
- await page.click('[data-suit=clear]');const [out,press]=(await page.textContent('#gap')).match(/\d+/g).map(Number);assert(Math.abs(out-58)<4&&Math.abs(press-14)<4,'gap '+out+' '+press)
+ {const cloth=()=>ask(()=>asgSkin().cloth),words=()=>page.textContent('#gap');const a=await cloth();assert(a.points>1500&&a.away>15&&a.drawn<.3,'cloth over the body '+JSON.stringify(a));await page.waitForFunction(()=>asgSkin().cloth.calm,null,{timeout:20000})
+  await page.click('[data-suit=clear]');assert.match(await words(),/відходить до \d+ мм, розтягнута до \d+%/);await page.click('#render summary');const usually=(await cloth()).away;await page.selectOption('#fabric','loose');await page.waitForFunction(was=>asgSkin().cloth.away>was+5,usually,{timeout:20000});await page.selectOption('#fabric','cotton')
+  // The view: an eye 3 m away as a rule, a plan without perspective, and what is kept.
+  assert.equal(await ask(()=>asgSkin().far),3000);await page.fill('#look-depth','0');assert.equal(await page.textContent('#look-depthout'),'немає');assert.equal(await ask(()=>asgSkin().far),Infinity);await page.fill('#look-depth','100');await page.fill('#look-light','120');await page.fill('#look-side','40');await page.click('#reset')
+  await open();assert.equal(await ask(()=>asgSkin().far),1500);assert.equal(await page.inputValue('#look-light'),'120');await page.click('#render summary');for(const [id,v] of [['depth','50'],['light','100'],['side','0']])await page.fill('#look-'+id,v);await page.click('#render summary')}
  await open();assert.equal(await page.getAttribute('[data-suit=clear]','aria-pressed'),'true');await page.click('[data-suit=off]');assert(await page.isHidden('#gap'));await page.click('[data-suit=on]')
  assert.equal(await gene(),'height');await drag(40,0)
  assert(await read('height')>178);assert(await ask(()=>asgStrand.height())>tall*1.03,'the body follows')
@@ -65,7 +71,11 @@ async function visit(width,height){
  await page.selectOption('#exercise','idle');await page.waitForTimeout(500);{const c=await page.locator('#view canvas').first().boundingBox();await page.mouse.click(c.x+c.width*.5,c.y+c.height*.33)}
  assert(await page.isEnabled('#throw'),'a target on the muscles');await page.click('#throw');await page.waitForFunction(()=>asgAnatomy().moved>.5,null,{timeout:15000,polling:30})
  assert(await ask(()=>{const l=asgLayers();return l.fat.some((f,i)=>l.breast[i]>45&&f>45)}),'the breast is soft tissue')
- await page.selectOption('#shell','2');assert(await ask(()=>asgLayers().shown&&!asgAnatomy().shown));await page.click('#genes')
+ await page.selectOption('#shell','2');assert(await ask(()=>!asgAnatomy().shown&&(asgLayers().shown||asgSkin().fine)))
+ await page.click('#genes');await page.fill('#code',usual);await page.click('#useCode');await page.waitForTimeout(400);await page.waitForFunction(()=>asgSkin().fits,null,{timeout:20000});await page.click('#test')      // the stock body is there at once
+ // The skin of «Фізика» is the body of the engine as well, with all its points, and so is the skeleton in it.
+ await page.selectOption('#exercise','walk');await page.waitForFunction(()=>asgSkin().real&&asgSkin().fine,null,{timeout:150000});assert(!await ask(()=>asgAnatomy().film.whole),'it moves before the tape is full');await page.waitForFunction(()=>asgAnatomy().film.whole,null,{timeout:150000});assert.equal(await page.textContent('#skinSay'),'','the tape is ready')
+ await page.selectOption('#exercise','chair');await page.waitForFunction(()=>asgSkin().real,null,{timeout:60000});await page.selectOption('#exercise','walk');await page.waitForFunction(()=>asgSkin().real,null,{timeout:60000});await page.check('#xray');await page.waitForTimeout(500);assert(await ask(()=>asgAnatomy().inner&&asgSkin().real));await page.uncheck('#xray');await page.waitForTimeout(300);assert(await ask(()=>!asgAnatomy().inner));await page.click('#genes');assert(await ask(()=>!asgSkin().real))
  // Everything back to the stock DNA, and that can be taken back.
  {await page.click('#mutate');await page.waitForTimeout(400);const mine=await code();assert.notEqual(mine,usual);await page.click('#stock');await page.waitForTimeout(400);assert.equal(await code(),usual);await page.click('#undo');await page.waitForTimeout(400);assert.equal(await code(),mine)}
  // The bodies of the engine: all muscles, one of them with its bones, a pose, and the DNA of the page.
@@ -85,7 +95,12 @@ async function visit(width,height){
   await page.waitForTimeout(5000);await settled();assert(Math.abs((await body()).flesh-free)<.001,'and let them go');await set('skin','0');await set('fat','0')}
  await page.selectOption('#zone','shoulders');assert((await body()).visible<100);await page.selectOption('#oneMuscle',{label:'Дельта, середина · Л'});const delta=await body();assert.equal(delta.muscle,'deltoid middle');assert.match(await page.textContent('#muscleData'),/Плечова/);assert(await page.isVisible('#label'))
  await page.click('#only');assert.equal((await body()).visible,1);await page.fill('#arm','30');await settled();const raised=await body();{const by=(delta.length-raised.length)/(Math.PI/6);assert(by>15&&by<35,'it pulls on a lever of 15 to 35 mm, as in a shoulder, and not '+by.toFixed(1))};assert(Math.abs(raised.volume/delta.volume-1)<.02,'and keeps its volume')
- await page.click('#rest');assert.equal((await body()).mode,'stand');await page.selectOption('#stance','walk');await page.click('#play');const at=await page.inputValue('#moment');await page.waitForTimeout(1500);assert.notEqual(await page.inputValue('#moment'),at,'it walks');await page.click('#play');await settled()
+ await page.click('#rest');assert.equal((await body()).mode,'stand');await page.selectOption('#stance','walk');await page.click('#play');const at=await page.inputValue('#moment');await page.waitForFunction(at=>document.getElementById('moment').value!==at,at,{timeout:20000})
+ // «Фізика» took this walk before, so it is played at once; another movement is taken anew.
+ await page.waitForFunction(()=>asgAnatomy().tape.rolling,null,{timeout:20000});assert.equal(await page.textContent('#tapeSay'),'');await page.selectOption('#stance','march');await page.click('#play');await page.waitForFunction(()=>document.getElementById('tapeSay').textContent,null,{timeout:20000})
+ {const tape=async()=>(await body()).tape;assert.match(await page.textContent('#tapeSay'),/Записую рух: \d+ з 24/);await page.waitForFunction(()=>asgAnatomy().tape.rolling&&asgAnatomy().tape.kept.length,null,{timeout:120000});assert.equal(await page.textContent('#tapeSay'),'');assert((await tape()).kept[0]<4e6,'the tape is small')
+  const seen=new Set();for(let i=0;i<6;i++){seen.add((await body()).flesh);await page.waitForTimeout(250)}assert(seen.size>4,'the flesh moves from tape')}
+ await page.click('#play');await settled()
  // The man has an engine of his own, and it goes back to the woman.
  for(const sex of ['male','ada']){await page.click('#rest');await page.selectOption('#stance','idle');await page.click('#genes');await page.selectOption('#sex',sex);await page.click('#inspect');await settled();await page.selectOption('#zone','shoulders');await page.selectOption('#oneMuscle',{label:'Дельта, середина · Л'});const d=await body();assert.equal(d.muscles,742);assert.equal(Math.abs(d.length/delta.length-1)>.02,sex==='male',sex+' '+d.length+' '+delta.length)}
  for(const n of ['Скелет','Груди','Плече','Спина','М’язи']){await page.click('#nav button:text-is("'+n+'")');await page.waitForTimeout(300)}

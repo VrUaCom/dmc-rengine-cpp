@@ -1,5 +1,6 @@
 #pragma once
 #include "rengine/lsg/body_form.hpp"
+#include "rengine/lsg/bone_sizes.hpp"
 #include "rengine/lsg/face_form.hpp"
 #include "rengine/lsg/joint_skin.hpp"
 #include "rengine/lsg/living_body.hpp"
@@ -72,11 +73,13 @@ private:
 };
 
 // The trunk: one smooth map of space for spine, ribs, breastbone, blades, collar bones and pelvis. The spine is where it
-// was and gives the lengths, the ribs swing out around it. All are shares of the usual body, .75 to 1.3.
+// was and gives the lengths, the ribs swing out around it. All are shares of the usual body, .7 to 1.4.
 struct TrunkGenes {
   float loin{1}, chest{1}, neck{1};             // lengths of the three parts of the spine
   float wide{1}, deep{1};                       // of the chest; the shoulders go out with it
   float hips{1};                                // how wide the pelvis is; the legs stand as far apart
+  float hip_high{1}, hip_deep{1};               // and how high and deep
+  std::array<float, kHumanPlan.vertebrae()> taller{};  // each vertebra alone, from the pelvis up: 0 is the usual, .1 a tenth more
 };
 class Trunk {
 public:
@@ -94,6 +97,7 @@ private:
   float higher(float y) const noexcept;
   float width(float y) const noexcept;
   float depth(float y) const noexcept;
+  float behind(float y) const noexcept;
 };
 
 // The proportions of a body: its limbs, left and right alike. `knee` counts for the thigh only.
@@ -103,6 +107,7 @@ struct Limbs {
   float inner{0};                               // fat around the bowels, 0 to 1: it pushes the wall of the belly out from inside
   Form form{};                                  // breast, buttock and the hold of the chest muscle
   FaceGenes face{};
+  SizeGenes sizes{};                            // each bone alone, and head, jaw, girdle, hands and feet as a whole
 };
 class Figure {
 public:
@@ -121,6 +126,10 @@ private:
   float inner_{};
   Form form_;
   Face face_;
+  Sizes sizes_;
+  Vec push_{};                                  // of the left shoulder, by the length of the collar bone
+  bool still_{};                                // trunk, shoulders and head as usual
+  Vec carried(int joint, Vec rest) const noexcept;   // with what a joint hangs on
   Vec bulge(Vec rest) const;                    // way of a point of the wall of the belly, by the fat behind it
   std::array<bool, 4> same_{};                  // pieces with their usual bones
   std::vector<Segment> part_;                   // shank, thigh, forearm, upper arm: the far one first

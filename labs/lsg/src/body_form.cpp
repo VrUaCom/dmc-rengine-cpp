@@ -38,7 +38,7 @@ Vec form_way(const Form& form, Vec p) noexcept {
   const bool right = p.x < 0;
   if (right) p.x = -p.x;
   Vec way{};
-  if (p.x < 230 && p.y > 1080 && p.y < 1440) way = changed(kBreast, form.breast, p);
+  if (p.x < 230 && p.y > 1080 && p.y < 1440) way = changed(kBreast, form.breast_of(right), p);
   else if (p.x < 240 && p.y > 690 && p.y <= 1080) way = changed(kButtock, form.buttock, p);
   if (right) way.x = -way.x;
   return way;

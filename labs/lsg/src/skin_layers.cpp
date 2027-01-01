@@ -417,6 +417,112 @@ void Solver::string(const Skin& skin, std::span<float> x, std::span<const Pose> 
   for (int v = 0; v < n; ++v) if (dot(push[z(v)], push[z(v)]) > 1e-4f) put(x, v, at(x, v) + push[z(v)]);
 }
 
+void Solver::span(const Skin& skin, std::span<float> x, std::span<const Pose> poses) const {
+  if (rays_ == 0) return;
+  const int n = static_cast<int>(skin.hold.size());
+  // Where a sheet of fascia is drawn over the side of a joint: its middle at rest, how far it reaches, the parts it joins, from which bend on.
+  struct Drawn { Vec middle; float reach; int above, below; float side, begins; };
+  std::vector<Drawn> places;
+  for (const auto& s : body_.sheets) {
+    if (std::string_view(s.name) != "iliotibial band") continue;
+    const float d = s.from.x < 0 ? -1.f : 1.f;
+    const Vec upper = s.from + (s.to - s.from) * .08f;
+    Vec middle = upper;                                              // the trochanter: what stands out most at the top of the thigh bone
+    float most = -1e9f;
+    for (const auto& stud : skin.studs) if (body_.bones[z(stud.bone)].role.part == Part::femur && norm(stud.rest - upper) < 75 && stud.rest.x * d > most) { most = stud.rest.x * d; middle = stud.rest; }
+    places.push_back({middle, 165, 0, d < 0 ? 6 : 1, d, .9f});
+    // Both sides of the hollow of the knee.
+    const int thigh = d < 0 ? 6 : 1;
+    for (const auto& h : body_.hinges) if (h.above == thigh && h.below == thigh + 1)
+      for (const float way : {d, -d}) places.push_back({h.centre + Vec{45 * way, 0, -35}, way == d ? 105.f : 75.f, h.above, h.below, way, 1.2f});
+  }
+  for (const auto& at_place : places) {
+    const float d = at_place.side, kReach = at_place.reach;
+    const Vec middle = at_place.middle;
+    const Pose &one = poses[z(at_place.above)], &two = poses[z(at_place.below)];
+    float same = 0; for (std::size_t r = 0; r < 3; ++r) same += dot(one.row[r], two.row[r]);
+    const float bend = std::acos(std::clamp(.5f * (same - 1), -1.f, 1.f)), begun = std::clamp((bend - at_place.begins) / .8f, 0.f, 1.f), drawn = begun * begun * (3 - 2 * begun);
+    if (drawn <= 0) continue;
+    const auto side = [&](const Pose& p) { return Vec{p.row[0].x * d, p.row[1].x * d, p.row[2].x * d}; };
+    const Vec out = unit(side(one) + side(two));
+    std::vector<int> patch; std::vector<float> loose;
+    for (int v = 0; v < n; ++v) {
+      if (skin.hold[z(v)] <= 0) continue;
+      const float in = std::clamp((1 - norm(at(skin.rest, v) - middle) / kReach) / .45f, 0.f, 1.f) *
+                       std::clamp((at(skin.normal, v).x * d + .05f) / .4f, 0.f, 1.f) *     // this side only: the groin folds by itself
+                       (at_place.above ? std::clamp((middle.z + 45 - at(skin.rest, v).z) / 30, 0.f, 1.f) : 1.f);     // and not the knee-cap
+      if (in > 0) { patch.push_back(v); loose.push_back(in * in * (3 - 2 * in) * skin.hold[z(v)]); }
+    }
+    // What stands out of the bone carries it like the pole of a tent.
+    struct Pole { Vec top; float clear; };
+    std::vector<Pole> poles;
+    for (const auto& stud : skin.studs) {
+      const Part part = body_.bones[z(stud.bone)].role.part;
+      const bool upper = part == Part::femur, lower = at_place.above != 0 && (part == Part::tibia || part == Part::fibula);
+      if ((upper || lower) && dot(stud.rest - (at_place.above ? middle - Vec{45 * d, 0, 0} : Vec{}), {d, 0, 0}) > 0 && norm(stud.rest - middle) < .6f * kReach)
+        poles.push_back({placed(upper == (at_place.above != 0) ? one : two, stud.rest), std::clamp(.6f * stud.deep, 4.f, 9.f)});
+    }
+    // A sheet that is drawn lies smooth between its rims. What it loses of the form it had at rest is laid on again, turned with the skin.
+    const auto drawn_out = [&](std::span<const float> from_skin) {
+      std::vector<float> even(from_skin.begin(), from_skin.end());
+      for (int sweep = 0; sweep < (at_place.above ? 40 : 100); ++sweep)
+        for (std::size_t i = 0; i < patch.size(); ++i) {
+          const int v = patch[i], from = skin.first[z(v)], to = skin.first[z(v + 1)];
+          Vec sum{};
+          for (int e = from; e < to; ++e) sum = sum + at(even, skin.edges[z(e)]);
+          if (from < to) put(even, v, at(even, v) + (sum * (1 / static_cast<float>(to - from)) - at(even, v)) * loose[i]);
+        }
+      return even;
+    };
+    const auto calm = drawn_out(skin.rest);
+    auto even = drawn_out(x);
+    const auto calm_out = skin_normals(calm, skin.triangles), even_out = skin_normals(even, skin.triangles);
+    std::vector<Vec> form(patch.size());
+    for (std::size_t i = 0; i < patch.size(); ++i) {
+      const int v = patch[i];
+      const Vec lost = at(skin.rest, v) - at(calm, v), n0 = at(calm_out, v), n1 = at(even_out, v);
+      int got = 0;
+      for (int e = skin.first[z(v)]; e < skin.first[z(v + 1)]; ++e) {
+        const int o = skin.edges[z(e)];
+        Vec a = at(calm, o) - at(calm, v), b = at(even, o) - at(even, v);
+        a = a - n0 * dot(a, n0); b = b - n1 * dot(b, n1);
+        if (norm(a) < 1e-3f || norm(b) < 1e-3f) continue;
+        a = unit(a); b = unit(b); ++got;
+        form[i] = form[i] + n1 * dot(lost, n0) + b * dot(lost, a) + cross(n1, b) * dot(lost, cross(n0, a));
+      }
+      if (got) form[i] = form[i] * (1 / static_cast<float>(got));
+    }
+    for (std::size_t i = 0; i < patch.size(); ++i) {
+      const int v = patch[i];
+      put(even, v, at(x, v) + (at(even, v) + form[i] - at(x, v)) * (drawn * std::min(1.f, 2 * loose[i])));
+    }
+    // Over the trochanter it is lifted, and what lies around goes along.
+    std::vector<float> lift(z(n)), next(z(n));
+    for (int turn = 0; turn < 3; ++turn) {
+      for (std::size_t i = 0; i < patch.size(); ++i) {
+        const Vec p = at(even, patch[i]) + out * lift[z(patch[i])];
+        float need = 0;
+        for (const auto& pole : poles) {
+          const Vec way = pole.top - p; const float up = dot(way, out) + pole.clear * drawn;
+          if (up > need && dot(way, way) - dot(way, out) * dot(way, out) < 200) need = up;
+        }
+        lift[z(patch[i])] += std::min(need, 40.f) * std::min(1.f, 3 * loose[i]);
+      }
+      if (turn == 2) break;
+      for (int sweep = 0; sweep < 8; ++sweep) {
+        next = lift;
+        for (const int v : patch) {
+          float sum = 0; const int from = skin.first[z(v)], to = skin.first[z(v + 1)];
+          for (int e = from; e < to; ++e) sum += lift[z(skin.edges[z(e)])];
+          next[z(v)] = std::max(lift[z(v)], .97f * sum / static_cast<float>(std::max(1, to - from)));
+        }
+        lift.swap(next);
+      }
+    }
+    for (const int v : patch) put(x, v, at(even, v) + out * lift[z(v)]);
+  }
+}
+
 void Solver::enclose(const Skin& skin, std::span<float> x, Flow* flow) {
   const int n = static_cast<int>(skin.hold.size());
   // 1. Bone is hard: the skin over it moves out.
@@ -432,69 +538,72 @@ void Solver::enclose(const Skin& skin, std::span<float> x, Flow* flow) {
     for (std::size_t s = 0; s < watch.size(); ++s) watch[s] = static_cast<int>(s);
     std::vector<Hit> hits(skin.studs.size());
     constexpr int chunk = 512;
-    for (int round = 0; round < 8; ++round) {
-      bool moved = false;
-      std::fill(push.begin(), push.end(), Vec{});
-      each((static_cast<int>(watch.size()) + chunk - 1) / chunk, [&](int c) {
-      for (std::size_t i = z(c * chunk); i < std::min(watch.size(), z((c + 1) * chunk)); ++i) {
-        const auto s = z(watch[i]);
-        hits[s] = {};
-        const Vec p = place[s]; int v = over[s];
-        if (v < 0) continue;
-        for (int walk = 0; walk < 12; ++walk) {                      // the skin slides over the bone
-          int best = v; float far = dot(at(x, v) - p, at(x, v) - p);
-          for (int e = skin.first[z(v)]; e < skin.first[z(v + 1)]; ++e) { const Vec d = at(x, skin.edges[z(e)]) - p; if (const float q = dot(d, d); q < far) { far = q; best = skin.edges[z(e)]; } }
-          if (best == v) break;
-          v = best;
-        }
-        over[s] = v;
-        // Skin slides a little way over a bone, but never to the next finger.
-        const int own = skin.studs[s].vertex < 0 ? v : skin.studs[s].vertex;
-        if (v != own && norm(at(skin.rest, v) - at(skin.rest, own)) > 6 + 90 * skin.hold[z(v)]) { over[s] = own; continue; }
-        if (dot(at(skin.normal, v), at(skin.normal, own)) < .1f) continue;   // lips and eyelids have an inner side
-        float close = 1e18f, out = 0; Vec way{}; const int* corner = nullptr;
-        for (int k = skin.fan_first[z(v)]; k < skin.fan_first[z(v + 1)]; ++k) {
-          const int* t = &skin.triangles[z(3 * skin.fan[z(k)])];
-          const Vec a = at(x, t[0]), b = at(x, t[1]), c = at(x, t[2]);
-          const auto w = nearest(p, a, b, c);
-          const Vec d = p - (a * w[0] + b * w[1] + c * w[2]);
-          // At an edge or a corner all triangles are as near; the one that faces the point says on which side it is.
-          if (const float q = dot(d, d); q < close + 1e-2f) {
-            const Vec face = unit(cross(b - a, c - a)); const float off = dot(p - a, face);
-            if (q < close - 1e-2f || std::abs(off) > std::abs(out)) { way = face; out = off; corner = t; }
-            close = std::min(close, q);
+    const auto lift = [&](int rounds) {
+      for (int round = 0; round < rounds; ++round) {
+        bool moved = false;
+        std::fill(push.begin(), push.end(), Vec{});
+        each((static_cast<int>(watch.size()) + chunk - 1) / chunk, [&](int c) {
+        for (std::size_t i = z(c * chunk); i < std::min(watch.size(), z((c + 1) * chunk)); ++i) {
+          const auto s = z(watch[i]);
+          hits[s] = {};
+          const Vec p = place[s]; int v = over[s];
+          if (v < 0) continue;
+          for (int walk = 0; walk < 12; ++walk) {                      // the skin slides over the bone
+            int best = v; float far = dot(at(x, v) - p, at(x, v) - p);
+            for (int e = skin.first[z(v)]; e < skin.first[z(v + 1)]; ++e) { const Vec d = at(x, skin.edges[z(e)]) - p; if (const float q = dot(d, d); q < far) { far = q; best = skin.edges[z(e)]; } }
+            if (best == v) break;
+            v = best;
           }
+          over[s] = v;
+          // Skin slides a little way over a bone, but never to the next finger.
+          const int own = skin.studs[s].vertex < 0 ? v : skin.studs[s].vertex;
+          if (v != own && norm(at(skin.rest, v) - at(skin.rest, own)) > 6 + 90 * skin.hold[z(v)]) { over[s] = own; continue; }
+          if (dot(at(skin.normal, v), at(skin.normal, own)) < .1f) continue;   // lips and eyelids have an inner side
+          float close = 1e18f, out = 0; Vec way{}; const int* corner = nullptr;
+          for (int k = skin.fan_first[z(v)]; k < skin.fan_first[z(v + 1)]; ++k) {
+            const int* t = &skin.triangles[z(3 * skin.fan[z(k)])];
+            const Vec a = at(x, t[0]), b = at(x, t[1]), c = at(x, t[2]);
+            const auto w = nearest(p, a, b, c);
+            const Vec d = p - (a * w[0] + b * w[1] + c * w[2]);
+            // At an edge or a corner all triangles are as near; the one that faces the point says on which side it is.
+            if (const float q = dot(d, d); q < close + 1e-2f) {
+              const Vec face = unit(cross(b - a, c - a)); const float off = dot(p - a, face);
+              if (q < close - 1e-2f || std::abs(off) > std::abs(out)) { way = face; out = off; corner = t; }
+              close = std::min(close, q);
+            }
+          }
+          // In a crease a triangle can lie inside out, and bone deep below it looks far out. Bone lifts skin only to the side on which skin lies on it.
+          const Pose& bone = bone_poses_[z(skin.studs[s].bone)]; const Vec lies = at(skin.normal, own);
+          if (dot(way, {dot(bone.row[0], lies), dot(bone.row[1], lies), dot(bone.row[2], lies)}) < 0) continue;
+          const float miss = out + std::clamp(.6f * skin.studs[s].deep, .4f, 1.5f);
+          if (corner) hits[s] = {{corner[0], corner[1], corner[2]}, way, miss};
         }
-        // In a crease a triangle can lie inside out, and bone deep below it looks far out. Bone lifts skin only to the side on which skin lies on it.
-        const Pose& bone = bone_poses_[z(skin.studs[s].bone)]; const Vec lies = at(skin.normal, own);
-        if (dot(way, {dot(bone.row[0], lies), dot(bone.row[1], lies), dot(bone.row[2], lies)}) < 0) continue;
-        const float miss = out + std::clamp(.6f * skin.studs[s].deep, .4f, 1.5f);
-        if (corner) hits[s] = {{corner[0], corner[1], corner[2]}, way, miss};
+        });
+        std::vector<int> next;
+        for (const int s : watch) {
+          const auto& [corner, way, miss] = hits[z(s)];
+          if (miss > -6) next.push_back(s);
+          if (miss <= .05f || miss > 10 + 15 * skin.hold[z(corner[0])]) continue;
+          moved = true;
+          const float now = std::min(miss, 2.5f + 1.5f * skin.hold[z(corner[0])]);                      // small steps, or a crowd of points throws a vertex about
+          for (int k = 0; k < 3; ++k) if (norm(push[z(corner[k])]) < now) push[z(corner[k])] = way * now;
+        }
+        watch.swap(next);
+        if (!moved) break;
+        // Skin over flesh is a sheet: what lies around the place is lifted along.
+        for (int v = 0; v < n; ++v) {
+          Vec sum = push[z(v)];
+          const int from = skin.first[z(v)], to = skin.first[z(v + 1)];
+          if (skin.hold[z(v)] > .5f) for (int e = from; e < to; ++e) if (const Vec o = push[z(skin.edges[z(e)])] * .45f; dot(o, o) > dot(sum, sum)) sum = o;
+          if (dot(sum, sum) <= 0) continue;
+          Vec far = at(x, v) + sum - home[z(v)];
+          const float most = 5 + 13 * skin.hold[z(v)];
+          if (const float l = norm(far); l > most) far = far * (most / l);
+          put(x, v, home[z(v)] + far);
+        }
       }
-      });
-      std::vector<int> next;
-      for (const int s : watch) {
-        const auto& [corner, way, miss] = hits[z(s)];
-        if (miss > -6) next.push_back(s);
-        if (miss <= .05f || miss > 10 + 15 * skin.hold[z(corner[0])]) continue;
-        moved = true;
-        const float now = std::min(miss, 2.5f + 1.5f * skin.hold[z(corner[0])]);                      // small steps, or a crowd of points throws a vertex about
-        for (int k = 0; k < 3; ++k) if (norm(push[z(corner[k])]) < now) push[z(corner[k])] = way * now;
-      }
-      watch.swap(next);
-      if (!moved) break;
-      // Skin over flesh is a sheet: what lies around the place is lifted along.
-      for (int v = 0; v < n; ++v) {
-        Vec sum = push[z(v)];
-        const int from = skin.first[z(v)], to = skin.first[z(v + 1)];
-        if (skin.hold[z(v)] > .5f) for (int e = from; e < to; ++e) if (const Vec o = push[z(skin.edges[z(e)])] * .45f; dot(o, o) > dot(sum, sum)) sum = o;
-        if (dot(sum, sum) <= 0) continue;
-        Vec far = at(x, v) + sum - home[z(v)];
-        const float most = 5 + 13 * skin.hold[z(v)];
-        if (const float l = norm(far); l > most) far = far * (most / l);
-        put(x, v, home[z(v)] + far);
-      }
-    }
+    };
+    lift(8);
     // Where that went into another part of the body, the flesh there gives way.
     std::vector<float> stiff(z(n)); std::vector<char> near(z(n));
     constexpr float kFirm = 5;                                       // mm that bone has to lift it, to hold it for good
@@ -510,7 +619,18 @@ void Solver::enclose(const Skin& skin, std::span<float> x, Flow* flow) {
         if (dot(at(facing, u), b) > -.15f || behind > .5f || norm(apart - b * behind) > 22 || norm(at(skin.rest, u) - at(skin.rest, v)) < 30) return;
         ++met; near[z(u)] = near[z(v)] = 1;
       });
-      if (met) close_folds(skin, x, rays_ >= 20, near, stiff);
+      if (met) {
+        // Skin right on a bone does not go down into it either, though it was not lifted.
+        for (const int s : watch) if (const auto& h = hits[z(s)]; h.miss > -3) for (const int v : h.corner) stiff[z(v)] = std::max(stiff[z(v)], std::min(1.f, 1 + h.miss / 3));
+        const std::vector<float> open(x.begin(), x.end());
+        close_folds(skin, x, rays_ >= 20, near, stiff);
+        const auto covered = [&](std::size_t s) { return over[s] >= 0 && norm(at(x, over[s]) - at(open, over[s])) > .5f; };
+        // Bone has the last word: where the fold closed over it all the same, it lifts the skin once more.
+        for (int v = 0; v < n; ++v) home[z(v)] = at(x, v);
+        watch.clear();
+        for (std::size_t s = 0; s < hits.size(); ++s) if (hits[s].miss <= .05f && covered(s)) watch.push_back(static_cast<int>(s));
+        lift(6);
+      }
     }
   }
   if (flow) flow->step(x);
@@ -637,6 +757,28 @@ void Solver::enclose(const Skin& skin, std::span<float> x, Flow* flow) {
           r = std::min(r, 1 + 1.15f * .5f * (a.radius[z((i - 1) * rays_ + j)] + a.radius[z((i + 1) * rays_ + j)]));
         }
     for (int i = 0; i < sections; ++i) hold_in(a.sections[z(i)], i);
+    // Every point may lie inside and a face between two of them still cross a crease: there both sections give way.
+    const auto point = [&](int i, int j) {
+      const auto& s = a.sections[z(i)];
+      const float angle = 2 * std::numbers::pi_v<float> * static_cast<float>(j) / static_cast<float>(rays_);
+      return s.centre + (s.side * std::cos(angle) + s.up * std::sin(angle)) * a.radius[z(i * rays_ + j)];
+    };
+    for (int turn = 0; turn < 8; ++turn) {
+      bool any = false;
+      for (int i = 0; i + 1 < sections; ++i)
+        for (int j = 0; j < rays_; ++j) {
+          const int k = (j + 1) % rays_;
+          float *r[] = {&a.radius[z(i * rays_ + j)], &a.radius[z((i + 1) * rays_ + j)], &a.radius[z((i + 1) * rays_ + k)]};
+          if (*r[0] <= .1f && *r[1] <= .1f && *r[2] <= .1f) continue;
+          const Vec p = point(i, j), q = point(i + 1, j), o = point(i + 1, k);
+          bool in = true;
+          for (const float t : {.25f, .5f, .75f}) in = in && shell.inside(p + (q - p) * t);
+          if (in && shell.inside(p + (o - p) * .5f)) continue;
+          for (float* v : r) *v = std::max(.1f, turn < 7 ? .7f * *v : .1f);
+          any = true;
+        }
+      if (!any) break;
+    }
     float previous = 0; a.volume = 0;
     for (int i = 0; i < sections; ++i) {
       float now = 0;

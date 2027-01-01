@@ -41,6 +41,9 @@ jobs:
         run: cmake --build build-lsg --parallel 2
       - name: Test LSG deterministic contract
         run: ctest --test-dir build-lsg --output-on-failure --parallel 4
+      - name: Test the skeleton grown from formulas
+        working-directory: labs/lsg/bones-rs
+        run: cargo test --release
       - name: Bring the living body into DMC Rengine as a character prototype
         run: |
           cmake -S . -B build-living -G Ninja -DCMAKE_BUILD_TYPE=Release -DDMC_RENGINE_LIVING_BODY=ON

@@ -42,8 +42,7 @@ function trunk(rig,g,p,height){
  const b=pelvis(g,p),root=rig.center.clone().add(V(b.side*rig.leg,height,0))
  return transform(rig.center,root,rot(Y,b.turn).multiply(rot(Z,b.tilt)).multiply(rot(X,g.lean*.4)))
 }
-/** Quiet standing. The line of weight falls 47 mm before the ankles and wanders there by 18 mm, as measured on people:
- https://www.frontiersin.org/articles/10.3389/fphys.2019.00625/pdf. weights: of the parts, from the engine. The hips go where that asks for. */
+/** Quiet standing. The line of weight falls 47 mm before the ankles and wanders there by 18 mm. weights: of the parts, from the engine. The hips go where that asks for. */
 export function stand(rig,phase=0,weights=null){
  const by=new Vector3(),t=phase*tau,goal=V(4*sin(t),0,rig.sides[0].A.z+(47+7*sin(2*t)+2*sin(5*t))*rig.leg);let p=pose(rig,'stand',phase,1,by)
  if(weights)for(let i=0;i<5;i++){const c=weight(p.mats,weights);by.x+=goal.x-c.x;by.z+=goal.z-c.z;p=pose(rig,'stand',phase,1,by)}
@@ -205,7 +204,8 @@ export function prepare(rig,canonical,rest,normals,graph,depths,meat,mass){
   st.prev=y;st.velocity=vel
   return spring(st,dt,accel*.32,activation)
  }
- function animate(mode,prev,phase,dt,tempo,tension,clock){
+ /** The movement of the skeleton, and of the skin unless `bare`: then that is known better already. */
+ function animate(mode,prev,phase,dt,tempo,tension,clock,bare=false){
   const p=pose(rig,mode,phase,tempo)
   let response=[0,0],arm=[0,0],active=p.forces.map(v=>clip(tension+v*.78))
   for(let i=0;i<2;i++){
@@ -220,7 +220,7 @@ export function prepare(rig,canonical,rest,normals,graph,depths,meat,mass){
   }
   events=events.filter(e=>clock-e.time<1.38)
   const m=p.mats.map(v=>v.elements)
-  for(let j=0;j<n;j++){
+  if(!bare)for(let j=0;j<n;j++){
    const i=3*j,x=rest[i],y=rest[i+1],z=rest[i+2],p0=normals[i],p1=normals[i+1],p2=normals[i+2]
    let ox=0,oy=0,oz=0,nx=0,ny=0,nz=0
    for(let h=4*j;h<4*j+4;h++){

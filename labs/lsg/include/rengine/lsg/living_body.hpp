@@ -175,6 +175,7 @@ struct Skin {                                   // links of skin vertices to wha
   std::vector<float> round;                     // radius of the body here, as flesh around its bone: great on the trunk
   std::vector<float> depth, speed;              // of the soft tissue without a muscle
   std::vector<float> broad;                     // the fat over a vertex, evened out over a hand: how what is gained is spread
+  std::vector<float> gain;                      // 0..1, how much of the gained fat a vertex takes: none beside a breast, which keeps its form
   std::vector<float> depot;                     // how strongly the fat here follows the fat of the whole body
   std::vector<float> length;                    // of each edge at rest
   struct Stud { int bone, vertex; Vec rest; float deep; };   // a point of a bone close under the skin, and the skin over it (-1: deep inside)
@@ -318,6 +319,8 @@ public:
   // A bent knee or elbow draws the tendons beside it like the string of a bow, away from the joint. They are harder than the skin over
   // them: it is lifted, and stands between them like a tent. Before solve(), on the bare paths, and once more after tighten().
   void string(const Skin&, std::span<float> skin, std::span<const Pose> poses) const;
+  // Fascia is drawn over the outer side of the hip and both sides of the knee: when the joint is bent far, the skin there does not sink in or crumple.
+  void span(const Skin&, std::span<float> skin, std::span<const Pose> poses) const;
   float tension_at(const Skin&, int vertex) const noexcept;
 
   const Body& body() const noexcept { return body_; }

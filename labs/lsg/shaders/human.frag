@@ -832,7 +832,7 @@ void main() {
         return;
     }
 
-    // Region 255 is reserved for MakeHuman joint-marker geometry. It is only visible
+    // Region 255 is reserved for joint-marker geometry. It is only visible
     // in explicit Skeleton/Joint Debug mode and is not treated as character_state.
     if (body_region == 255u) {
         if (mode != 3u) discard;

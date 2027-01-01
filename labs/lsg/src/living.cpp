@@ -102,6 +102,7 @@ int dress(Solver& solver, const Skin& link, std::span<const Pose> poses, std::ve
   if (how.level == Level::skinning) return 0;
   const bool moving = how.dt > 0;
   if (moving && how.flow) how.flow->start(x, how.dt);
+  solver.span(link, x, poses);                                       // the fascia of the thigh bridges the bent hip
   solver.make_room(link, x, how.genes);                              // larger muscles need a larger room
   solver.fold(link, x, how.level);                                   // the two walls of a fold meet halfway
   solver.solve(poses, how.level, how.genes, how.tension, how.solids, {.path = true});
@@ -118,6 +119,11 @@ int dress(Solver& solver, const Skin& link, std::span<const Pose> poses, std::ve
     if (how.flow) how.flow->ride(before, x);
   }
   const int touched = solver.contact(link, x);                       // folds and seats
+  const auto rested = how.solids.empty() ? std::vector<float>{} : x;
+  solver.span(link, x, poses);
+  solver.string(link, x, poses);                                     // the tendons carry the drawn sheet as well
+  for (std::size_t v = 0; v + 2 < rested.size(); v += 3)             // what lies on a seat stays there
+    for (const auto& s : how.solids) if (std::abs(s.distance({rested[v], rested[v + 1], rested[v + 2]})) < .5f) std::copy_n(rested.begin() + static_cast<std::ptrdiff_t>(v), 3, x.begin() + static_cast<std::ptrdiff_t>(v));
   solver.enclose(link, x, moving ? how.flow : nullptr);              // the last word: nothing leaves the skin
   return touched;
 }
@@ -248,6 +254,8 @@ Living grow(std::shared_ptr<const Stock> stock, const dna::Genome& genome, Solve
 }
 
 bool Living::swift(const dna::Genome& genome) const {
+  // A head whose bones have other sizes is laid out as a whole.
+  if (!self_->expressed.limbs.sizes.usual() && std::ranges::any_of(genome.loci(), [](const dna::Locus& l) { return dna::find(l.gene)->region == dna::Region::bones; })) return false;
   const auto same = [](const dna::Genome& a, const dna::Genome& b) {
     return std::ranges::all_of(a.loci(), [&](const dna::Locus& l) { return !Self::packs(l) || dna::find(l.gene)->region == dna::Region::face || std::ranges::find(b.loci(), l) != b.loci().end(); });
   };

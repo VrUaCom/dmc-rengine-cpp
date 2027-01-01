@@ -38,7 +38,7 @@ layout(set = 0, binding = 0, std140) uniform FrameLighting {
 //   0 = genome + perspective
 //   1 = raw mesh + perspective
 //   2 = raw mesh + orthographic
-//   3 = genome + MakeHuman joint debug geometry
+//   3 = genome + joint debug geometry
 uint diagnostic_mode() { return (pc.flags.w >> 1u) & 3u; }
 bool ui_environment_pass() { return (pc.flags.w & 1u) != 0u; }
 bool shadow_pass() { return (pc.flags.w & (1u << 17u)) != 0u; }
@@ -246,7 +246,7 @@ void main() {
     uint mode = diagnostic_mode();
     bool joint_debug_mode = mode == 3u;
 
-    // Region 255 is reserved by the debug merge tool for MakeHuman joint markers.
+    // Region 255 is reserved by the debug merge tool for joint markers.
     // Hide those vertices before projection unless the explicit Skeleton toggle is active.
     if (in_region == 255u && !joint_debug_mode) {
         gl_Position = vec4(2.0, 2.0, 1.0, 1.0);

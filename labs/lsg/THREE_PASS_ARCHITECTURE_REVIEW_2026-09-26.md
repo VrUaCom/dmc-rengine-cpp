@@ -97,7 +97,7 @@ Required:
 
 #### R6 — Hard-coded canonical face basis
 
-FaceField assumes a fixed MakeHuman-derived metric basis:
+FaceField assumes a fixed metric basis:
 
 - head pivot Y;
 - canonical face half-width;

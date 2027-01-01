@@ -1,5 +1,5 @@
 // The scanned skeleton (skeleton.json, made by skeleton.py) fitted to the current DNA profile.
-// BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International
+// License of the data: skeleton.LICENSE.md
 import {Matrix4,Quaternion,Triangle,Vector3} from 'three'
 import scan from './skeleton.json'
 import {about,link,CHEST} from './flex.js'

@@ -19,7 +19,13 @@ struct ChestHold {                              // mm, of the great muscle of th
   float gap{0}, low{0}, high{0}, arm{0};        // further from the middle of the breastbone, lower, higher on the collar bone, further down the arm
   bool operator==(const ChestHold&) const = default;
 };
-struct Form { MoundGene breast, buttock; ChestHold chest; bool operator==(const Form&) const = default; };
+struct Form {
+  MoundGene breast, buttock;
+  ChestHold chest;
+  float apart{0};                               // the right breast is this share greater than the left, half of it on either side
+  MoundGene breast_of(bool right) const noexcept { auto g = breast; g.size *= 1 + (right ? .5f : -.5f) * apart; return g; }
+  bool operator==(const Form&) const = default;
+};
 
 struct Mound { float x, y, wide, up, low, deep, front, out, tilt, top{0}, sag{0}; };
 constexpr Mound kBreast{108, 1236, 80, 84, 76, 70, 1, 20, 0}, kButtock{97, 885, 100, 112, 106, 62, -1, 0, -6};
